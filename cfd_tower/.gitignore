@@ -1,0 +1,8 @@
+bin/
+.venv/
+__pycache__/
+solver/towerFoam/Make/linux64*/
+solver/towerFoam/lnInclude/
+solver/wmake.log
+case/
+run_*.log

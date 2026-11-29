@@ -1,0 +1,23 @@
+{
+  "comment": "Tower CFD values that are not in data/plant.json. Format {v, st, src}. Everything geometric comes from data/plant.json and pwr/geom.py at run time.",
+  "latent_fraction": {"v": 0.75, "st": "estimated", "src": "spec/w_tower_cfd.md: about 75 % latent / 25 % sensible of the heat rejected to the tower (used when out/tertiary1d.json has no for_cfd)"},
+  "latent_heat_j_kg": {"v": 2.45e6, "st": "physics", "src": "latent heat of water at about 25 degC, converts the latent duty into a vapour mass rate"},
+  "zone_share": {"v": {"rain": 0.12, "fill": 0.80, "spray": 0.08, "eliminator": 0.0}, "st": "estimated", "src": "share of the heat and vapour source per zone; film fill tower: most of the exchange in the fill, about 10-15 % in the rain zone, a few % in the spray zone"},
+  "loss_k_vertical": {"v": {"rain": 4.0, "fill": 12.0, "spray": 1.5, "eliminator": 3.5}, "st": "estimated", "src": "loss coefficients (dp = K * rho v^2 / 2, v = superficial vertical air speed) typical of Kroger-type correlations: rain zone incl. columns and inlet, 1.5 m film fill under water load, spray zone, drift eliminators"},
+  "loss_lateral_ratio": {"v": {"rain": 0.03, "fill": 5.0, "spray": 0.5, "eliminator": 5.0}, "st": "estimated", "src": "horizontal resistance as a multiple of the vertical one (per metre). Rain zone: the air crosses the drop curtain horizontally with a small drag; fill and eliminators: channels are vertical"},
+  "wind_exponent": {"v": 0.16, "st": "estimated", "src": "power law U(z) = U10 (z/10)^alpha, open terrain"},
+  "lapse_rate_k_m": {"v": 0.0065, "st": "physics", "src": "standard atmosphere lapse rate, water vapour mixing ratio constant with height"},
+  "roughness_z0": {"v": 0.1, "st": "estimated", "src": "ground roughness length (m), open farmland"},
+  "domain": {"v": {"x_up": 200.0, "x_down": 1000.0, "half_width": 400.0, "height": 600.0, "base_cell": 16.0}, "st": "estimated", "src": "spec/w_tower_cfd.md: about 1.2 km downwind x 0.8 km x 0.6 km (local frame: x' downwind, origin on the tower axis at grade)"},
+  "mesh": {"v": {
+      "coarse": {"shell": 2, "ring": 3, "tower": 2, "near": 1, "far": 1},
+      "fine":   {"shell": 3, "ring": 4, "tower": 3, "near": 2, "far": 1}},
+    "st": "estimated", "src": "snappyHexMesh refinement levels from the 16 m base cell (level 3 = 2 m, level 4 = 1 m)"},
+  "refine_boxes": {"v": {"near": {"x": [-100.0, 450.0], "y": 120.0, "z": 300.0}, "far": {"x": [-100.0, 850.0], "y": 220.0, "z": 420.0}}, "st": "estimated", "src": "plume refinement regions in the local frame"},
+  "iterations": {"v": {"coarse": 800, "fine": 1500}, "st": "estimated", "src": "SIMPLE iterations"},
+  "source_ramp_iterations": {"v": 300, "st": "estimated", "src": "the fill heat and vapour sources ramp linearly from 0 to full over this many SIMPLE iterations (avoids a thermal shock while the flow develops)"},
+  "n_seed_rings": {"v": 6, "st": "estimated", "src": "polar seed grid on the top of the fill: rings"},
+  "n_seed_per_ring": {"v": 12, "st": "estimated", "src": "polar seed grid: seeds per ring (a ring of n seeds per 2 pi)"},
+  "track_max_distance_m": {"v": 600.0, "st": "estimated", "src": "spec: stop 600 m from the tower"},
+  "track_max_time_s": {"v": 300.0, "st": "estimated", "src": "spec: stop after 300 s"}
+}
