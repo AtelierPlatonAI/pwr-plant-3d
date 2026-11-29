@@ -5,7 +5,7 @@
   "frame": "Same frame as data/geometry.json: z up, origin on the reactor vessel axis at the nozzle centerline, loop 1 hot leg along +x. Site +x points from the containment toward the turbine building. Keys ending in _above_grade are heights above site.grade_z.",
   "units": "SI: m, kg, s, Pa, degC, W, m3/s",
   "value_format": "Every quantity is {v, st, src}, same status table as data/geometry.json (table, figure, derived, estimated, physics).",
-  "skeleton_note": "Values first written by the integrator from memory (st estimated, src 'integrator estimate'). The data worker replaces them with sourced values; keys are frozen (add new keys freely, never rename or remove one)."
+  "skeleton_note": "Values first written by the integrator from memory (st estimated, src 'integrator estimate'). The data worker replaces them with sourced values; keys are frozen (add new keys freely, never rename or remove one). Data worker pass 1: sourced from WC-USAR ch10 and ch5, CAL-FSAR ch10 and ch1, Callaway Unit 2 COLA ch10; see data/SOURCES.md."
  },
  "site": {
   "grade_z": {
@@ -187,12 +187,12 @@
   "inner_radius": {
    "v": 21.34,
    "st": "estimated",
-   "src": "integrator memory: 140 ft ID, to verify"
+   "src": "integrator memory: 140 ft ID, to verify; Callaway ch1 1.2.5.1.1 confirms prestressed post-tensioned concrete, cylinder, hemispherical dome, flat slab, carbon steel liner (no dimensions in that text)"
   },
   "wall_thickness": {
    "v": 1.22,
    "st": "estimated",
-   "src": "integrator memory: 4 ft prestressed concrete, to verify"
+   "src": "integrator memory: 4 ft prestressed concrete, to verify; Wolf Creek USAR chapter 3.8 not obtained (ADAMS PDFs of chapter 3 were refused or too large)"
   },
   "liner_thickness": {
    "v": 0.006,
@@ -217,7 +217,7 @@
   "dome_inner_radius": {
    "v": 21.34,
    "st": "estimated",
-   "src": "integrator estimate: hemispherical dome"
+   "src": "integrator estimate: hemispherical dome, confirmed qualitatively by CAL-FSAR-Ch1 1.2.5.1.1"
   },
   "dome_thickness": {
    "v": 0.91,
@@ -237,34 +237,34 @@
  },
  "sg_secondary": {
   "steam_pressure_outlet": {
-   "v": 6900000.0,
-   "st": "estimated",
-   "src": "integrator memory: about 1000 psia at full power, to verify"
+   "v": 6687914.0,
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.1-1, target power rerate (3579 MWt): 970 psia. Also 1000 psia at original 3425 MWt, 943 psia reduced thermal design flow"
   },
   "steam_flow_per_sg": {
-   "v": 500.0,
-   "st": "estimated",
-   "src": "integrator memory: about 3.97e6 lb/h per SG, to verify"
+   "v": 501.5,
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.1-1 rerate: 3.98e6 lb/h per SG (3.785e6 original, WC-USAR-Ch5 (ML21168A117, Rev 34) Table 5.4-3)"
   },
   "feedwater_temperature": {
    "v": 230.0,
-   "st": "estimated",
-   "src": "integrator memory: 446 degF, to verify"
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.1-1: 446 F at rerate (444.5 F original). Heat balance: heater 7 outlet 447.7 F"
   },
   "circulation_ratio": {
    "v": 3.5,
    "st": "estimated",
-   "src": "integrator estimate, Model F at full power"
+   "src": "integrator estimate, Model F at full power; WC-USAR-Ch5 (ML21168A117, Rev 34) 5.4.2.4 says only that the quatrefoil support plates give a higher recirculation ratio, no number"
   },
   "moisture_carryover": {
    "v": 0.0025,
-   "st": "estimated",
-   "src": "integrator estimate: 0.25 % design"
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.1-1 and WC-USAR-Ch5 (ML21168A117, Rev 34) Table 5.4-3: 0.25 wt %"
   },
   "water_mass_full_power": {
-   "v": 45000.0,
-   "st": "estimated",
-   "src": "integrator estimate: secondary side mass per SG"
+   "v": 46700.0,
+   "st": "derived",
+   "src": "WC-USAR-Ch5 (ML21168A117, Rev 34) Table 5.4-3 secondary side water volume full load 2212.3 ft3 (62.65 m3) x saturated liquid density 745 kg/m3 at 970 psia; upper bound, the nominal volume may include some steam"
   },
   "lower_shell_thickness": {
    "v": 0.09,
@@ -323,8 +323,8 @@
   },
   "primary_separator_count": {
    "v": 16,
-   "st": "estimated",
-   "src": "integrator estimate: swirl vane separators"
+   "st": "table",
+   "src": "WC-USAR-Ch5 (ML21168A117, Rev 34) 5.4.2: 16 individual centrifugal moisture separators, then secondary separators (quality at least 99.75 %)"
   },
   "primary_separator_diameter": {
    "v": 0.51,
@@ -354,29 +354,44 @@
   "flow_restrictor_throat_area": {
    "v": 0.13,
    "st": "estimated",
-   "src": "integrator memory: 1.4 ft2, 7 venturis, to verify"
+   "src": "integrator memory 1.4 ft2, to verify; WC-USAR-Ch5 (ML21168A117, Rev 34) 5.4.4.2 confirms seven Inconel venturi inserts (one central, six around) but gives no area"
   },
   "feedwater_nozzle_id": {
    "v": 0.36,
    "st": "estimated",
    "src": "integrator estimate"
+  },
+  "secondary_volume_full_load": {
+   "v": 62.65,
+   "st": "table",
+   "src": "WC-USAR-Ch5 (ML21168A117, Rev 34) Table 5.4-3: 2212.3 ft3 full load (3559.6 ft3 no load), m3"
+  },
+  "steam_side_design_pressure": {
+   "v": 8170000.0,
+   "st": "table",
+   "src": "WC-USAR-Ch5 (ML21168A117, Rev 34) Table 5.4-3: 1185 psig steam side"
+  },
+  "blowdown_flow": {
+   "v": 5.7,
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) 10.4.8: up to 44,000 lb/h (nominally 90 gpm) per SG, kg/s ~ 5.7"
   }
  },
  "main_steam": {
   "line_count": {
    "v": 4,
-   "st": "estimated",
-   "src": "one per SG"
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.3-2: 4 lines"
   },
   "pipe_od": {
-   "v": 0.711,
-   "st": "estimated",
-   "src": "integrator memory: 28 in, to verify"
+   "v": 0.7112,
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.3-2: 28 in OD"
   },
   "pipe_wall": {
-   "v": 0.035,
-   "st": "estimated",
-   "src": "integrator estimate"
+   "v": 0.0381,
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.3-2: minimum wall 1.5 in (design 1200 psia, 600 F)"
   },
   "msiv_point": {
    "v": [
@@ -386,28 +401,33 @@
    ],
    "st": "estimated",
    "src": "integrator estimate: isolation valves outside containment, loop 1"
+  },
+  "safety_valves_per_line": {
+   "v": 5,
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.3-2 (plus 1 atmospheric relief valve and 1 MSIV per line)"
   }
  },
  "turbine": {
   "description": {
-   "v": "tandem compound, one double flow HP and three double flow LP, 1800 rpm",
-   "st": "estimated",
-   "src": "integrator memory (GE TC6F, 38 in last stage), to verify"
+   "v": "tandem compound, six flow: one double flow HP (9 stages, dense pack) and three double flow LP (7 stages each, 43 in last stage), 1800 rpm, GE",
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.1-1 and 10.2: HP 9 stages (replaced the 7 stage rotor), LP stages 8 to 14, 43 in last stage buckets (formerly 38 in), HP exhaust through 8 cold reheat pipes (4 per end)"
   },
   "speed_rpm": {
    "v": 1800,
-   "st": "estimated",
-   "src": "60 Hz, 4-pole generator"
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.1-1"
   },
   "gross_power": {
-   "v": 1250000000.0,
-   "st": "estimated",
-   "src": "integrator memory, to verify"
+   "v": 1268000000.0,
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.1-1 rating 1268 MWe (secondary power uprate). The VWO heat balance Figure 10.1-3 shows 1319.9 MW generator output; Callaway Table 10.1-1: 1284 MWe"
   },
   "net_power": {
    "v": 1200000000.0,
    "st": "estimated",
-   "src": "integrator memory, to verify"
+   "src": "not given in the USAR; gross 1268 MWe minus station load (integrator estimate 1200 MWe, to verify)"
   },
   "train_order": {
    "v": [
@@ -419,7 +439,7 @@
     "exciter"
    ],
    "st": "estimated",
-   "src": "usual arrangement"
+   "src": "WC-USAR-Ch10 10.2: HP, 3 LP, generator (order from Figure 10.1-3 schematic); exciter assumed at the outer end"
   },
   "train_center_s": {
    "v": {
@@ -436,23 +456,23 @@
   "hp": {
    "flows": {
     "v": 2,
-    "st": "estimated",
-    "src": "double flow"
+    "st": "figure",
+    "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) 10.2: exhaust collected in 8 cold reheat pipes, 4 at each end of the turbine, so double flow; 4 steam leads"
    },
    "stages_per_flow": {
-    "v": 6,
-    "st": "estimated",
-    "src": "integrator estimate"
+    "v": 9,
+    "st": "table",
+    "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) 10.2: nine stages (numbered 1,2,3,3a,4,5,5a,6,7)"
    },
    "inlet_pressure": {
-    "v": 6400000.0,
-    "st": "estimated",
-    "src": "integrator estimate: throttle pressure"
+    "v": 6591388.0,
+    "st": "figure",
+    "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Figure 10.1-3 (GE heat balance, VWO, 105 %, NSSS 3715.5 MWt, read on the figure): throttle 956.0 psia, 1192.5 Btu/lb, about 282 C (derived); steam chest 920.9 psia (6.349 MPa)"
    },
    "exhaust_pressure": {
-    "v": 1250000.0,
-    "st": "estimated",
-    "src": "integrator estimate"
+    "v": 1258293.0,
+    "st": "figure",
+    "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Figure 10.1-3 (GE heat balance, VWO, 105 %, NSSS 3715.5 MWt, read on the figure): HP exhaust 182.5 psia, 1081.8 Btu/lb (quality about 0.86, derived)"
    },
    "mean_diameter_first": {
     "v": 1.4,
@@ -483,43 +503,48 @@
     "v": 2.6,
     "st": "estimated",
     "src": "integrator estimate"
+   },
+   "extraction": {
+    "v": "3rd stage feeds heater 7 and first reheat stage; 5th stage feeds heater 6; 7th stage feeds heater 5",
+    "st": "table",
+    "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) 10.2 (HP turbine)"
    }
   },
   "lp": {
    "count": {
     "v": 3,
-    "st": "estimated",
-    "src": "integrator memory, to verify"
+    "st": "table",
+    "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.1-1"
    },
    "flows_each": {
     "v": 2,
-    "st": "estimated",
-    "src": "double flow"
+    "st": "table",
+    "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) 10.2: three sets of seven stage, double flow rotors"
    },
    "stages_per_flow": {
-    "v": 6,
-    "st": "estimated",
-    "src": "integrator estimate"
+    "v": 7,
+    "st": "table",
+    "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) 10.2: seven stages (numbered 8 to 14), stage 13 is a moisture removal stage"
    },
    "inlet_pressure": {
-    "v": 1150000.0,
-    "st": "estimated",
-    "src": "integrator estimate: after the MSR"
+    "v": 1185209.0,
+    "st": "figure",
+    "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Figure 10.1-3 (GE heat balance, VWO, 105 %, NSSS 3715.5 MWt, read on the figure): LP inlet 171.9 psia after the CIVs (MSR outlet 178.8 psia)"
    },
    "inlet_temperature": {
-    "v": 265.0,
-    "st": "estimated",
-    "src": "integrator estimate: reheated steam"
+    "v": 253.7,
+    "st": "derived",
+    "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Figure 10.1-3 (GE heat balance, VWO, 105 %, NSSS 3715.5 MWt, read on the figure): 171.9 psia, 1266.0 Btu/lb, temperature computed with IAPWS-IF97"
    },
    "last_stage_blade_length": {
-    "v": 0.965,
-    "st": "estimated",
-    "src": "integrator memory: 38 in, to verify"
+    "v": 1.0922,
+    "st": "table",
+    "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) 10.2: 43 in last stage buckets (replaced 38 in in refueling 18); Callaway Unit 1 may still have 38 in"
    },
    "last_stage_tip_diameter": {
     "v": 4.3,
     "st": "estimated",
-    "src": "integrator estimate"
+    "src": "integrator estimate, to verify; no diameter in the USAR text"
    },
    "first_stage_mean_diameter": {
     "v": 2.3,
@@ -545,6 +570,11 @@
     "v": 4.5,
     "st": "estimated",
     "src": "integrator estimate"
+   },
+   "extraction": {
+    "v": "stages 8, 9, 11, 12 feed heaters 4, 3, 2, 1; 13th is moisture removal stage drained to the condenser",
+    "st": "table",
+    "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) 10.2 (LP turbines)"
    }
   },
   "generator": {
@@ -559,17 +589,27 @@
     "src": "integrator estimate"
    },
    "rating_mva": {
-    "v": 1373.0,
+    "v": 1409.0,
+    "st": "table",
+    "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) 10.2: 1,409,000 kVA at 75 psig hydrogen, 0.92 power factor, 1800 rpm, hydrogen cooled, stator water cooled"
+   },
+   "rated_power_mw": {
+    "v": 1296.3,
+    "st": "derived",
+    "src": "1409 MVA x 0.92 power factor"
+   },
+   "exciter": {
+    "v": "collector rings and static or brushless exciter not described in the USAR chapter",
     "st": "estimated",
-    "src": "integrator memory, to verify"
+    "src": "not found"
    }
   }
  },
  "msr": {
   "count": {
    "v": 4,
-   "st": "estimated",
-   "src": "integrator estimate, to verify"
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.1-1 and 10.2: four horizontal cylindrical combined MSRs"
   },
   "length": {
    "v": 25.0,
@@ -582,36 +622,46 @@
    "src": "integrator estimate"
   },
   "reheat_stages": {
-   "v": 1,
-   "st": "estimated",
-   "src": "integrator estimate: reheat with main steam"
+   "v": 2,
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.1-1: 2 reheat stages (1st with HP 3rd stage extraction steam, 2nd with main steam), 1 moisture separation stage (chevron). Integrator estimate was 1"
   },
   "outlet_temperature": {
-   "v": 265.0,
-   "st": "estimated",
-   "src": "integrator estimate"
+   "v": 254.5,
+   "st": "derived",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Figure 10.1-3 (GE heat balance, VWO, 105 %, NSSS 3715.5 MWt, read on the figure): MSR outlet 178.8 psia, 1266.0 Btu/lb, temperature computed with IAPWS-IF97"
+  },
+  "separator_efficiency": {
+   "v": 0.966,
+   "st": "figure",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Figure 10.1-3 (GE heat balance, VWO, 105 %, NSSS 3715.5 MWt, read on the figure): 96.6 % efficiency; inlet 13.33e6 lb/h at 1081.8 Btu/lb, separator outlet 180.2 psia, 1195.0 Btu/lb"
+  },
+  "first_reheater_outlet_temperature": {
+   "v": 214.6,
+   "st": "derived",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Figure 10.1-3 (GE heat balance, VWO, 105 %, NSSS 3715.5 MWt, read on the figure): 179.7 psia, 1225.5 Btu/lb, IAPWS-IF97"
   }
  },
  "condenser": {
   "shell_count": {
    "v": 3,
-   "st": "estimated",
-   "src": "one under each LP turbine"
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.4-1 and 10.4.1: multipressure, three shells (LP, IP, HP), one under each LP turbine, circulating water in series, single pass"
   },
   "pressure": {
-   "v": 9000.0,
-   "st": "estimated",
-   "src": "integrator estimate: about 2.7 in Hg abs"
+   "v": 8906.0,
+   "st": "derived",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Figure 10.1-3 (GE heat balance, VWO, 105 %, NSSS 3715.5 MWt, read on the figure): hood pressures 2.05 / 2.58 / 3.26 in Hg abs (mean 2.63 in Hg). WC Table 10.4-1 design values 2.34/2.89/3.64 in Hg at 80 F water"
   },
   "tube_count_per_shell": {
-   "v": 18000,
-   "st": "estimated",
-   "src": "integrator estimate"
+   "v": 19932,
+   "st": "derived",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.4-1: 59,796 tubes in total / 3 shells (split by shell not given; Callaway Unit 1: 73,020 tubes)"
   },
   "tube_od": {
    "v": 0.0254,
    "st": "estimated",
-   "src": "integrator estimate: 1 in"
+   "src": "integrator estimate: 1 in; not in the USAR chapter (surface area 900,000 ft2 / 59,796 tubes = 15.05 ft2 per tube, which means about 17.5 m of tube for 1 in OD, 20 m for 7/8 in)"
   },
   "tube_wall": {
    "v": 0.0007,
@@ -621,12 +671,12 @@
   "tube_length": {
    "v": 14.0,
    "st": "estimated",
-   "src": "integrator estimate"
+   "src": "integrator estimate; derived effective length about 17.5 m if OD is 1 in (WC Table 10.4-1 area per tube), but shell 'length' is only 29 ft in the same table, axes not defined"
   },
   "tube_passes": {
    "v": 1,
-   "st": "estimated",
-   "src": "integrator estimate"
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.4-1: single pass, the three shells in series"
   },
   "tube_axis": {
    "v": "perpendicular to the shaft (site y)",
@@ -634,61 +684,99 @@
    "src": "integrator estimate"
   },
   "tube_material": {
-   "v": "stainless steel",
-   "st": "estimated",
-   "src": "integrator estimate, to verify"
+   "v": "304 stainless steel (main bundle, air cooler, impingement area, tubesheet)",
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.4-1 and 10.4-9 (Callaway: Sea Cure stainless steel)"
   },
   "shell_width": {
    "v": 11.0,
    "st": "estimated",
-   "src": "integrator estimate, along the shaft"
+   "src": "WC Table 10.4-1: overall width 39 / 45 / 51 ft (LP/IP/HP), i.e. 11.9 / 13.7 / 15.5 m, and length 29 ft (8.8 m) for each; which one is along the shaft is not stated (tubes are transverse to the shaft, 10.4.1.2). Estimate kept"
   },
   "shell_height": {
-   "v": 12.0,
-   "st": "estimated",
-   "src": "integrator estimate, from the hotwell bottom to the LP exhaust flange"
+   "v": 23.77,
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.4-1: overall shell height 78 ft (all three shells); includes hotwell and neck, no split given"
   },
   "hotwell_volume_per_shell": {
-   "v": 80.0,
-   "st": "estimated",
-   "src": "integrator estimate"
+   "v": 200.6,
+   "st": "derived",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.4-1: 159,000 gal total for 3 shells / 3"
+  },
+  "pressure_per_shell": {
+   "v": [
+    6942.0,
+    8737.0,
+    11039.0
+   ],
+   "st": "figure",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Figure 10.1-3 (GE heat balance, VWO, 105 %, NSSS 3715.5 MWt, read on the figure): 2.05, 2.58, 3.26 in Hg abs, cold to hot water side"
+  },
+  "tube_count_total": {
+   "v": 59796,
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.4-1 (Callaway Unit 1, CAL-FSAR-Ch10 Table 10.4-1: 73,020)"
+  },
+  "duty_w": {
+   "v": 2306000000.0,
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.4-1: 7.8696e9 Btu/hr, three shells; steam flow normal 7.94e6 lb/h (maximum 8.27e6)"
+  },
+  "steam_flow": {
+   "v": 1000.5,
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.4-1: normal 7,940,886 lb/h in kg/s"
+  },
+  "steam_temperature": {
+   "v": 45.6,
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.4-1: normal average 114 F (Callaway 110 F)"
+  },
+  "circulating_water_design": {
+   "v": {
+    "flow_m3s": 31.55,
+    "temperature_rise_k": 17.5,
+    "inlet_c": 26.7
+   },
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.4-1: 500,000 gpm (site A/E design value), rise 31.5 F, 80 F water; Wolf Creek is cooled by a lake. Callaway Unit 1: 530,000 gpm, rise 30 F"
   }
  },
  "condensate_feedwater": {
   "condensate_pump_count": {
    "v": 3,
-   "st": "estimated",
-   "src": "integrator estimate"
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.1-1: vertical, motor driven, 7,266 gpm each, 3,500 hp, 1,285 ft head"
   },
   "lp_heater_stages": {
    "v": 4,
-   "st": "estimated",
-   "src": "integrator estimate, to verify"
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) 10.4.7.2.1: four stages of LP heaters (no. 1 to 4), three parallel trains"
   },
   "hp_heater_stages": {
-   "v": 2,
-   "st": "estimated",
-   "src": "integrator estimate, to verify"
+   "v": 3,
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) 10.4.7.2.1: three stages of HP heaters (no. 5 to 7), two parallel trains. Integrator estimate was 2"
   },
   "heater_strings": {
    "v": 2,
-   "st": "estimated",
-   "src": "integrator estimate"
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) 10.4.7.2.1: HP heaters in 2 cross-connected trains; see lp_heater_strings (3 parallel trains)"
   },
   "feedwater_pump_count": {
    "v": 2,
-   "st": "estimated",
-   "src": "integrator estimate: turbine driven, 2 x 50 %"
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.1-1: two turbine driven (67 % each, 17,620 gpm, 2,387 ft head, 14,328 hp), plus one 480 gpm motor driven start-up pump. Heater drain pumps: 2"
   },
   "feedwater_pump_speed_rpm": {
-   "v": 5000,
-   "st": "estimated",
-   "src": "integrator estimate"
+   "v": 5560,
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Table 10.1-1: turbine hp at 5,560 rpm"
   },
   "feedwater_line_id": {
    "v": 0.36,
    "st": "estimated",
-   "src": "integrator estimate: one line per SG"
+   "src": "integrator estimate; WC 10.4.7.2.1 says the common header divides into four lines, one per SG, each with control valve, flow element, MFIV; no size in the chapter text"
   },
   "condensate_header_id": {
    "v": 0.6,
@@ -699,50 +787,79 @@
    "v": 700000.0,
    "st": "estimated",
    "src": "integrator estimate: SGs + hotwells + heaters + piping, kg"
+  },
+  "lp_heater_strings": {
+   "v": 3,
+   "st": "table",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) 10.4.7.2.1 and Table 10.1-1: 3 heaters per stage in 3 parallel trains"
+  },
+  "heater_outlet_temperatures_c": {
+   "v": {
+    "fwh5": 185.8,
+    "fwh6": 208.4,
+    "fwh7": 230.9
+   },
+   "st": "figure",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Figure 10.1-3 (GE heat balance, VWO, 105 %, NSSS 3715.5 MWt, read on the figure): heaters 5,6,7 outlet 366.4, 407.2, 447.7 F; no. 1-4 not read"
+  },
+  "feedwater_temperature_final": {
+   "v": 230.9,
+   "st": "figure",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Figure 10.1-3 (GE heat balance, VWO, 105 %, NSSS 3715.5 MWt, read on the figure): heater 7 outlet 447.7 F"
+  },
+  "feedwater_flow_total": {
+   "v": 2078.7,
+   "st": "figure",
+   "src": "WC-USAR-Ch10 (ML21168A100, Rev 29 text, tables Rev 25-34) Figure 10.1-3 (GE heat balance, VWO, 105 %, NSSS 3715.5 MWt, read on the figure): 16,497,742 lb/h at VWO 105 %, kg/s"
   }
  },
  "circulating_water": {
   "flow": {
-   "v": 31.5,
-   "st": "estimated",
-   "src": "integrator estimate: about 500,000 gpm"
+   "v": 33.44,
+   "st": "table",
+   "src": "CAL-FSAR-Ch10 (ML21193A193, Callaway Unit 1) Table 10.4-1: waterbox circulating flow 530,000 gpm (Callaway Unit 1 is the tower plant). Wolf Creek lake plant: 500,000 gpm"
   },
   "cold_temperature": {
-   "v": 24.0,
-   "st": "estimated",
-   "src": "integrator estimate: tower outlet, summer design"
+   "v": 26.7,
+   "st": "table",
+   "src": "CAL-FSAR-Ch10 (ML21193A193, Callaway Unit 1) Table 10.4-1: design circulating water temperature 80 F (maximum 95 F)"
   },
   "pump_count": {
    "v": 4,
    "st": "estimated",
-   "src": "integrator estimate"
+   "src": "integrator estimate; Wolf Creek (lake) has 3 one-third capacity pumps of 166,700 gpm (WC-USAR-Ch10 Table 10.4-3); Callaway Unit 1 pump data is in the Site Addendum (ML21194A297) which the server refused (HTTP 403). Callaway Unit 2 (EPR): 4 x 25 % pumps of 201,700 gpm"
   },
   "pipe_count": {
    "v": 2,
    "st": "estimated",
-   "src": "integrator estimate: supply and return each split in 2 lines"
+   "src": "integrator estimate; Callaway Unit 1 line count is in Site Addendum figures not obtained"
   },
   "pipe_id": {
-   "v": 3.0,
-   "st": "estimated",
-   "src": "integrator estimate"
+   "v": 3.02,
+   "st": "table",
+   "src": "CAL-FSAR-Ch10 (ML21193A193, Callaway Unit 1) Table 10.4-3: carbon steel pipe above floor, inside diameter 119 in; below floor cast-in-place concrete 120 in square. Wolf Creek: 144 in"
+  },
+  "temperature_rise": {
+   "v": 16.67,
+   "st": "table",
+   "src": "CAL-FSAR-Ch10 (ML21193A193, Callaway Unit 1) Table 10.4-1: tubeside rise 30.0 F (Wolf Creek 31.5 F)"
   }
  },
  "cooling_tower": {
   "type": {
    "v": "natural draft, hyperbolic concrete shell, counterflow fill",
    "st": "estimated",
-   "src": "integrator memory (Callaway), to verify"
+   "src": "Callaway Unit 1: natural draft, 'large natural-draft cooling tower' (CAL-FSAR-Ch1 ML21193A184 1.2.8.5; NRC microbiology letter ML113540354). Fill type not found; counterflow film fill is the integrator assumption (Unit 2 COLA: film fill, spray nozzles)"
   },
   "height_above_grade": {
    "v": 168.6,
    "st": "estimated",
-   "src": "integrator memory: 553 ft, to verify"
+   "src": "integrator memory 553 ft (Wikipedia 553 ft); a web search excerpt of the Callaway SA chapter 10 (ML21194A297, refused with HTTP 403 so not read) gives 555 ft (169.2 m). Callaway Unit 2 COLA: 550 ft (168 m)"
   },
   "base_radius": {
    "v": 62.5,
    "st": "estimated",
-   "src": "integrator estimate: shell radius at the top of the air inlet"
+   "src": "integrator estimate: shell radius at the top of the air inlet. Callaway Unit 2 COLA (CAL2-COLA-Ch10 Table 10.4-1): about 414 ft (126 m) diameter at the base, i.e. radius 63 m, for a larger tower (806,730 gpm)"
   },
   "throat_radius": {
    "v": 38.0,
@@ -810,14 +927,29 @@
    "src": "integrator estimate"
   },
   "evaporation_fraction": {
-   "v": 0.016,
-   "st": "estimated",
-   "src": "integrator estimate: about 1.6 % of the circulating flow"
+   "v": 0.0247,
+   "st": "derived",
+   "src": "CAL2-COLA-Ch10 (ML082520831, Callaway UNIT 2 EPR COLA, same site, other unit) Table 10.4-1: evaporative loss 19,924 gpm / circulating water 806,730 gpm = 2.47 % at design (95 F dry bulb, 79 F wet bulb, range 28 F); a mild day gives less. Unit 1 value not obtained"
   },
   "drift_fraction": {
-   "v": 0.0005,
-   "st": "estimated",
-   "src": "integrator estimate"
+   "v": 1e-05,
+   "st": "table",
+   "src": "CAL2-COLA-Ch10 (ML082520831, Callaway UNIT 2 EPR COLA, same site, other unit) Table 10.4-1: drift below 0.001 % (8 gpm)"
+  },
+  "design_range_k": {
+   "v": 15.6,
+   "st": "table",
+   "src": "CAL2-COLA-Ch10 (ML082520831, Callaway UNIT 2 EPR COLA, same site, other unit) Table 10.4-1: range 28 F, approach 11 F, design wet bulb 79 F (Unit 2); Unit 1 range 30 F from CAL-FSAR-Ch10 Table 10.4-1"
+  },
+  "design_air_flow_m3s": {
+   "v": 32580.0,
+   "st": "table",
+   "src": "CAL2-COLA-Ch10 (ML082520831, Callaway UNIT 2 EPR COLA, same site, other unit) Table 10.4-1: 69,064,000 cfm for TWO towers at 806,730 gpm"
+  },
+  "makeup_source": {
+   "v": "Missouri River, about 5 miles south, collector wells",
+   "st": "table",
+   "src": "CAL-FSAR-Ch1 (ML21193A184) 1.2.1; CAL2-COLA 10.4.5"
   }
  },
  "ambient": {
@@ -887,6 +1019,25 @@
    "v": 50952,
    "st": "derived",
    "src": "193 assemblies x 264 rods"
+  }
+ },
+ "site_real": {
+  "note": {
+   "v": "NOT OBTAINED. The plot plan figures (Wolf Creek USAR chapter 1 and Callaway FSAR figure 1.2-1 Standard Plant Building Arrangement) are not in the text of the downloaded documents and the chapter 1 and 3 PDFs of the NRC server were refused (HTTP 403) or above the 10 MB fetch cap. No real distance or turbine orientation is claimed. Qualitatively (CAL-FSAR-Ch1 1.2.2.1): Callaway has the reactor building, auxiliary, turbine, fuel, radwaste, control and diesel buildings, a cooling tower with its own pump house, and a separate UHS cooling tower with pump house; river intake about 5 miles south, plant grade 840 ft MSL.",
+   "st": "estimated",
+   "src": "CAL-FSAR-Ch1 ML21193A184 1.2.2.1; nothing else sourced"
+  },
+  "plant_grade_msl_m": {
+   "v": 256.0,
+   "st": "table",
+   "src": "Callaway plant grade 840 ft MSL (ML113540354 flooding section)"
+  },
+  "turbine_building": {
+   "shaft_axis_deg": {
+    "v": null,
+    "st": "estimated",
+    "src": "real orientation not obtained; integrator decides"
+   }
   }
  }
 }
