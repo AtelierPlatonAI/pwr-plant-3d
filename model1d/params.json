@@ -1,0 +1,90 @@
+{
+  "core_flow_area": {
+    "rods_per_assembly": {
+      "v": 264,
+      "st": "table",
+      "src": "BEAVRS Table 2 (17x17, 264 fuel rods)"
+    },
+    "thimbles_per_assembly": {
+      "v": 25,
+      "st": "table",
+      "src": "BEAVRS (24 guide tubes + 1 instrument tube per assembly)"
+    },
+    "rod_outer_diameter": {
+      "v": 0.009144,
+      "st": "table",
+      "src": "BEAVRS pincell table, cladding outer radius 0.45720 cm"
+    },
+    "thimble_outer_diameter": {
+      "v": 0.0120396,
+      "st": "table",
+      "src": "BEAVRS pincell table, guide tube outer radius 0.60198 cm"
+    },
+    "cell_area_basis": {
+      "v": "assembly_pitch",
+      "st": "estimated",
+      "src": "gross area per assembly = assembly_pitch^2 (grid sleeve water gap included), minus rods and thimbles; grids not subtracted"
+    }
+  },
+  "core_power_shape": {
+    "extrapolation_length": {
+      "v": 0.3,
+      "st": "estimated",
+      "src": "typical PWR chopped cosine, extrapolated height = active height + 2 x 0.3 m"
+    },
+    "bypass_temperature_model": {
+      "v": "cold",
+      "st": "estimated",
+      "src": "bypass water assumed to stay at t_cold until mixing (gamma heating neglected)"
+    }
+  },
+  "lengths_in_vessel": {
+    "comment": "Path lengths in the vessel are no longer parameters: they are the CFD medians (out/cfd/streamlines.json). Only the water fractions that turn them into flow areas remain.",
+    "lower_plenum_water_fraction": {
+      "v": 0.65,
+      "st": "estimated",
+      "src": "water share of the volume below the lower core plate (support columns, plates, flow skirt)"
+    },
+    "upper_plenum_fill_factor": {
+      "v": 0.6,
+      "st": "estimated",
+      "src": "water share of the barrel cross-section in the upper plenum (guide tubes, support columns)"
+    }
+  },
+  "pump": {
+    "internal_volume": {
+      "v": 3.5,
+      "st": "estimated",
+      "src": "no public figure found; scaled from casing radius 1.0 m and suction/discharge nozzles. The path length is not a parameter: it is the pump centerline of out/loop_paths.json (blender/build_loop.py pump_curve)"
+    }
+  },
+  "steam_generator": {
+    "plenum_path_length_factor": {
+      "v": 1.0,
+      "st": "estimated",
+      "src": "path length through each water box = factor x channel_head_inner_radius"
+    },
+    "plenum_volume_model": {
+      "v": "half_hemisphere",
+      "st": "estimated",
+      "src": "each water box = half of a hemisphere of channel_head_inner_radius, divider plate on the vertical plane"
+    },
+    "tube_length_model": {
+      "v": "mean_tube_length_above_tubesheet + 2 * tubesheet_thickness",
+      "st": "derived",
+      "src": "data/geometry.json steam_generator.* (mean tube length 16.54 m above the tubesheet, plus the two passes through the tubesheet); primary_volume is only a cross-check"
+    }
+  },
+  "sampling": {
+    "dt_s": {
+      "v": 0.02,
+      "st": "estimated",
+      "src": "design choice (50 Hz sampling of the molecule timeline, spec/model1d.md); not a plant value"
+    },
+    "pressurizer_volume": {
+      "v": 51.0,
+      "st": "estimated",
+      "src": "spec/model1d.md (about 51 m3)"
+    }
+  }
+}

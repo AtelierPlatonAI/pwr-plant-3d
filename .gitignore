@@ -1,0 +1,16 @@
+__pycache__/
+.venv/
+out/
+*.blend1
+cfd/case/processor*/
+cfd/case/[1-9]*/
+cfd/case/constant/polyMesh/
+cfd/case/constant/triSurface/*.stl
+cfd/case/postProcessing/
+cfd/case/log.*
+cfd_tower/case/processor*/
+cfd_tower/case/[1-9]*/
+cfd_tower/case/constant/polyMesh/
+cfd_tower/case/constant/triSurface/*.stl
+cfd_tower/case/postProcessing/
+cfd_tower/case/log.*

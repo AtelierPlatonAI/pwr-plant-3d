@@ -1,0 +1,164 @@
+{
+  "meta": {
+    "title": "One primary loop of a Westinghouse 4-loop PWR",
+    "reference_plant": "Wolf Creek (Westinghouse 4-loop, Model F steam generators, 3565 MWt). Internals radii from BEAVRS, shapes from NRC WTSM figures.",
+    "units": "SI: m, kg, s, Pa, degC, m3/s",
+    "frame": "z up. Origin on the vessel axis at the nozzle centerline elevation (hot and cold legs are horizontal at z = 0). Loop 1 hot leg along +x (azimuth 0 deg). Azimuths in degrees, counter-clockwise from +x seen from above.",
+    "value_format": "Every quantity is {v, st, src}. v = value, st = status, src = source id + page.",
+    "status": {
+      "table": "read in a design table",
+      "figure": "measured on a figure scaled with a table value (about +-0.15 m)",
+      "derived": "computed from other values of this file",
+      "estimated": "plausible value, not found in public documents (say so in the post)",
+      "physics": "physical constant"
+    }
+  },
+  "sources": {
+    "WC": {"title": "Wolf Creek USAR ch. 5 rev. 34", "file": "plans-publics/pwr/wolf-creek-usar/ML21168A117_WolfCreek_USAR_Ch5_Rev34.pdf", "url": "https://www.nrc.gov/docs/ML2116/ML21168A117.pdf"},
+    "WTSM31": {"title": "NRC Westinghouse Technology Systems Manual 3.1, vessel and internals", "file": "plans-publics/pwr/nrc-wtsm/ML11223A212_WTSM-3.1_RV-Internals.pdf", "url": "https://www.nrc.gov/docs/ML1122/ML11223A212.pdf"},
+    "WTSM32": {"title": "NRC Westinghouse Technology Systems Manual 3.2, reactor coolant system", "file": "plans-publics/pwr/nrc-wtsm/ML11223A213_WTSM-3.2_RCS.pdf", "url": "https://www.nrc.gov/docs/ML1122/ML11223A213.pdf"},
+    "BEAVRS": {"title": "MIT BEAVRS benchmark specifications rev. 3.0.2", "file": "plans-publics/pwr/beavrs/beavrs_specifications.pdf", "url": "https://github.com/mit-crpg/BEAVRS"},
+    "NUREG1922": {"title": "NUREG-1922, CFD of natural circulation in a 4-loop PWR (hot leg, SG plenum, tubes)", "file": "plans-publics/pwr/nrc-nureg-cfd-4loop/", "url": "https://www.nrc.gov/docs/ml1001/ml100140040.pdf"},
+    "WCAP16996": {"title": "WCAP-16996-NP rev. 1", "file": "plans-publics/pwr/westinghouse-wcap-16996-np/ML25283A048_WCAP-16996-NP_Rev1.pdf", "url": "https://www.nrc.gov/docs/ML2528/ML25283A048.pdf"},
+    "STP": {"title": "South Texas Project UFSAR ch. 5 rev. 22 (loop plan and hot leg sketches, not dimensioned)", "file": "plans-publics/pwr/stp-ufsar/ML24130A063_STP_UFSAR_Ch5_Rev22.pdf", "url": "https://www.nrc.gov/docs/ML2413/ML24130A063.pdf"},
+    "FIG": {"title": "WTSM 3.1 Fig. 3.1-34 'Core Flow Paths' (pdf p. 65), scaled with the 173 in inner diameter: 93.8 px/m at 160 dpi, outer diameter check 4.86 m vs 4.84 m in table", "file": "plans-publics/pwr/nrc-wtsm/ML11223A212_WTSM-3.1_RV-Internals.pdf", "url": ""}
+  },
+
+  "vessel": {
+    "inner_radius":            {"v": 2.197,  "st": "table",     "src": "WC p107 (ID 173 in)"},
+    "shell_thickness":         {"v": 0.219,  "st": "table",     "src": "WC p107 (beltline)"},
+    "bottom_head_thickness":   {"v": 0.137,  "st": "table",     "src": "WC p107"},
+    "closure_head_thickness":  {"v": 0.178,  "st": "table",     "src": "WC p107"},
+    "cladding_thickness":      {"v": 0.0032, "st": "table",     "src": "WC p107"},
+    "outer_bottom_z":          {"v": -8.07,  "st": "figure",    "src": "FIG"},
+    "bottom_head_center_z":    {"v": -5.736, "st": "derived",   "src": "outer_bottom_z + bottom_head_thickness + inner_radius"},
+    "flange_mating_z":         {"v": 1.94,   "st": "figure",    "src": "FIG"},
+    "flange_outer_radius":     {"v": 2.6035, "st": "table",     "src": "WC p107 (flange OD 205 in)"},
+    "flange_inner_radius":     {"v": 2.1210, "st": "table",     "src": "WC p107 (flange ID 167 in)"},
+    "head_flange_top_z":       {"v": 2.55,   "st": "estimated", "src": "FIG, head flange about 0.6 m thick"},
+    "head_sphere_center_z":    {"v": 2.55,   "st": "estimated", "src": "head flange top; gives a head top at z = 4.93"},
+    "overall_height":          {"v": 13.36,  "st": "table",     "src": "WTSM31 p29 (525.8 in, probably including head adapters; the figure gives about 13.0 m)"},
+    "nozzle_belt_z0":          {"v": -0.67,  "st": "figure",    "src": "FIG"},
+    "nozzle_belt_z1":          {"v": 0.66,   "st": "figure",    "src": "FIG"},
+    "nozzle_belt_outer_radius":{"v": 2.62,   "st": "estimated", "src": "FIG, thicker forging around the nozzles"},
+    "nozzle_end_radius":       {"v": 2.97,   "st": "figure",    "src": "FIG (safe end, where the pipes start)"},
+    "outlet_nozzle_id":        {"v": 0.7366, "st": "table",     "src": "WC p107 (29 in)"},
+    "inlet_nozzle_id":         {"v": 0.6985, "st": "table",     "src": "WC p107 (27.5 in)"},
+    "outlet_nozzle_azimuth":   {"v": 0.0,    "st": "estimated", "src": "frame choice, loop 1 hot leg"},
+    "inlet_nozzle_azimuth":    {"v": -32.0,  "st": "estimated", "src": "plausible spacing between the two nozzles of a loop (STP Fig 5.4-17 shows loops in pairs)"},
+    "other_loops_outlet_azimuths": {"v": [0.0, 90.0, 180.0, 270.0], "st": "estimated", "src": "4 loops, 90 deg apart"},
+    "water_volume":            {"v": 104.8,  "st": "table",     "src": "WC p107"}
+  },
+
+  "internals": {
+    "barrel_inner_radius":     {"v": 1.8796,  "st": "table",     "src": "BEAVRS p41 (benchmark, not a vendor drawing)"},
+    "barrel_outer_radius":     {"v": 1.93675, "st": "table",     "src": "BEAVRS p41"},
+    "barrel_flange_z":         {"v": 1.80,    "st": "figure",    "src": "FIG (barrel hangs on the vessel ledge)"},
+    "barrel_bottom_z":         {"v": -6.10,   "st": "figure",    "src": "FIG (bottom of the lower support forging)"},
+    "neutron_pad_inner_radius":{"v": 1.9484,  "st": "table",     "src": "BEAVRS p41"},
+    "neutron_pad_outer_radius":{"v": 2.0163,  "st": "table",     "src": "BEAVRS p41"},
+    "neutron_pad_azimuths":    {"v": [45.0, 135.0, 225.0, 315.0], "st": "figure", "src": "WTSM31 Fig 3.1-3 p34"},
+    "neutron_pad_arc_deg":     {"v": 32.0,    "st": "figure",    "src": "WTSM31 Fig 3.1-3 p34"},
+    "lower_support_plate_z0":  {"v": -6.10,   "st": "figure",    "src": "FIG"},
+    "lower_support_plate_z1":  {"v": -5.73,   "st": "figure",    "src": "FIG"},
+    "lower_core_plate_z":      {"v": -5.12,   "st": "figure",    "src": "FIG (fuel bottom nozzles sit on it)"},
+    "upper_core_plate_z0":     {"v": -1.24,   "st": "figure",    "src": "FIG"},
+    "upper_core_plate_z1":     {"v": -1.16,   "st": "figure",    "src": "FIG"},
+    "upper_support_plate_z0":  {"v": 0.85,    "st": "figure",    "src": "FIG"},
+    "upper_support_plate_z1":  {"v": 1.20,    "st": "figure",    "src": "FIG"},
+    "guide_tube_radius":       {"v": 0.085,   "st": "estimated", "src": "FIG, about 0.17 m wide"},
+    "guide_tube_count":        {"v": 53,      "st": "estimated", "src": "typical number of rod cluster control assemblies in a 4-loop core"}
+  },
+
+  "core": {
+    "active_bottom_z":         {"v": -5.07,   "st": "figure",    "src": "FIG"},
+    "active_height":           {"v": 3.658,   "st": "table",     "src": "WTSM31 p51, BEAVRS p49 (144 in)"},
+    "assembly_count":          {"v": 193,     "st": "table",     "src": "WTSM31 Table 3.1-2"},
+    "assembly_pitch":          {"v": 0.2150364,"st": "table",    "src": "BEAVRS p13 (8.466 in)"},
+    "assembly_rows":           {"v": [7, 11, 13, 13, 15, 15, 15, 15, 15, 15, 15, 13, 13, 11, 7], "st": "derived", "src": "193 assemblies, standard 4-loop pattern"},
+    "assembly_total_height":   {"v": 4.06,    "st": "estimated", "src": "WTSM31 Fig 3.1-17 (about 160 in with nozzles)"},
+    "equivalent_radius":       {"v": 1.685,   "st": "derived",   "src": "sqrt(193 * pitch^2 / pi)"},
+    "thermal_power":           {"v": 3565e6,  "st": "table",     "src": "WC"}
+  },
+
+  "steam_generator": {
+    "model":                   {"v": "Model F heights and tubes, Model 51 plenum and bundle", "st": "estimated", "src": "WC p182, NUREG1922 p18"},
+    "axis_x":                  {"v": 11.01,   "st": "derived",   "src": "end of the hot leg + channel head radius along the 50 deg entry direction"},
+    "axis_y":                  {"v": 0.0,     "st": "derived",   "src": "loop 1 along +x"},
+    "channel_head_inner_radius":{"v": 1.5954, "st": "table",     "src": "NUREG1922 p18 (Model 51, hemispherical)"},
+    "channel_head_thickness":  {"v": 0.155,   "st": "estimated", "src": "so the outer radius is 1.75 m"},
+    "tubesheet_bottom_z":      {"v": 1.87,    "st": "derived",   "src": "hot leg end z + 1.75 * sin(50 deg); STP Fig 5.4-18 shows the channel head bottom near the hot leg level"},
+    "tubesheet_thickness":     {"v": 0.534,   "st": "table",     "src": "NUREG1922 p18 (Model 51)"},
+    "lower_shell_outer_radius":{"v": 1.715,   "st": "estimated", "src": "about 3.43 m OD, consistent with the channel head"},
+    "mean_tube_length_above_tubesheet": {"v": 16.54, "st": "derived", "src": "WC p182: heat transfer area / (tube_count * pi * tube_od)"},
+    "ubend_radius_max":        {"v": 1.46,    "st": "estimated", "src": "outermost U-bend, close to the bundle radius"},
+    "ubend_radius_mean":       {"v": 0.75,    "st": "estimated", "src": "representative (mean) tube used for the molecule path"},
+    "bundle_height_above_tubesheet": {"v": 8.55, "st": "derived", "src": "mean tube: straight leg (16.54 - pi * 0.75) / 2 = 7.09 m, plus ubend_radius_max (Model F consistent; NUREG1922 gives 10.592 m for a Model 51)"},
+    "cone_z0":                 {"v": 11.40,   "st": "estimated", "src": "just above the U-bends (bundle top at z = 10.95)"},
+    "cone_z1":                 {"v": 13.40,   "st": "estimated", "src": "WC Fig 5.4-3 cutaway proportions"},
+    "upper_shell_outer_radius":{"v": 2.232,   "st": "table",     "src": "WTSM32 p35 (175.75 in OD, Model 51)"},
+    "overall_height":          {"v": 20.63,   "st": "table",     "src": "WC p182 (Model F)"},
+    "top_z":                   {"v": 20.74,   "st": "derived",   "src": "channel head outer bottom (0.115) + overall height"},
+    "tube_count":              {"v": 5626,    "st": "table",     "src": "WC p182"},
+    "tube_od":                 {"v": 0.01748, "st": "table",     "src": "WC p182"},
+    "tube_wall":               {"v": 0.00102, "st": "table",     "src": "WC p182"},
+    "heat_transfer_area":      {"v": 5110.0,  "st": "table",     "src": "WC p182"},
+    "primary_volume":          {"v": 27.2,    "st": "table",     "src": "WC p182"},
+    "inlet_nozzle_azimuth_local": {"v": 180.0, "st": "estimated", "src": "around the SG axis: toward the vessel, 50 deg below horizontal"},
+    "outlet_nozzle_azimuth_local":{"v": -90.0, "st": "estimated", "src": "around the SG axis: toward the pump side, 50 deg below horizontal"},
+    "divider_plate_azimuth_local":{"v": 45.0,  "st": "estimated", "src": "vertical plate through the axis separating inlet and outlet halves"}
+  },
+
+  "pump": {
+    "axis_x":                  {"v": 7.886,   "st": "estimated", "src": "r = 9.3 m at azimuth -32 deg, beside the SG (STP Fig 5.4-17)"},
+    "axis_y":                  {"v": -4.928,  "st": "estimated", "src": "same"},
+    "casing_center_z":         {"v": 0.0,     "st": "estimated", "src": "discharge at the cold leg elevation"},
+    "casing_radius":           {"v": 1.0,     "st": "estimated", "src": ""},
+    "suction_z":               {"v": -1.6,    "st": "estimated", "src": "vertical suction at the bottom of the casing"},
+    "overall_height":          {"v": 8.21,    "st": "table",     "src": "WC p179"},
+    "suction_id":              {"v": 0.787,   "st": "table",     "src": "WC p179"},
+    "discharge_id":            {"v": 0.6985,  "st": "table",     "src": "WC p179"},
+    "rated_flow":              {"v": 6.35,    "st": "table",     "src": "WC p179 (100,600 gpm)"},
+    "rated_head":              {"v": 87.8,    "st": "table",     "src": "WC p179"},
+    "speed_rpm":               {"v": 1185,    "st": "table",     "src": "WC p179"}
+  },
+
+  "piping": {
+    "comment": "Centerlines are polylines of corner points; corners are rounded with bend_radius. Flow goes from the first to the last point.",
+    "hot_leg_id":              {"v": 0.7366,  "st": "table",     "src": "WC p185"},
+    "hot_leg_wall":            {"v": 0.0622,  "st": "table",     "src": "WC p185"},
+    "hot_leg_points":          {"v": [[2.97, 0.0, 0.0], [9.445, 0.0, 0.0], [9.885, 0.0, 0.53]], "st": "derived", "src": "NUREG1922 p19: 5.784 m straight + 50 deg upward elbow, 7.072 m total; WCAP16996 p19: 6.99 m"},
+    "hot_leg_bend_radius":     {"v": 1.48,    "st": "derived",   "src": "elbow arc 1.29 m over 50 deg"},
+    "crossover_leg_id":        {"v": 0.7874,  "st": "table",     "src": "WC p185"},
+    "crossover_leg_wall":      {"v": 0.0660,  "st": "table",     "src": "WC p185"},
+    "crossover_leg_points":    {"v": [[11.01, -1.125, 0.53], [11.01, -1.57, 0.0], [11.01, -1.57, -3.0], [7.886, -4.928, -3.0], [7.886, -4.928, -1.6]], "st": "estimated", "src": "SG outlet nozzle, vertical run down to the loop seal (STP Fig 5.4-17 title), horizontal run, up into the pump suction"},
+    "crossover_leg_bend_radius":{"v": 1.2,    "st": "estimated", "src": ""},
+    "cold_leg_id":             {"v": 0.6985,  "st": "table",     "src": "WC p185"},
+    "cold_leg_wall":           {"v": 0.0589,  "st": "table",     "src": "WC p185"},
+    "cold_leg_points":         {"v": [[7.039, -4.398, 0.0], [2.519, -1.574, 0.0]], "st": "estimated", "src": "straight radial run at azimuth -32 deg, 5.33 m (WCAP16996: typically 4.6 to 7.6 m)"},
+    "cold_leg_bend_radius":    {"v": 1.0,     "st": "estimated", "src": ""}
+  },
+
+  "thermal_hydraulics": {
+    "pressure":                {"v": 15.51e6, "st": "table",     "src": "WC p16 (2235 psig)"},
+    "t_cold":                  {"v": 291.0,   "st": "table",     "src": "WC p16 (555.8 F, vessel inlet)"},
+    "t_hot":                   {"v": 327.2,   "st": "table",     "src": "WC p16 (621.0 F, vessel outlet)"},
+    "mass_flow_total":         {"v": 16970.0, "st": "table",     "src": "WC p16 (134.7e6 lb/h)"},
+    "mass_flow_loop":          {"v": 4242.5,  "st": "derived",   "src": "total / 4"},
+    "volumetric_flow_loop_design": {"v": 5.70, "st": "table",    "src": "WC p16 (90,300 gpm, thermal design flow)"},
+    "volumetric_flow_loop_best_estimate": {"v": 6.45, "st": "table", "src": "WC p17"},
+    "core_bypass_fraction":    {"v": 0.065,   "st": "table",     "src": "WTSM31 p27 (best estimate; design 8.4 % in WC p16)"},
+    "rcs_volume":              {"v": 343.6,   "st": "table",     "src": "WC p16, with pressurizer"},
+    "piping_volume_4_loops":   {"v": 34.7,    "st": "table",     "src": "WC p185"},
+    "dp_vessel":               {"v": 336e3,   "st": "table",     "src": "WC p17"},
+    "dp_sg":                   {"v": 285e3,   "st": "table",     "src": "WC p17"},
+    "dp_hot_leg":              {"v": 9e3,     "st": "table",     "src": "WC p17"},
+    "dp_crossover_leg":        {"v": 23e3,    "st": "table",     "src": "WC p17"},
+    "dp_cold_leg":             {"v": 25e3,    "st": "table",     "src": "WC p17"}
+  },
+
+  "n16": {
+    "half_life":               {"v": 7.13,    "st": "physics",   "src": "O-16(n,p)N-16, neutron threshold about 10 MeV"},
+    "gamma_energies_mev":      {"v": [6.13, 7.12], "st": "physics", "src": ""}
+  }
+}

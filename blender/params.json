@@ -1,0 +1,202 @@
+{
+ "cam.overview_az": {
+  "v": -82.0,
+  "st": "estimated",
+  "src": "camera"
+ },
+ "cam.overview_dist": {
+  "v": 57.0,
+  "st": "estimated",
+  "src": "camera"
+ },
+ "cam.overview_el": {
+  "v": 52.0,
+  "st": "estimated",
+  "src": "camera"
+ },
+ "cam.overview_lens": {
+  "v": 85.0,
+  "st": "estimated",
+  "src": "camera"
+ },
+ "cam.sg_head_az": {
+  "v": 198.0,
+  "st": "estimated",
+  "src": "camera"
+ },
+ "cam.sg_head_dist": {
+  "v": 10.5,
+  "st": "estimated",
+  "src": "camera"
+ },
+ "cam.sg_head_el": {
+  "v": 40.0,
+  "st": "estimated",
+  "src": "camera"
+ },
+ "cam.vessel_az": {
+  "v": -52.0,
+  "st": "estimated",
+  "src": "camera"
+ },
+ "cam.vessel_dist": {
+  "v": 24.0,
+  "st": "estimated",
+  "src": "camera"
+ },
+ "cam.vessel_el": {
+  "v": 28.0,
+  "st": "estimated",
+  "src": "camera"
+ },
+ "cam.vessel_stub_length": {
+  "v": 3.2,
+  "st": "estimated",
+  "src": "length of the hot and cold leg stubs shown in the vessel still"
+ },
+ "core.assembly_gap": {
+  "v": 0.0125,
+  "st": "estimated",
+  "src": "water gap between assemblies"
+ },
+ "cut.vessel_beam_bottom_z": {
+  "v": -0.75,
+  "st": "estimated",
+  "src": "cutaway design: the nozzle belt is kept between this z and z = 0 (nozzles cut by the plane z = 0)"
+ },
+ "cut.vessel_wedge_az0": {
+  "v": -105.0,
+  "st": "estimated",
+  "src": "cutaway design: sector removed on the vessel, contains both loop 1 nozzles"
+ },
+ "cut.vessel_wedge_az1": {
+  "v": 25.0,
+  "st": "estimated",
+  "src": "cutaway design"
+ },
+ "pump.casing_half_height": {
+  "v": 0.9,
+  "st": "estimated",
+  "src": "volute half height"
+ },
+ "pump.casing_wall": {
+  "v": 0.11,
+  "st": "estimated",
+  "src": "volute wall thickness"
+ },
+ "pump.collar_height": {
+  "v": 0.45,
+  "st": "estimated",
+  "src": "collar of the cover"
+ },
+ "pump.cover_bore_radius": {
+  "v": 0.3,
+  "st": "estimated",
+  "src": "bore of the pump cover (shaft passage)"
+ },
+ "pump.flywheel_height": {
+  "v": 0.95,
+  "st": "estimated",
+  "src": "flywheel housing height"
+ },
+ "pump.impeller_radius": {
+  "v": 0.55,
+  "st": "estimated",
+  "src": "impeller radius"
+ },
+ "pump.motor_radius": {
+  "v": 0.98,
+  "st": "estimated",
+  "src": "motor stator housing radius"
+ },
+ "pump.stand_height": {
+  "v": 1.55,
+  "st": "estimated",
+  "src": "motor stand height"
+ },
+ "pump.stand_radius": {
+  "v": 0.62,
+  "st": "estimated",
+  "src": "radius of the circle of the motor stand posts"
+ },
+ "pump.top_hat_height": {
+  "v": 0.75,
+  "st": "estimated",
+  "src": "motor top hat (bearing and upper cover)"
+ },
+ "sg.bundle_radius": {
+  "v": 1.52,
+  "st": "estimated",
+  "src": "tube bundle radius (wrapper)"
+ },
+ "sg.divider_plate_thickness": {
+  "v": 0.07,
+  "st": "estimated",
+  "src": "divider plate thickness"
+ },
+ "sg.dryer_z": {
+  "v": 18.15,
+  "st": "estimated",
+  "src": "dryer bank bottom"
+ },
+ "sg.first_row_offset": {
+  "v": 0.024,
+  "st": "estimated",
+  "src": "distance of the first drawn row behind the cut plane"
+ },
+ "sg.lower_shell_wall": {
+  "v": 0.095,
+  "st": "estimated",
+  "src": "lower shell wall thickness"
+ },
+ "sg.nozzle_neck_extra": {
+  "v": 0.12,
+  "st": "estimated",
+  "src": "SG nozzle forging thicker than the pipe"
+ },
+ "sg.separator_deck_z": {
+  "v": 15.6,
+  "st": "estimated",
+  "src": "primary separator deck height"
+ },
+ "sg.separator_radius": {
+  "v": 0.17,
+  "st": "estimated",
+  "src": "swirl vane separator barrel radius"
+ },
+ "sg.shown_rows": {
+  "v": 4,
+  "st": "estimated",
+  "src": "number of U-tube rows drawn, parallel to the cut plane"
+ },
+ "sg.tube_lane_half_width": {
+  "v": 0.12,
+  "st": "estimated",
+  "src": "half width of the central tube lane (smallest U-bend radius)"
+ },
+ "sg.tube_pitch": {
+  "v": 0.024471999999999997,
+  "st": "estimated",
+  "src": "tube pitch, about 1.4 OD (task spec)"
+ },
+ "sg.upper_shell_wall": {
+  "v": 0.1,
+  "st": "estimated",
+  "src": "upper shell wall thickness"
+ },
+ "vessel.crdm_housing_height": {
+  "v": 1.15,
+  "st": "estimated",
+  "src": "CRDM housing stub above the head dome (overall height 13.36 m in the table is probably with adapters)"
+ },
+ "vessel.flange_ring_height": {
+  "v": 0.55,
+  "st": "estimated",
+  "src": "vessel flange ring below the mating plane"
+ },
+ "vessel.nozzle_base_outer_radius": {
+  "v": 0.62,
+  "st": "estimated",
+  "src": "nozzle forging radius at the belt (belt height 1.33 m)"
+ }
+}

@@ -1,0 +1,892 @@
+{
+ "meta": {
+  "title": "Whole PWR plant: primary, secondary (steam and power conversion) and tertiary (cooling tower) circuits",
+  "reference_plant": "SNUPPS design. Primary and secondary: Wolf Creek (Westinghouse 4-loop, Model F SG, 3565 MWt), see data/geometry.json. Tertiary: Callaway Unit 1, the SNUPPS twin of Wolf Creek, which has a natural draft cooling tower (Wolf Creek is cooled by a lake).",
+  "frame": "Same frame as data/geometry.json: z up, origin on the reactor vessel axis at the nozzle centerline, loop 1 hot leg along +x. Site +x points from the containment toward the turbine building. Keys ending in _above_grade are heights above site.grade_z.",
+  "units": "SI: m, kg, s, Pa, degC, W, m3/s",
+  "value_format": "Every quantity is {v, st, src}, same status table as data/geometry.json (table, figure, derived, estimated, physics).",
+  "skeleton_note": "Values first written by the integrator from memory (st estimated, src 'integrator estimate'). The data worker replaces them with sourced values; keys are frozen (add new keys freely, never rename or remove one)."
+ },
+ "site": {
+  "grade_z": {
+   "v": -4.0,
+   "st": "estimated",
+   "src": "integrator estimate: nozzle centerline about 4 m above plant grade"
+  },
+  "containment_center_xy": {
+   "v": [
+    0.0,
+    0.0
+   ],
+   "st": "derived",
+   "src": "reactor vessel axis"
+  },
+  "turbine_building": {
+   "center_xy": {
+    "v": [
+     115.0,
+     0.0
+    ],
+    "st": "estimated",
+    "src": "integrator estimate"
+   },
+   "length": {
+    "v": 120.0,
+    "st": "estimated",
+    "src": "integrator estimate, along the shaft"
+   },
+   "width": {
+    "v": 48.0,
+    "st": "estimated",
+    "src": "integrator estimate"
+   },
+   "height_above_grade": {
+    "v": 38.0,
+    "st": "estimated",
+    "src": "integrator estimate"
+   },
+   "shaft_axis_deg": {
+    "v": 0.0,
+    "st": "estimated",
+    "src": "integrator estimate: shaft along +x (radial, HP end toward the containment), so the south overview camera sees the whole train"
+   },
+   "shaft_xy_offset": {
+    "v": [
+     0.0,
+     0.0
+    ],
+    "st": "estimated",
+    "src": "integrator estimate: shaft line relative to center_xy"
+   },
+   "operating_floor_above_grade": {
+    "v": 15.0,
+    "st": "estimated",
+    "src": "integrator estimate: turbine deck"
+   },
+   "shaft_above_grade": {
+    "v": 16.5,
+    "st": "estimated",
+    "src": "integrator estimate"
+   }
+  },
+  "other_buildings": {
+   "v": [
+    {
+     "name": "auxiliary",
+     "x0": 25.0,
+     "x1": 52.0,
+     "y0": -45.0,
+     "y1": 45.0,
+     "h": 30.0
+    },
+    {
+     "name": "control",
+     "x0": 25.0,
+     "x1": 52.0,
+     "y0": -72.0,
+     "y1": -47.0,
+     "h": 24.0
+    },
+    {
+     "name": "fuel",
+     "x0": -62.0,
+     "x1": -24.0,
+     "y0": -22.0,
+     "y1": 22.0,
+     "h": 28.0
+    },
+    {
+     "name": "diesel",
+     "x0": -12.0,
+     "x1": 18.0,
+     "y0": -82.0,
+     "y1": -52.0,
+     "h": 14.0
+    }
+   ],
+   "st": "estimated",
+   "src": "integrator estimate: simple boxes, footprint in the site frame, h above grade"
+  },
+  "cooling_tower_center_xy": {
+   "v": [
+    330.0,
+    170.0
+   ],
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "cw_pumphouse_center_xy": {
+   "v": [
+    255.0,
+    95.0
+   ],
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "switchyard_center_xy": {
+   "v": [
+    170.0,
+    -220.0
+   ],
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "connections": {
+   "main_steam_entry": {
+    "v": [
+     55.0,
+     -6.0,
+     8.0
+    ],
+    "st": "estimated",
+    "src": "integrator estimate: where the loop 1 main steam line enters the turbine building (nuclear owns upstream, turbine owns downstream)"
+   },
+   "feedwater_exit": {
+    "v": [
+     55.0,
+     4.0,
+     2.0
+    ],
+    "st": "estimated",
+    "src": "integrator estimate: where the loop 1 feedwater line leaves the turbine building"
+   },
+   "cw_return_exit": {
+    "v": [
+     108.0,
+     24.0,
+     -8.0
+    ],
+    "st": "estimated",
+    "src": "integrator estimate: warm circulating water leaves the turbine building (buried pipe, turbine owns upstream, site owns downstream)"
+   },
+   "cw_supply_entry": {
+    "v": [
+     124.0,
+     24.0,
+     -8.0
+    ],
+    "st": "estimated",
+    "src": "integrator estimate: cold circulating water enters the turbine building"
+   }
+  },
+  "cw_pipe_depth_below_grade": {
+   "v": 4.0,
+   "st": "estimated",
+   "src": "integrator estimate: pipe axis depth"
+  },
+  "film_cameras": {
+   "v": {
+    "overview_az_deg": -80.0,
+    "street_view": "south of the site, eye height 1.7 m, looking north"
+   },
+   "st": "estimated",
+   "src": "integrator choice: overview cameras look from the south (azimuth about -80 deg, same side as the primary film cut); every cutaway opens toward them"
+  }
+ },
+ "containment": {
+  "inner_radius": {
+   "v": 21.34,
+   "st": "estimated",
+   "src": "integrator memory: 140 ft ID, to verify"
+  },
+  "wall_thickness": {
+   "v": 1.22,
+   "st": "estimated",
+   "src": "integrator memory: 4 ft prestressed concrete, to verify"
+  },
+  "liner_thickness": {
+   "v": 0.006,
+   "st": "estimated",
+   "src": "integrator estimate: 1/4 in steel liner"
+  },
+  "basemat_top_z": {
+   "v": -12.0,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "basemat_thickness": {
+   "v": 3.0,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "springline_z": {
+   "v": 45.0,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "dome_inner_radius": {
+   "v": 21.34,
+   "st": "estimated",
+   "src": "integrator estimate: hemispherical dome"
+  },
+  "dome_thickness": {
+   "v": 0.91,
+   "st": "estimated",
+   "src": "integrator estimate: 3 ft"
+  },
+  "operating_deck_z": {
+   "v": 6.5,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "free_volume": {
+   "v": 70000.0,
+   "st": "estimated",
+   "src": "integrator memory: about 2.5e6 ft3, to verify"
+  }
+ },
+ "sg_secondary": {
+  "steam_pressure_outlet": {
+   "v": 6900000.0,
+   "st": "estimated",
+   "src": "integrator memory: about 1000 psia at full power, to verify"
+  },
+  "steam_flow_per_sg": {
+   "v": 500.0,
+   "st": "estimated",
+   "src": "integrator memory: about 3.97e6 lb/h per SG, to verify"
+  },
+  "feedwater_temperature": {
+   "v": 230.0,
+   "st": "estimated",
+   "src": "integrator memory: 446 degF, to verify"
+  },
+  "circulation_ratio": {
+   "v": 3.5,
+   "st": "estimated",
+   "src": "integrator estimate, Model F at full power"
+  },
+  "moisture_carryover": {
+   "v": 0.0025,
+   "st": "estimated",
+   "src": "integrator estimate: 0.25 % design"
+  },
+  "water_mass_full_power": {
+   "v": 45000.0,
+   "st": "estimated",
+   "src": "integrator estimate: secondary side mass per SG"
+  },
+  "lower_shell_thickness": {
+   "v": 0.09,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "wrapper_inner_radius": {
+   "v": 1.53,
+   "st": "estimated",
+   "src": "integrator estimate: just outside the outermost U-bend (geometry.json ubend_radius_max)"
+  },
+  "wrapper_thickness": {
+   "v": 0.016,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "wrapper_bottom_above_tubesheet": {
+   "v": 0.35,
+   "st": "estimated",
+   "src": "integrator estimate: downcomer flow window"
+  },
+  "tube_support_plate_count": {
+   "v": 7,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "tube_support_plate_thickness": {
+   "v": 0.03,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "feedring_z": {
+   "v": 13.9,
+   "st": "estimated",
+   "src": "integrator estimate: above the cone"
+  },
+  "feedring_radius": {
+   "v": 1.95,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "feedring_pipe_id": {
+   "v": 0.3,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "normal_water_level_z": {
+   "v": 14.2,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "separator_deck_z": {
+   "v": 13.6,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "primary_separator_count": {
+   "v": 16,
+   "st": "estimated",
+   "src": "integrator estimate: swirl vane separators"
+  },
+  "primary_separator_diameter": {
+   "v": 0.51,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "primary_separator_height": {
+   "v": 2.3,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "dryer_z0": {
+   "v": 16.6,
+   "st": "estimated",
+   "src": "integrator estimate: chevron dryer banks"
+  },
+  "dryer_z1": {
+   "v": 18.2,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "steam_outlet_nozzle_id": {
+   "v": 0.7,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "flow_restrictor_throat_area": {
+   "v": 0.13,
+   "st": "estimated",
+   "src": "integrator memory: 1.4 ft2, 7 venturis, to verify"
+  },
+  "feedwater_nozzle_id": {
+   "v": 0.36,
+   "st": "estimated",
+   "src": "integrator estimate"
+  }
+ },
+ "main_steam": {
+  "line_count": {
+   "v": 4,
+   "st": "estimated",
+   "src": "one per SG"
+  },
+  "pipe_od": {
+   "v": 0.711,
+   "st": "estimated",
+   "src": "integrator memory: 28 in, to verify"
+  },
+  "pipe_wall": {
+   "v": 0.035,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "msiv_point": {
+   "v": [
+    38.0,
+    -6.0,
+    8.0
+   ],
+   "st": "estimated",
+   "src": "integrator estimate: isolation valves outside containment, loop 1"
+  }
+ },
+ "turbine": {
+  "description": {
+   "v": "tandem compound, one double flow HP and three double flow LP, 1800 rpm",
+   "st": "estimated",
+   "src": "integrator memory (GE TC6F, 38 in last stage), to verify"
+  },
+  "speed_rpm": {
+   "v": 1800,
+   "st": "estimated",
+   "src": "60 Hz, 4-pole generator"
+  },
+  "gross_power": {
+   "v": 1250000000.0,
+   "st": "estimated",
+   "src": "integrator memory, to verify"
+  },
+  "net_power": {
+   "v": 1200000000.0,
+   "st": "estimated",
+   "src": "integrator memory, to verify"
+  },
+  "train_order": {
+   "v": [
+    "hp",
+    "lp_a",
+    "lp_b",
+    "lp_c",
+    "generator",
+    "exciter"
+   ],
+   "st": "estimated",
+   "src": "usual arrangement"
+  },
+  "train_center_s": {
+   "v": {
+    "hp": -42.0,
+    "lp_a": -24.0,
+    "lp_b": -6.0,
+    "lp_c": 12.0,
+    "generator": 34.0,
+    "exciter": 46.0
+   },
+   "st": "estimated",
+   "src": "integrator estimate: positions along the shaft (+x) from the turbine building center"
+  },
+  "hp": {
+   "flows": {
+    "v": 2,
+    "st": "estimated",
+    "src": "double flow"
+   },
+   "stages_per_flow": {
+    "v": 6,
+    "st": "estimated",
+    "src": "integrator estimate"
+   },
+   "inlet_pressure": {
+    "v": 6400000.0,
+    "st": "estimated",
+    "src": "integrator estimate: throttle pressure"
+   },
+   "exhaust_pressure": {
+    "v": 1250000.0,
+    "st": "estimated",
+    "src": "integrator estimate"
+   },
+   "mean_diameter_first": {
+    "v": 1.4,
+    "st": "estimated",
+    "src": "integrator estimate"
+   },
+   "mean_diameter_last": {
+    "v": 1.6,
+    "st": "estimated",
+    "src": "integrator estimate"
+   },
+   "blade_height_first": {
+    "v": 0.1,
+    "st": "estimated",
+    "src": "integrator estimate"
+   },
+   "blade_height_last": {
+    "v": 0.26,
+    "st": "estimated",
+    "src": "integrator estimate"
+   },
+   "casing_length": {
+    "v": 9.0,
+    "st": "estimated",
+    "src": "integrator estimate"
+   },
+   "casing_outer_radius": {
+    "v": 2.6,
+    "st": "estimated",
+    "src": "integrator estimate"
+   }
+  },
+  "lp": {
+   "count": {
+    "v": 3,
+    "st": "estimated",
+    "src": "integrator memory, to verify"
+   },
+   "flows_each": {
+    "v": 2,
+    "st": "estimated",
+    "src": "double flow"
+   },
+   "stages_per_flow": {
+    "v": 6,
+    "st": "estimated",
+    "src": "integrator estimate"
+   },
+   "inlet_pressure": {
+    "v": 1150000.0,
+    "st": "estimated",
+    "src": "integrator estimate: after the MSR"
+   },
+   "inlet_temperature": {
+    "v": 265.0,
+    "st": "estimated",
+    "src": "integrator estimate: reheated steam"
+   },
+   "last_stage_blade_length": {
+    "v": 0.965,
+    "st": "estimated",
+    "src": "integrator memory: 38 in, to verify"
+   },
+   "last_stage_tip_diameter": {
+    "v": 4.3,
+    "st": "estimated",
+    "src": "integrator estimate"
+   },
+   "first_stage_mean_diameter": {
+    "v": 2.3,
+    "st": "estimated",
+    "src": "integrator estimate"
+   },
+   "first_stage_blade_height": {
+    "v": 0.12,
+    "st": "estimated",
+    "src": "integrator estimate"
+   },
+   "casing_length": {
+    "v": 12.5,
+    "st": "estimated",
+    "src": "integrator estimate"
+   },
+   "casing_width": {
+    "v": 10.0,
+    "st": "estimated",
+    "src": "integrator estimate"
+   },
+   "casing_height_above_shaft": {
+    "v": 4.5,
+    "st": "estimated",
+    "src": "integrator estimate"
+   }
+  },
+  "generator": {
+   "length": {
+    "v": 15.0,
+    "st": "estimated",
+    "src": "integrator estimate"
+   },
+   "diameter": {
+    "v": 4.0,
+    "st": "estimated",
+    "src": "integrator estimate"
+   },
+   "rating_mva": {
+    "v": 1373.0,
+    "st": "estimated",
+    "src": "integrator memory, to verify"
+   }
+  }
+ },
+ "msr": {
+  "count": {
+   "v": 4,
+   "st": "estimated",
+   "src": "integrator estimate, to verify"
+  },
+  "length": {
+   "v": 25.0,
+   "st": "estimated",
+   "src": "integrator estimate, horizontal, parallel to the shaft"
+  },
+  "diameter": {
+   "v": 3.6,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "reheat_stages": {
+   "v": 1,
+   "st": "estimated",
+   "src": "integrator estimate: reheat with main steam"
+  },
+  "outlet_temperature": {
+   "v": 265.0,
+   "st": "estimated",
+   "src": "integrator estimate"
+  }
+ },
+ "condenser": {
+  "shell_count": {
+   "v": 3,
+   "st": "estimated",
+   "src": "one under each LP turbine"
+  },
+  "pressure": {
+   "v": 9000.0,
+   "st": "estimated",
+   "src": "integrator estimate: about 2.7 in Hg abs"
+  },
+  "tube_count_per_shell": {
+   "v": 18000,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "tube_od": {
+   "v": 0.0254,
+   "st": "estimated",
+   "src": "integrator estimate: 1 in"
+  },
+  "tube_wall": {
+   "v": 0.0007,
+   "st": "estimated",
+   "src": "integrator estimate: 22 BWG"
+  },
+  "tube_length": {
+   "v": 14.0,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "tube_passes": {
+   "v": 1,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "tube_axis": {
+   "v": "perpendicular to the shaft (site y)",
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "tube_material": {
+   "v": "stainless steel",
+   "st": "estimated",
+   "src": "integrator estimate, to verify"
+  },
+  "shell_width": {
+   "v": 11.0,
+   "st": "estimated",
+   "src": "integrator estimate, along the shaft"
+  },
+  "shell_height": {
+   "v": 12.0,
+   "st": "estimated",
+   "src": "integrator estimate, from the hotwell bottom to the LP exhaust flange"
+  },
+  "hotwell_volume_per_shell": {
+   "v": 80.0,
+   "st": "estimated",
+   "src": "integrator estimate"
+  }
+ },
+ "condensate_feedwater": {
+  "condensate_pump_count": {
+   "v": 3,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "lp_heater_stages": {
+   "v": 4,
+   "st": "estimated",
+   "src": "integrator estimate, to verify"
+  },
+  "hp_heater_stages": {
+   "v": 2,
+   "st": "estimated",
+   "src": "integrator estimate, to verify"
+  },
+  "heater_strings": {
+   "v": 2,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "feedwater_pump_count": {
+   "v": 2,
+   "st": "estimated",
+   "src": "integrator estimate: turbine driven, 2 x 50 %"
+  },
+  "feedwater_pump_speed_rpm": {
+   "v": 5000,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "feedwater_line_id": {
+   "v": 0.36,
+   "st": "estimated",
+   "src": "integrator estimate: one line per SG"
+  },
+  "condensate_header_id": {
+   "v": 0.6,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "secondary_inventory": {
+   "v": 700000.0,
+   "st": "estimated",
+   "src": "integrator estimate: SGs + hotwells + heaters + piping, kg"
+  }
+ },
+ "circulating_water": {
+  "flow": {
+   "v": 31.5,
+   "st": "estimated",
+   "src": "integrator estimate: about 500,000 gpm"
+  },
+  "cold_temperature": {
+   "v": 24.0,
+   "st": "estimated",
+   "src": "integrator estimate: tower outlet, summer design"
+  },
+  "pump_count": {
+   "v": 4,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "pipe_count": {
+   "v": 2,
+   "st": "estimated",
+   "src": "integrator estimate: supply and return each split in 2 lines"
+  },
+  "pipe_id": {
+   "v": 3.0,
+   "st": "estimated",
+   "src": "integrator estimate"
+  }
+ },
+ "cooling_tower": {
+  "type": {
+   "v": "natural draft, hyperbolic concrete shell, counterflow fill",
+   "st": "estimated",
+   "src": "integrator memory (Callaway), to verify"
+  },
+  "height_above_grade": {
+   "v": 168.6,
+   "st": "estimated",
+   "src": "integrator memory: 553 ft, to verify"
+  },
+  "base_radius": {
+   "v": 62.5,
+   "st": "estimated",
+   "src": "integrator estimate: shell radius at the top of the air inlet"
+  },
+  "throat_radius": {
+   "v": 38.0,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "throat_above_grade": {
+   "v": 135.0,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "top_radius": {
+   "v": 39.5,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "air_inlet_height": {
+   "v": 11.0,
+   "st": "estimated",
+   "src": "integrator estimate: open ring between the basin and the shell"
+  },
+  "shell_thickness_base": {
+   "v": 0.75,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "shell_thickness_top": {
+   "v": 0.2,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "column_pairs": {
+   "v": 44,
+   "st": "estimated",
+   "src": "integrator estimate: diagonal columns carrying the shell"
+  },
+  "fill_bottom_above_grade": {
+   "v": 11.5,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "fill_height": {
+   "v": 1.5,
+   "st": "estimated",
+   "src": "integrator estimate: film fill"
+  },
+  "spray_above_grade": {
+   "v": 14.0,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "drift_eliminator_above_grade": {
+   "v": 15.0,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "basin_radius": {
+   "v": 66.0,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "basin_depth": {
+   "v": 2.5,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "evaporation_fraction": {
+   "v": 0.016,
+   "st": "estimated",
+   "src": "integrator estimate: about 1.6 % of the circulating flow"
+  },
+  "drift_fraction": {
+   "v": 0.0005,
+   "st": "estimated",
+   "src": "integrator estimate"
+  }
+ },
+ "ambient": {
+  "dry_bulb": {
+   "v": 15.0,
+   "st": "estimated",
+   "src": "integrator estimate: mild day for the film"
+  },
+  "relative_humidity": {
+   "v": 0.7,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "wind_speed_10m": {
+   "v": 3.0,
+   "st": "estimated",
+   "src": "integrator estimate"
+  },
+  "wind_toward_deg": {
+   "v": 20.0,
+   "st": "estimated",
+   "src": "integrator estimate: the plume drifts toward this azimuth"
+  },
+  "pressure": {
+   "v": 101325.0,
+   "st": "physics",
+   "src": "standard atmosphere"
+  }
+ },
+ "fuel": {
+  "pellet_radius": {
+   "v": 0.0039218,
+   "st": "table",
+   "src": "BEAVRS spec rev 2.0.2, fuel pin radii table (0.39218 cm)"
+  },
+  "clad_inner_radius": {
+   "v": 0.0040005,
+   "st": "table",
+   "src": "BEAVRS spec rev 2.0.2, fuel pin radii table (0.40005 cm, helium gap)"
+  },
+  "clad_outer_radius": {
+   "v": 0.004572,
+   "st": "table",
+   "src": "BEAVRS spec rev 2.0.2, fuel pin radii table (0.45720 cm, Zircaloy)"
+  },
+  "pin_pitch": {
+   "v": 0.0125984,
+   "st": "table",
+   "src": "BEAVRS spec rev 2.0.2, pin lattice pitch 1.25984 cm"
+  },
+  "lattice": {
+   "v": "17x17: 264 fuel rods, 24 guide tubes, 1 instrument tube",
+   "st": "table",
+   "src": "BEAVRS spec rev 2.0.2"
+  },
+  "pellet_material": {
+   "v": "UO2, enriched in U-235 (BEAVRS cycle 1: 1.6 / 2.4 / 3.1 %; recent reloads of US PWRs up to about 4.95 %)",
+   "st": "estimated",
+   "src": "BEAVRS spec rev 2.0.2 for cycle 1; reload enrichment: integrator memory"
+  },
+  "fission_energy_mev": {
+   "v": 200.0,
+   "st": "physics",
+   "src": "about 200 MeV per U-235 fission, about 168 MeV of it as kinetic energy of the two fragments, stopped within about 10 micrometres of UO2"
+  },
+  "rod_count": {
+   "v": 50952,
+   "st": "derived",
+   "src": "193 assemblies x 264 rods"
+  }
+ }
+}

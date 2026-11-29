@@ -1,0 +1,237 @@
+{
+  "comment": "CFD-only values not present in data/geometry.json. Same {v, st, src} format. Entries under 'computed' are rewritten by make_case.py.",
+  "fluid_temperature_c": {
+    "v": 300.0,
+    "st": "estimated",
+    "src": "spec/cfd.md (mean water temperature, between t_cold 291 and t_hot 327.2)"
+  },
+  "outlet_sleeve_wall": {
+    "v": 0.1,
+    "st": "estimated",
+    "src": "thickness of the core barrel outlet nozzle tube crossing the downcomer (closed annulus around the outlet nozzle); not in public documents"
+  },
+  "porosity_core": {
+    "v": 0.5638271278066735,
+    "st": "derived",
+    "src": "core flow area 5.029 m2 (264 rods + 25 thimbles removed from 193 assembly cells, model1d/params.json core_flow_area) / equivalent core section 8.920 m2 (core.equivalent_radius); same data as model1d"
+  },
+  "core_dp_share": {
+    "v": 0.5,
+    "st": "estimated",
+    "src": "assumption: fuel assemblies take about half of dp_vessel (336 kPa); the rest is lower/upper plates, nozzles, downcomer, plena"
+  },
+  "lateral_resistance_ratio": {
+    "v": 10.0,
+    "st": "estimated",
+    "src": "spec/cfd.md (lateral about 10x axial)"
+  },
+  "darcy_coefficient": {
+    "v": 1000000.0,
+    "st": "estimated",
+    "src": "small viscous term d (1/m2) for numerical robustness, negligible against the Forchheimer term"
+  },
+  "turbulence_intensity": {
+    "v": 0.05,
+    "st": "estimated",
+    "src": "inlet turbulence intensity"
+  },
+  "inlet_length_scale_ratio": {
+    "v": 0.07,
+    "st": "estimated",
+    "src": "turbulent length scale = ratio * nozzle diameter"
+  },
+  "revolve_segments": {
+    "v": 240,
+    "st": "estimated",
+    "src": "facets around the vessel axis in the STL"
+  },
+  "nozzle_segments": {
+    "v": 96,
+    "st": "estimated",
+    "src": "facets around each nozzle in the STL"
+  },
+  "n_inlet_seeds": {
+    "v": 80,
+    "st": "estimated",
+    "src": "spec/cfd.md"
+  },
+  "n_core_seeds": {
+    "v": 40,
+    "st": "estimated",
+    "src": "spec/cfd.md"
+  },
+  "seed_depth_in_nozzle": {
+    "v": 0.0,
+    "st": "derived",
+    "src": "inlet lines start on the nozzle end plane (depth 0, r = vessel.nozzle_end_radius), exactly where cold_leg ends (spec/fixes_round1.md A1)"
+  },
+  "mesh": {
+    "coarse": {
+      "v": {
+        "base_cell": 0.2,
+        "box_half_width": 3.2,
+        "z_min": -8.2,
+        "z_max": 1.0,
+        "wall_level": [
+          2,
+          2
+        ],
+        "barrel_level": [
+          2,
+          3
+        ],
+        "nozzle_level": [
+          2,
+          3
+        ],
+        "core_level": 1,
+        "plenum_level": 1,
+        "dist_levels": [
+          [
+            0.3,
+            1
+          ],
+          [
+            0.12,
+            2
+          ]
+        ],
+        "n_layers": 0
+      },
+      "st": "estimated",
+      "src": "about 300k cells, to validate the chain"
+    },
+    "fine": {
+      "v": {
+        "base_cell": 0.24,
+        "box_half_width": 3.12,
+        "z_min": -8.16,
+        "z_max": 0.96,
+        "wall_level": [
+          2,
+          3
+        ],
+        "barrel_level": [
+          3,
+          4
+        ],
+        "nozzle_level": [
+          3,
+          4
+        ],
+        "core_level": 2,
+        "plenum_level": 2,
+        "dist_levels": [
+          [
+            0.3,
+            2
+          ],
+          [
+            0.12,
+            3
+          ]
+        ],
+        "n_layers": 0
+      },
+      "st": "estimated",
+      "src": "about 2 to 2.5 M cells, finest cells 0.03 m in the downcomer"
+    }
+  },
+  "solver": {
+    "n_procs": {
+      "v": 24,
+      "st": "estimated",
+      "src": "28 cores machine, 24 MPI ranks max"
+    },
+    "end_iterations_coarse": {
+      "v": 1500,
+      "st": "estimated",
+      "src": ""
+    },
+    "end_iterations_fine": {
+      "v": 1500,
+      "st": "estimated",
+      "src": ""
+    }
+  },
+  "computed": {
+    "rho": {
+      "v": 726.5323461096433,
+      "st": "physics",
+      "src": "IAPWS-97, 300.0 degC, 15.51 MPa"
+    },
+    "nu": {
+      "v": 1.2185694823777933e-07,
+      "st": "physics",
+      "src": "IAPWS-97 (mu / rho)"
+    },
+    "inlet_velocity": {
+      "v": 14.874834877253441,
+      "st": "derived",
+      "src": "volumetric_flow_loop_design / inlet nozzle area"
+    },
+    "core_superficial_velocity": {
+      "v": 2.389993802416522,
+      "st": "derived",
+      "src": "(1 - bypass) * 4 loops flow / equivalent core area"
+    },
+    "bypass_superficial_velocity": {
+      "v": 0.6800560244199544,
+      "st": "derived",
+      "src": "bypass fraction * 4 loops flow / annulus area between core and barrel"
+    },
+    "core_dp_target": {
+      "v": 168000.0,
+      "st": "derived",
+      "src": "core_dp_share * dp_vessel"
+    },
+    "forchheimer_axial_core": {
+      "v": 20.866953481566892,
+      "st": "derived",
+      "src": "dp/rho = 0.5 f v^2 L"
+    },
+    "forchheimer_axial_bypass": {
+      "v": 257.72895502861184,
+      "st": "derived",
+      "src": "f_core * (v_core / v_bypass)^2, same dp in parallel"
+    },
+    "k_inlet": {
+      "v": 0.8297276723458329,
+      "st": "derived",
+      "src": "1.5 (I U)^2"
+    },
+    "omega_inlet": {
+      "v": 34.01282538053322,
+      "st": "derived",
+      "src": "sqrt(k) / (Cmu^0.25 L)"
+    }
+  },
+  "outlet_sleeve_start_axial": {
+    "v": 1.5,
+    "st": "estimated",
+    "src": "axial distance from the vessel axis where the solid sleeve around each outlet nozzle starts (inside the barrel); used by make_geometry.py and track.py"
+  },
+  "outlet_sleeve_overshoot": {
+    "v": 0.6,
+    "st": "estimated",
+    "src": "the sleeve and its limiting ring extend this far beyond vessel.inner_radius (cut by the vessel interior anyway)"
+  },
+  "outlet_bore_inset_in_barrel": {
+    "v": 0.15,
+    "st": "estimated",
+    "src": "the outlet bore starts this far inside barrel_inner_radius so it crosses the barrel shell cleanly"
+  },
+  "nozzle_zone_start_radius": {
+    "v": 1.95,
+    "st": "estimated",
+    "src": "refinement cylinders around the nozzles start at this radius from the axis (just outside the barrel)"
+  },
+  "location_in_mesh_xy_offset": {
+    "v": [
+      0.0137,
+      0.0211
+    ],
+    "st": "estimated",
+    "src": "snappyHexMesh locationInMesh: small x, y offset from the axis so the point sits in no mesh face; z is mid-core"
+  }
+}

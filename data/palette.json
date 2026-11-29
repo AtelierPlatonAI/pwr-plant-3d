@@ -1,0 +1,127 @@
+{
+ "comment": "Art direction validated on the color test (blender/color_test.py). sRGB hex. Every color has a meaning.",
+ "background": "#0A0E14",
+ "steel_dark": "#3A4048",
+ "steel_clad": "#7A828C",
+ "internals": "#6B727C",
+ "zircaloy": "#4A4F57",
+ "spacer_grid": "#8F96A0",
+ "cut_face": "#A9B0BA",
+ "cherenkov": "#5B6BFF",
+ "molecule": "#FFF7EB",
+ "n16_event": "#FF3FA4",
+ "temperature_range_c": [
+  290.0,
+  330.0
+ ],
+ "temperature_stops": [
+  [
+   0.0,
+   "#1E6FD9"
+  ],
+  [
+   0.38,
+   "#19C3C3"
+  ],
+  [
+   0.55,
+   "#F1E7C9"
+  ],
+  [
+   0.74,
+   "#F2B134"
+  ],
+  [
+   1.0,
+   "#FF6A2B"
+  ]
+ ],
+ "temperature_interpolation": "OKLCH between stops (see temp_color_lin in blender/color_test.py)",
+ "render": {
+  "engine": "CYCLES",
+  "view_transform": "AgX",
+  "look": "AgX - Medium High Contrast",
+  "bloom": "compositor Glare Bloom, threshold 1.2, strength 0.4, size 0.55"
+ },
+ "rules": [
+  "Cutaway: the quadrant facing the camera is removed, cut faces in cut_face grey.",
+  "Camera rays see the dark background; glossy rays see a soft studio gradient (Light Path trick).",
+  "Lighting: large warm key softbox + two vertical rim strips.",
+  "No semi-transparent streamline may pass in front of the molecule (it draws a dark ring).",
+  "Magenta is reserved for the N-16 event."
+ ],
+ "plant": {
+  "comment": "Whole plant film. Primary-loop entries above stay valid for the reactor close-ups (materials), but every temperature color of this film uses temperature_stops_c below.",
+  "temperature_stops_c": [
+   [
+    15.0,
+    "#1E6FD9"
+   ],
+   [
+    45.0,
+    "#19C3C3"
+   ],
+   [
+    230.0,
+    "#F1E7C9"
+   ],
+   [
+    285.0,
+    "#F2B134"
+   ],
+   [
+    330.0,
+    "#FF6A2B"
+   ]
+  ],
+  "temperature_rule": "One heat cascade for the whole plant: orange core and hot leg, gold steam generator and live steam, warm white feedwater, cyan condenser, blue cooling water. Interpolate in OKLCH between the stops (lib3d.make_temp_color on the stops normalised to [15, 330]; blender/plant/common.py temp_color_lin does it). The scale is not linear: a legend, if any, labels the stop temperatures.",
+  "phase_rule": "Liquid water: solid flow filaments as in the primary film. Steam: same temperature color, thinner and dimmer filaments, more transparent. A vapor molecule is the same bright point; inside a bubble or droplet it gets a thin bright rim (bubble_rim), never a filled sphere in front of it.",
+  "exterior": {
+   "concrete": "#8E8B84",
+   "concrete_tower": "#A39F96",
+   "cladding": "#5B6571",
+   "roof": "#2A2F36",
+   "steel_structure": "#3A4048",
+   "ground": "#12171D",
+   "grass": "#161D18",
+   "road": "#1B2129",
+   "road_line": "#6B6F73",
+   "window_warm": "#FFB36B",
+   "aviation_light": "#FF3B30"
+  },
+  "sky": {
+   "zenith": "#0A0E14",
+   "horizon": "#2B3547",
+   "sun_glow": "#E8A46A",
+   "rule": "Blue hour: dark zenith (the film background), cool horizon band, a low warm sun just below the horizon giving a warm rim on the tower and the dome. No stars, no clouds, no lens flare."
+  },
+  "sun": {
+   "color": "#FFC48A",
+   "elevation_deg": 6.0,
+   "azimuth_deg": -150.0
+  },
+  "plume": "#E6ECF3",
+  "molecule": "#FFF7EB",
+  "heat_relay": "#FFD08A",
+  "bubble_rim": "#F7F3EA",
+  "circuits": {
+   "primary": {
+    "label_fr": "Circuit primaire"
+   },
+   "secondary": {
+    "label_fr": "Circuit secondaire"
+   },
+   "tertiary": {
+    "label_fr": "Circuit de refroidissement"
+   }
+  },
+  "rules": [
+   "Exterior views: realistic, sober, blue hour. Concrete has a subtle large-scale variation (no flat CG grey), the cooling tower shell is the brightest large surface.",
+   "Cutaway reveal: the removable parts of the shells (containment quadrant, turbine hall roof and one long wall, tower quadrant) leave the image cleanly (fade to 0 or slide away), cut faces in cut_face grey.",
+   "Interior close-ups keep the primary film look: dark background, studio key softbox + rim strips, AgX Medium High Contrast, compositor bloom.",
+   "The molecule is always the brightest thing in the frame; nothing semi-transparent passes between it and the camera.",
+   "Heat relay at a wall: one short warm pulse (heat_relay) crossing the wall from the hot side to the cold side, then the new molecule lights up. No arrows, no particles popping.",
+   "Magenta is not used in this film."
+  ]
+ }
+}
