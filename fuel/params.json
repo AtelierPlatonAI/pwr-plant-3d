@@ -1,0 +1,21 @@
+{
+  "fuel_heat_fraction": {"v": 0.974, "st": "estimated", "src": "share of the core thermal power released inside the fuel pellets; the rest (neutron slowing and gamma heating of water and structures) is released in the coolant and internals. Typical value 97 to 98 %."},
+  "hot_rod_radial_peaking": {"v": 1.55, "st": "estimated", "src": "F_deltaH of a Westinghouse 4-loop core, typical technical specification limit about 1.55 to 1.65"},
+  "extrapolation_length_m": {"v": 0.3, "st": "estimated", "src": "same chopped cosine as model1d/params.json core_power_shape (read from that file when present)"},
+  "pellet_density_fraction": {"v": 0.95, "st": "estimated", "src": "typical UO2 pellet, 95 % of theoretical density (porosity 5 %)"},
+  "gap_relocation_fraction": {"v": 0.3, "st": "estimated", "src": "share of the hot gap closed by pellet cracking and relocation at beginning of life; usual fuel performance code assumption 20 to 50 %"},
+  "gap_jump_distance_m": {"v": 1.0e-5, "st": "estimated", "src": "temperature jump distances plus surface roughness added to the helium gap, about 10 micrometres"},
+  "uo2_expansion_per_k": {"v": 1.1e-5, "st": "estimated", "src": "linear thermal expansion of UO2, MATPRO order of magnitude"},
+  "zry_expansion_per_k": {"v": 5.5e-6, "st": "estimated", "src": "linear thermal expansion of Zircaloy, MATPRO order of magnitude"},
+  "uo2_melting_c": {"v": 2847.0, "st": "physics", "src": "Fink 2000 (J. Nucl. Mater. 279, 1), 3120 K, fresh fuel"},
+  "pellet_length_m": {"v": 0.0098, "st": "estimated", "src": "typical 17x17 pellet height, about 10 mm; only used for the fissions per pellet number"},
+  "fission_fragment_range_um": {"v": 10.0, "st": "physics", "src": "range of a fission fragment (about 100 MeV) in UO2: 6 to 10 micrometres; the spec value 10 is the upper figure"},
+  "energy_split_mev": {
+    "v": {"fission_fragments_kinetic": 168.0, "prompt_neutrons_kinetic": 5.0, "prompt_gammas": 7.0, "delayed_gammas": 7.0, "delayed_betas": 8.0, "neutrinos": 12.0},
+    "st": "physics",
+    "src": "Lamarsh, Introduction to Nuclear Engineering, energy released per U-235 fission (sum 207 MeV)"
+  },
+  "capture_gamma_mev": {"v": 5.0, "st": "estimated", "src": "capture gamma energy per fission; 207 - 12 neutrino + 5 = 200 MeV deposited, the value of plant.json fuel.fission_energy_mev"},
+  "plutonium_share_end_of_cycle": {"v": 0.33, "st": "estimated", "src": "about one third of the fissions at the end of an 18 month cycle come from Pu-239/241 bred from U-238 (about 0 at the start)"},
+  "wall_boiling_jens_lottes": {"v": true, "st": "physics", "src": "Jens-Lottes correlation caps the wall temperature once the single phase value exceeds the saturation temperature plus the nucleate boiling superheat"}
+}

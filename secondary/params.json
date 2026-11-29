@@ -1,0 +1,95 @@
+{
+  "primary_side": {
+    "rcp_hydraulic_efficiency": {"v": 0.85, "st": "estimated", "src": "overall efficiency of a primary pump; heat added to the water = flow x head x rho x g / efficiency (4 pumps)"},
+    "primary_heat_loss_mw": {"v": 3.0, "st": "estimated", "src": "heat lost by the primary circuit to the containment (insulation, letdown, pressurizer), a few MW out of 3565"}
+  },
+  "sg": {
+    "circulation_wrapper_c0": {"v": 1.13, "st": "physics", "src": "Zuber-Findlay distribution parameter for churn/bubbly flow in a tube bundle, about 1.1 to 1.2"},
+    "drift_velocity_coeff": {"v": 1.41, "st": "physics", "src": "Zuber: V_gj = 1.41 (sigma g (rho_f - rho_g) / rho_f^2)^0.25"},
+    "bundle_zigzag_factor": {"v": 1.05, "st": "estimated", "src": "path through the tube gaps is a bit longer than the vertical rise (lateral wandering between tubes)"},
+    "separator_exit_quality": {"v": 0.90, "st": "estimated", "src": "swirl vane separators leave about 10 % moisture in the steam going to the dryers; dryers bring it to 1 - moisture_carryover"},
+    "separator_free_area_fraction": {"v": 0.75, "st": "estimated", "src": "share of the separator barrel section free for the steam (vanes, liquid film)"},
+    "separator_path_factor": {"v": 1.35, "st": "estimated", "src": "helical path of the steam in the swirl vanes versus the barrel height"},
+    "separator_dp_pa": {"v": 25000.0, "st": "estimated", "src": "pressure loss of the primary separators (riser to dome)"},
+    "dryer_path_factor": {"v": 1.5, "st": "estimated", "src": "zigzag path through the chevron vanes versus the bank height"},
+    "dryer_vane_open_fraction": {"v": 0.3, "st": "estimated", "src": "share of the dryer face area open between vanes"},
+    "dryer_dp_pa": {"v": 4000.0, "st": "estimated", "src": "pressure loss of the chevron dryers"},
+    "upper_shell_wall_m": {"v": 0.1, "st": "estimated", "src": "wall of the upper shell (outer radius 2.232 m from geometry.json)"},
+    "dome_path_length_m": {"v": 3.4, "st": "estimated", "src": "dryer exit to the steam outlet nozzle: 2.2 m of dome plus the nozzle and its flow restrictor"},
+    "flow_restrictor_recovery": {"v": 0.85, "st": "estimated", "src": "pressure recovery of the venturi flow restrictors (throat velocity pressure drop minus recovered part is lost)"},
+    "feed_pressure_over_dome_pa": {"v": 1.2e6, "st": "estimated", "src": "feedwater pressure at the SG feedwater nozzle above the dome pressure (control valve and line losses); pump discharge adds 0.7 MPa"},
+    "feedring_mixing_fraction": {"v": 0.2, "st": "estimated", "src": "share of the downcomer path over which the feedwater mixes with the recirculated saturated water"},
+    "downcomer_window_dp_pa": {"v": 15000.0, "st": "estimated", "src": "friction loss of the downcomer and the flow window under the wrapper (not used for the profile, informative)"}
+  },
+  "steam_line": {
+    "friction_factor": {"v": 0.012, "st": "estimated", "src": "Darcy friction factor of a 0.64 m ID steel pipe at Re about 1e7"},
+    "fittings_k": {"v": 4.0, "st": "estimated", "src": "sum of loss coefficients of bends and the isolation valve in the loop 1 line"},
+    "line_routing_factor": {"v": 1.03, "st": "estimated", "src": "bend rounding and expansion loops on the Manhattan distance between the key points"},
+    "sg_nozzle_below_top_m": {"v": 0.3, "st": "estimated", "src": "steam outlet nozzle exit about 0.3 m below the SG top"},
+    "valve_extra_path_m": {"v": 4.0, "st": "estimated", "src": "stop and governor valve bodies and the pipe to the HP inlet belt in addition to the Manhattan distance from main_steam_entry"},
+    "valve_throat_area_m2": {"v": 0.2, "st": "estimated", "src": "governor valve throat area per steam line; the molecule speeds up there"},
+    "max_line_share_of_pressure_drop": {"v": 0.7, "st": "estimated", "src": "plant.json gives the SG outlet and HP inlet pressures: the friction loss of the line is capped at this share of the total drop, the valves take the rest"}
+  },
+  "turbine": {
+    "efficiency_dry_hp": {"v": 0.90, "st": "estimated", "src": "stage efficiency of the HP stages for dry steam (before the Baumann moisture correction)"},
+    "efficiency_dry_lp": {"v": 0.91, "st": "estimated", "src": "stage efficiency of the LP stages for dry steam"},
+    "baumann_alpha": {"v": 0.8, "st": "estimated", "src": "Baumann rule: stage efficiency x (1 - alpha x wetness at the stage inlet); alpha 0.8 to 1.0"},
+    "reaction": {"v": 0.5, "st": "estimated", "src": "degree of reaction at the mean radius (spec: about 0.5)"},
+    "nozzle_velocity_coefficient": {"v": 0.97, "st": "estimated", "src": "stator velocity coefficient"},
+    "annulus_blockage": {"v": 0.92, "st": "estimated", "src": "free share of the annulus area (blade thickness, shrouds)"},
+    "exhaust_loss_factor": {"v": 1.0, "st": "estimated", "src": "share of the kinetic energy at the last stage exit lost in the exhaust hood (used energy end point)"},
+    "inlet_region_share": {"v": 0.12, "st": "estimated", "src": "share of a flow half of the casing taken by the inlet belt (steam enters at the casing centre); stages fill the rest"},
+    "axial_weight_const": {"v": 0.35, "st": "estimated", "src": "stage axial length proportional to const + coefficient x blade height"},
+    "axial_weight_per_blade_height": {"v": 0.5, "st": "estimated", "src": "see axial_weight_const"},
+    "mechanical_efficiency": {"v": 0.998, "st": "estimated", "src": "bearings and windage"},
+    "generator_efficiency": {"v": 0.988, "st": "estimated", "src": "large turbogenerator including excitation"},
+    "blade_height_exponent": {"v": "geometric", "st": "estimated", "src": "LP blade heights grow geometrically from the first to the last stage; HP linearly"}
+  },
+  "msr": {
+    "crossunder_id_m": {"v": 1.3, "st": "estimated", "src": "one crossunder pipe per MSR"},
+    "crossover_id_m": {"v": 1.5, "st": "estimated", "src": "crossover pipes, one per LP flow (6)"},
+    "crossunder_length_m": {"v": 22.0, "st": "estimated", "src": "HP exhaust to MSR inlet nozzle"},
+    "crossover_length_m": {"v": 20.0, "st": "estimated", "src": "MSR outlet to the LP inlet belt"},
+    "path_length_m": {"v": 7.0, "st": "estimated", "src": "steam path in the MSR vessel: inlet, chevron separator, two tube bundles, outlet"},
+    "free_volume_fraction": {"v": 0.55, "st": "estimated", "src": "steam volume share of the MSR shell (tube bundles, separators, support)"},
+    "dp_share_crossunder": {"v": 0.25, "st": "estimated", "src": "share of the HP exhaust to LP inlet pressure drop taken by the crossunder"},
+    "dp_share_msr": {"v": 0.50, "st": "estimated", "src": "share taken by the MSR; the crossover takes the rest"},
+    "first_stage_reheater_pressure_drop_share": {"v": 0.5, "st": "estimated", "src": "where the first reheater outlet sits in the MSR pressure drop"}
+  },
+  "heaters": {
+    "terminal_temperature_difference_k": {"v": 2.8, "st": "estimated", "src": "saturation temperature of the shell minus the feedwater outlet temperature (about 5 degF, with drain cooler)"},
+    "drain_cooler_approach_k": {"v": 5.6, "st": "estimated", "src": "drain temperature minus feedwater inlet temperature (about 10 degF)"},
+    "extraction_line_dp_fraction": {"v": 0.05, "st": "estimated", "src": "pressure loss between the turbine tap and the heater shell"},
+    "pump_efficiency": {"v": 0.82, "st": "estimated", "src": "condensate and feedwater pumps"},
+    "condensate_pump_discharge_pa": {"v": 3.2e6, "st": "estimated", "src": "condensate pump discharge pressure (no deaerator in the model)"},
+    "separator_drain_to": {"v": "highest_lp", "st": "estimated", "src": "moisture separator drains go to the shell of the highest pressure LP heater"},
+    "reheater1_drain_to": {"v": "second_hp", "st": "estimated", "src": "first stage reheater drains cascade into the second HP heater from the top"},
+    "reheater2_drain_to": {"v": "top", "st": "estimated", "src": "second stage (live steam) reheater drains go to the top HP heater shell"},
+    "feedwater_line_heat_loss_note": {"v": "if the last heater outlet is hotter than the SG feedwater temperature the difference is counted as line heat loss", "st": "derived", "src": "plant.json: heater outlet 230.9 C, SG feedwater 230 C"}
+  },
+  "condenser": {
+    "followed_shell": {"v": 2, "st": "estimated", "src": "the followed molecule goes to shell 2 of 3 (series), pressure close to the mean; the LP chain of the cycle is computed for that exhaust pressure"},
+    "neck_path_length_m": {"v": 6.0, "st": "estimated", "src": "LP exhaust flange to the top row of the tube bundle"},
+    "bundle_open_fraction": {"v": 0.8, "st": "estimated", "src": "share of the bundle top face open to the steam"},
+    "hotwell_water_fraction": {"v": 0.5, "st": "estimated", "src": "share of the hotwell volume holding water at normal level"},
+    "hotwell_path_length_m": {"v": 6.0, "st": "estimated", "src": "from the tube bundle to the pump suction"}
+  },
+  "return_path": {
+    "condensate_pipe_length_m": {"v": 80.0, "st": "estimated", "src": "hotwell to LP heaters, header 0.6 m ID"},
+    "condensate_pump_volume_m3": {"v": 3.0, "st": "estimated", "src": "water in each of the pumps (3 pumps in parallel, one flow share each)"},
+    "lp_heater_tube_volume_m3": {"v": 7.0, "st": "estimated", "src": "tube side water volume of one LP heater string"},
+    "hp_heater_tube_volume_m3": {"v": 7.0, "st": "estimated", "src": "tube side water volume of one HP heater string"},
+    "lp_heater_path_length_m": {"v": 24.0, "st": "estimated", "src": "water path in one LP heater (U tubes, 2 passes of about 10 m plus water boxes)"},
+    "hp_heater_path_length_m": {"v": 16.0, "st": "estimated", "src": "water path in one HP heater"},
+    "feedwater_pump_path_length_m": {"v": 12.0, "st": "estimated", "src": "suction line and pump"},
+    "feedwater_pump_volume_m3": {"v": 4.0, "st": "estimated", "src": "water in each pump"},
+    "feedwater_pipe_header_volume_m3": {"v": 10.0, "st": "estimated", "src": "suction and discharge headers around the feed pumps"},
+    "feedwater_line_length_m": {"v": 70.0, "st": "estimated", "src": "heater outlet to site.connections.feedwater_exit, buried and in the building"},
+    "feedring_path_m": {"v": 3.1, "st": "estimated", "src": "quarter of the feedring plus the J-tube nozzle"},
+    "sg_feedwater_routing_factor": {"v": 1.03, "st": "estimated", "src": "on the Manhattan distance from feedwater_exit to the feedwater nozzle"},
+    "downcomer_circumferential_m": {"v": 2.0, "st": "estimated", "src": "extra path around the annulus and under the wrapper"}
+  },
+  "inventory_check": {
+    "sg_water_mass_source": {"v": "sg_secondary.water_mass_full_power", "st": "derived", "src": "used as a cross-check of the secondary water inventory (plant.json condensate_feedwater.secondary_inventory)"}
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "condenser": {
+    "m3_start_fraction": {"v": 0.5, "st": "estimated", "src": "m3_start sits halfway along the tube of the followed shell (handoff_2 section chosen by the turbine module; replaced when out/paths_turbine.json has the point)"},
+    "followed_shell": {"v": 2, "st": "estimated", "src": "same shell as the secondary model (secondary/params.json condenser.followed_shell)"},
+    "water_box_volume_m3": {"v": 40.0, "st": "estimated", "src": "water in the inlet box and in the outlet box (all shells together)"},
+    "inter_shell_box_volume_m3": {"v": 30.0, "st": "estimated", "src": "water in the crossover box between two shells in series"},
+    "box_path_length_m": {"v": 8.0, "st": "estimated", "src": "water path through a box: entry, turn, entry of the tubes"},
+    "tube_conductivity_w_mk": {"v": 16.0, "st": "physics", "src": "304 stainless steel at 40 C"},
+    "cleanliness_factor": {"v": 0.85, "st": "estimated", "src": "fouling allowance on the computed overall heat transfer coefficient"},
+    "bundle_rows_condensate": {"v": 40, "st": "estimated", "src": "tube rows seen by the condensate film in the shell (Kern correction N^(-1/6))"}
+  },
+  "pipes": {
+    "friction_factor": {"v": 0.014, "st": "estimated", "src": "Darcy friction factor of the concrete or steel CW pipes, 3 m ID"},
+    "return_routing_factor": {"v": 1.2, "st": "estimated", "src": "buried pipe length versus straight line from cw_return_exit to the tower riser"},
+    "supply_routing_factor": {"v": 1.2, "st": "estimated", "src": "same for the supply line from the pump house to cw_supply_entry"},
+    "riser_ring_radius_m": {"v": 30.0, "st": "estimated", "src": "radius at which the two risers rise inside the tower; the buried pipe ends at the tower base circle and runs horizontally to it"},
+    "condenser_tube_height_above_pipe_m": {"v": 6.0, "st": "estimated", "src": "height of the condenser tubes above the buried pipe axis"},
+    "basin_water_level_below_grade_m": {"v": 0.4, "st": "estimated", "src": "operating water level in the basin"},
+    "pump_inlet_below_pipe_m": {"v": 0.0, "st": "estimated", "src": "pump axis at the buried pipe elevation"},
+    "pump_path_length_m": {"v": 15.0, "st": "estimated", "src": "intake, pump and discharge of one CW pump"},
+    "pump_water_volume_m3": {"v": 30.0, "st": "estimated", "src": "water in one CW pump and its bell mouth"},
+    "pump_efficiency": {"v": 0.88, "st": "estimated", "src": "large vertical CW pumps"},
+    "nozzle_pressure_drop_pa": {"v": 40000.0, "st": "estimated", "src": "pressure drop of the spray nozzles (about 0.4 bar)"}
+  },
+  "tower_water_side": {
+    "distribution_path_m": {"v": 40.0, "st": "estimated", "src": "riser top, main channel and branch to one spray nozzle"},
+    "distribution_velocity_ms": {"v": 1.5, "st": "estimated", "src": "mean water velocity in the distribution channels and pipes"},
+    "riser_pipe_count": {"v": 2, "st": "estimated", "src": "one riser per CW pipe"},
+    "basin_path_m": {"v": 40.0, "st": "estimated", "src": "from the rain impact point to the basin outlet at the edge"},
+    "basin_fill_fraction": {"v": 0.8, "st": "estimated", "src": "operating water level over basin depth"},
+    "basin_effective_volume_fraction": {"v": 0.85, "st": "estimated", "src": "share of the basin volume that carries the flow (columns, dead zones)"},
+    "spray_drop_diameter_m": {"v": 0.003, "st": "estimated", "src": "mean drop diameter of the spray nozzles"},
+    "spray_exit_velocity_ms": {"v": 5.0, "st": "estimated", "src": "nozzle exit velocity, downwards"},
+    "rain_drop_diameter_m": {"v": 0.005, "st": "estimated", "src": "drop diameter below the fill (counterflow rain zone)"},
+    "fill_sheet_spacing_m": {"v": 0.02, "st": "estimated", "src": "pitch of the vertical film fill sheets (both faces wetted)"},
+    "fill_path_factor": {"v": 1.12, "st": "estimated", "src": "corrugated film path versus the vertical height of the fill"},
+    "fill_inner_radius_m": {"v": 12.0, "st": "estimated", "src": "central void of the fill (riser and distribution)"},
+    "fill_outer_margin_m": {"v": 3.0, "st": "estimated", "src": "fill ends this far inside the base radius"},
+    "rain_zone_air_velocity_ms": {"v": 1.8, "st": "estimated", "src": "upward air speed in the spray and rain zones (recomputed from the Merkel air flow when available)"}
+  },
+  "merkel": {
+    "fill_characteristic_per_m": {"v": 1.0, "st": "estimated", "src": "film fill: Merkel number per metre of fill at L/G = 1, typical 0.8 to 1.4"},
+    "spray_characteristic": {"v": 0.12, "st": "estimated", "src": "spray zone Merkel number at L/G = 1"},
+    "rain_characteristic": {"v": 0.25, "st": "estimated", "src": "rain zone Merkel number at L/G = 1, about 10 m of fall"},
+    "lg_exponent": {"v": 0.6, "st": "estimated", "src": "Me = c (L/G)^(-n), n between 0.5 and 0.7 for film fill"},
+    "lewis_factor": {"v": 1.0, "st": "physics", "src": "Merkel assumption: h_c / (h_d cp_ma) = 1"},
+    "loss_coefficient_range": {"v": [10.0, 100.0], "st": "estimated", "src": "plausible total loss coefficient (based on the fill velocity pressure) of a natural draft tower: inlet, rain zone, fill, drift eliminators, outlet"},
+    "plume_adiabatic_cooling_k_per_km": {"v": 5.0, "st": "estimated", "src": "saturated adiabatic lapse inside the tower shell"}
+  },
+  "air_path": {
+    "tower_path_factor": {"v": 1.02, "st": "estimated", "src": "streamline length versus the vertical distance from fill top to exit plane"},
+    "plume_length_m": {"v": 300.0, "st": "estimated", "src": "followed plume streamline outside the tower"},
+    "plume_decay_length_m": {"v": 150.0, "st": "estimated", "src": "velocity and excess temperature decay length of the plume (v = v_exit / (1 + z / L))"},
+    "plume_final_speed_floor_ms": {"v": 1.0, "st": "estimated", "src": "lower bound of the plume speed"}
+  }
+}
