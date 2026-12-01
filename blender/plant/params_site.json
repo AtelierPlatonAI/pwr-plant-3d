@@ -19,6 +19,21 @@
   "st": "estimated",
   "src": "m3_evaporation height in the fill (fraction of its height)"
  },
+ "fill.fine_half_height": {
+  "v": 0.3,
+  "st": "estimated",
+  "src": "half height of the finely meshed window of a sheet (m)"
+ },
+ "fill.fine_half_width": {
+  "v": 0.42,
+  "st": "estimated",
+  "src": "half width of the finely meshed window of a sheet (m)"
+ },
+ "fill.fine_step": {
+  "v": 0.0022,
+  "st": "estimated",
+  "src": "grid step in the fine window (m)"
+ },
  "fill.module_depth": {
   "v": 1.2,
   "st": "estimated",
@@ -64,35 +79,35 @@
   "st": "estimated",
   "src": "flat plant platform: max y (m)"
  },
+ "lamps.power_w": {
+  "v": 9000.0,
+  "st": "estimated",
+  "src": "power of a lamp post spot light (W)"
+ },
+ "lamps.street_power_w": {
+  "v": 9000.0,
+  "st": "estimated",
+  "src": "power of a public road lamp (W)"
+ },
  "pipes.line_gap": {
   "v": 12.0,
   "st": "estimated",
   "src": "spacing between the two lines of a pair (m)"
  },
  "plume.density_gain": {
-  "v": 0.16,
+  "v": 0.2,
   "st": "estimated",
   "src": "volume density (1/m) where the normalized grid density is 1"
  },
- "plume.drift_m": {
-  "v": 420.0,
-  "st": "estimated",
-  "src": "placeholder plume: downwind drift at the end of the visible plume (m)"
- },
  "plume.emission": {
-  "v": 0.35,
+  "v": 0.12,
   "st": "estimated",
-  "src": "faint self illumination standing for scattered sky light"
+  "src": "faint self illumination standing for scattered sky light (per unit of billowed density)"
  },
- "plume.growth": {
-  "v": 1.25,
+ "plume.in_tower_fraction": {
+  "v": 0.08,
   "st": "estimated",
-  "src": "placeholder plume: radius growth, in exit radii over the visible length"
- },
- "plume.rise_m": {
-  "v": 230.0,
-  "st": "estimated",
-  "src": "placeholder plume: vertical rise above the tower top (m)"
+  "src": "density kept for the mist inside the tower (the shell cut would otherwise be a white wall)"
  },
  "plume.voxel_m": {
   "v": 3.0,
@@ -123,6 +138,11 @@
   "v": 14000,
   "st": "estimated",
   "src": "number of rain streaks"
+ },
+ "stills.glare_threshold": {
+  "v": 3.0,
+  "st": "estimated",
+  "src": "compositor bloom threshold of the exterior stills"
  },
  "tower.apron_width": {
   "v": 14.0,
@@ -198,5 +218,20 @@
   "v": 2.4,
   "st": "estimated",
   "src": "stiffening ring height at the shell top (m)"
+ },
+ "world.ambient_strength": {
+  "v": 30.0,
+  "st": "estimated",
+  "src": "sky light on the scene (the visible sky uses world.strength)"
+ },
+ "world.strength": {
+  "v": 3.0,
+  "st": "estimated",
+  "src": "sky emission multiplier"
+ },
+ "world.sun_strength": {
+  "v": 1.25,
+  "st": "estimated",
+  "src": "sun lamp strength (W/m2)"
  }
 }

@@ -278,8 +278,8 @@ def mat_tower_concrete():
     joint = _math(n, l, "MAXIMUM", line, line2)
     foot = _maprange(n, l, sep.outputs["Z"], GRADE, GRADE + 45.0, 0.62, 1.0)
     top = _maprange(n, l, sep.outputs["Z"], GRADE + 150.0, GRADE + 168.0, 1.0, 1.07)
-    tone = _maprange(n, l, big.outputs["Fac"], 0.3, 0.7, 0.88, 1.08)
-    stk = _maprange(n, l, streak.outputs["Fac"], 0.35, 0.65, 0.84, 1.03)
+    tone = _maprange(n, l, big.outputs["Fac"], 0.3, 0.7, 0.93, 1.05)
+    stk = _maprange(n, l, streak.outputs["Fac"], 0.35, 0.65, 0.9, 1.02)
     jt = _math(n, l, "SUBTRACT", 1.0, _math(n, l, "MULTIPLY", joint, 0.22))
     k = _math(n, l, "MULTIPLY", _math(n, l, "MULTIPLY", tone, stk),
               _math(n, l, "MULTIPLY", jt, _math(n, l, "MULTIPLY", foot, top)))
@@ -377,10 +377,10 @@ def mat_fill(name, hexc, rough=0.5):
     b.inputs["Base Color"].default_value = (*L3.hex_lin(hexc), 1)
     b.inputs["Roughness"].default_value = rough
     tc = n.new("ShaderNodeTexCoord")
-    f = _noise(n, l, tc.outputs["Object"], 55.0, 3.0, 0.5)
+    f = _noise(n, l, tc.outputs["Object"], 260.0, 2.0, 0.5)
     bp = n.new("ShaderNodeBump")
-    bp.inputs["Strength"].default_value = 0.2
-    bp.inputs["Distance"].default_value = 0.01
+    bp.inputs["Strength"].default_value = 0.05
+    bp.inputs["Distance"].default_value = 0.002
     l.new(f.outputs["Fac"], bp.inputs["Height"])
     l.new(bp.outputs["Normal"], b.inputs["Normal"])
     return m
@@ -403,18 +403,18 @@ def mat_water_film():
     """Thin water film on a fill sheet: glossy, glassy, patchy coverage (rivulets stretched along the flow)."""
     m, nt, n, l = _new_mat("site_water_film")
     b = n["Principled BSDF"]
-    b.inputs["Base Color"].default_value = (0.85, 0.95, 1.0, 1)
-    b.inputs["Roughness"].default_value = 0.03
+    b.inputs["Base Color"].default_value = (0.9, 0.96, 1.0, 1)
+    b.inputs["Roughness"].default_value = 0.01
     b.inputs["IOR"].default_value = 1.33
-    b.inputs["Transmission Weight"].default_value = 0.9
-    b.inputs["Specular IOR Level"].default_value = 0.8
+    b.inputs["Transmission Weight"].default_value = 1.0
+    b.inputs["Specular IOR Level"].default_value = 0.6
     tc = n.new("ShaderNodeTexCoord")
-    mp = _mapping(n, l, tc.outputs["Object"], (120.0, 120.0, 14.0))
-    s1 = _noise(n, l, None, 1.0, 3.0, 0.5, mapping=mp)
-    cov = _maprange(n, l, s1.outputs["Fac"], 0.38, 0.52, 0.0, 1.0)
+    mp = _mapping(n, l, tc.outputs["Object"], (9.0, 9.0, 1.4))
+    s1 = _noise(n, l, None, 1.0, 1.0, 0.4, mapping=mp)
+    cov = _maprange(n, l, s1.outputs["Fac"], 0.12, 0.30, 0.0, 1.0)
     l.new(cov, b.inputs["Alpha"])
     bp = n.new("ShaderNodeBump")
-    bp.inputs["Strength"].default_value = 0.4
+    bp.inputs["Strength"].default_value = 0.0
     bp.inputs["Distance"].default_value = 0.002
     l.new(s1.outputs["Fac"], bp.inputs["Height"])
     l.new(bp.outputs["Normal"], b.inputs["Normal"])
@@ -426,9 +426,10 @@ def mat_water_film():
 
 
 def mat_droplet():
-    m = L3.principled("site_droplet", "#DDEBF5", 0.0, 0.02)
+    m = L3.principled("site_droplet", "#E8F2FA", 0.0, 0.03)
     b = m.node_tree.nodes["Principled BSDF"]
     b.inputs["Transmission Weight"].default_value = 1.0
+    b.inputs["Specular IOR Level"].default_value = 1.0
     b.inputs["IOR"].default_value = 1.33
     return m
 
@@ -471,7 +472,7 @@ def mat_plume():
     drift.outputs[0].default_value = 0.0
     gain = n.new("ShaderNodeValue")
     gain.name = gain.label = "plume_gain"
-    gain.outputs[0].default_value = p_("plume.density_gain", 0.16, "volume density (1/m) where the normalized grid density is 1")
+    gain.outputs[0].default_value = p_("plume.density_gain", 0.2, "volume density (1/m) where the normalized grid density is 1")
     cz = n.new("ShaderNodeCombineXYZ")
     wind = ang(float(PL("ambient.wind_toward_deg")))
     for i, wv in enumerate((wind.x, wind.y, 0.35)):
@@ -483,7 +484,7 @@ def mat_plume():
     l.new(cz.outputs[0], mp2.inputs["Location"])
     n2 = _noise(n, l, None, 0.35, 4.0, 0.55, mapping=mp2)
     nn = _math(n, l, "ADD", _math(n, l, "MULTIPLY", n1.outputs["Fac"], 0.72), _math(n, l, "MULTIPLY", n2.outputs["Fac"], 0.28))
-    shaped = _maprange(n, l, nn, 0.36, 0.7, 0.05, 1.7)
+    shaped = _maprange(n, l, nn, 0.40, 0.68, 0.0, 2.1)
     dens = _math(n, l, "MULTIPLY", _math(n, l, "POWER", att.outputs["Fac"], 1.15), shaped)
     l.new(_math(n, l, "MULTIPLY", _math(n, l, "MULTIPLY", dens, 1.0), em_gain), pv.inputs["Emission Strength"])
     dens = _math(n, l, "MULTIPLY", dens, gain.outputs[0])
@@ -496,10 +497,10 @@ def site_materials():
     mats = C.materials()
     ex = C.PLANT["exterior"]
     mats["tower"] = mat_tower_concrete()
-    mats["grass"] = mat_ground("site_grass", "#141B16", "#1E2619", 0.02, 22.0, 0.97, 0.35)
-    mats["gravel"] = mat_ground("site_gravel", "#25282A", "#34373A", 0.05, 11.0, 0.9, 0.6, stones=True)
+    mats["grass"] = mat_ground("site_grass", "#2C3A2E", "#3A4830", 0.02, 22.0, 0.97, 0.35)
+    mats["gravel"] = mat_ground("site_gravel", "#4A4D4F", "#62666A", 0.05, 11.0, 0.9, 0.6, stones=True)
     mats["earth"] = mat_ground("site_earth", "#1A1511", "#2A2119", 0.08, 6.0, 0.98, 0.5)
-    mats["asphalt"] = mat_road("site_asphalt", ex["road"])
+    mats["asphalt"] = mat_road("site_asphalt", "#2C323A")
     mats["asphalt_dark"] = mat_road("site_asphalt_dark", "#14191F", 0.55)
     mats["paint_line"] = L3.principled("site_paint_line", ex["road_line"], 0.0, 0.7)
     mats["paint_yellow"] = L3.principled("site_paint_yellow", "#8A7A2E", 0.0, 0.7)
@@ -536,7 +537,7 @@ def setup_world_exterior(sc, sun_strength=None, world_strength=None):
     """Blue-hour world of the palette (plant.sky, plant.sun): gradient sky, warm glow toward the sun, low warm sun lamp."""
     sky, sun = C.PLANT["sky"], C.PLANT["sun"]
     sun_strength = p_("world.sun_strength", 1.25, "sun lamp strength (W/m2)") if sun_strength is None else sun_strength
-    world_strength = p_("world.strength", 4.0, "sky emission multiplier") if world_strength is None else world_strength
+    world_strength = p_("world.strength", 3.0, "sky emission multiplier") if world_strength is None else world_strength
     w = bpy.data.worlds.new("site_world")
     w.use_nodes = True
     n, l = w.node_tree.nodes, w.node_tree.links
@@ -568,10 +569,18 @@ def setup_world_exterior(sc, sun_strength=None, world_strength=None):
     l.new(g, glow_col.inputs["Factor"])
     l.new(ramp.outputs["Color"], _mix_in(glow_col, "A"))
     _mix_in(glow_col, "B").default_value = (*[c * 0.35 for c in L3.hex_lin(sky["sun_glow"])], 1)
-    bg = n.new("ShaderNodeBackground")
+    bg = n.new("ShaderNodeBackground")  # what the camera sees
     bg.inputs["Strength"].default_value = world_strength
     l.new(glow_col.outputs["Result"], bg.inputs["Color"])
-    l.new(bg.outputs["Background"], n["World Output"].inputs["Surface"])
+    bg_l = n.new("ShaderNodeBackground")  # what lights the scene: soft ambient, stronger than the visible sky
+    bg_l.inputs["Strength"].default_value = p_("world.ambient_strength", 30.0, "sky light on the scene (the visible sky uses world.strength)")
+    l.new(ramp.outputs["Color"], bg_l.inputs["Color"])
+    lp = n.new("ShaderNodeLightPath")
+    mix = n.new("ShaderNodeMixShader")
+    l.new(lp.outputs["Is Camera Ray"], mix.inputs[0])
+    l.new(bg_l.outputs["Background"], mix.inputs[1])
+    l.new(bg.outputs["Background"], mix.inputs[2])
+    l.new(mix.outputs["Shader"], n["World Output"].inputs["Surface"])
     sc.world = w
     for ob in [o for o in bpy.data.objects if o.type == "LIGHT" and o.name.startswith("site_sun")]:
         bpy.data.objects.remove(ob)
@@ -925,11 +934,11 @@ class TowerInterior(Tower):
         self.k_t = K // 2
         z0, z1 = self.z_fill_bot, self.z_fill_top
         rng = np.random.default_rng(7)
-        n_fine = (self.k_t - 1, self.k_t + 7)
+        n_fine = (self.k_t, self.k_t + 2)
         win = p_("fill.pocket_half_height", 0.42, "half height of the view slot cut in front of the target sheet (m)")
-        fine_u = p_("fill.fine_half_width", 0.26, "half width of the finely meshed window of a sheet (m)")
-        fine_z = p_("fill.fine_half_height", 0.34, "half height of the finely meshed window of a sheet (m)")
-        d_fine = p_("fill.fine_step", 0.0045, "grid step in the fine window (m)")
+        fine_u = p_("fill.fine_half_width", 0.42, "half width of the finely meshed window of a sheet (m)")
+        fine_z = p_("fill.fine_half_height", 0.30, "half height of the finely meshed window of a sheet (m)")
+        d_fine = p_("fill.fine_step", 0.0022, "grid step in the fine window (m)")
         d_coarse = 0.02
 
         def axis(lo, hi, c, half):
@@ -943,7 +952,7 @@ class TowerInterior(Tower):
         mb = MB()
         for k in range(K):
             fine = n_fine[0] <= k <= n_fine[1]
-            in_slot = k < self.k_t - 1
+            in_slot = k < self.k_t
             if not fine:
                 if in_slot:
                     for (za, zb) in ((z0, self.z_e - win), (self.z_e + win, z1)):
@@ -968,7 +977,7 @@ class TowerInterior(Tower):
         for _ in range(40):
             u = rng.uniform(-fine_u * 0.9, fine_u * 0.9)
             z = rng.uniform(self.z_e - fine_z * 0.9, self.z_e + fine_z * 0.9)
-            r = float(rng.uniform(0.0013, 0.0032))
+            r = float(rng.uniform(0.002, 0.005))
             v = float(self.sheet_v(self.k_t, self.k_t, u, z)) - self.FILM_OFF - r * 0.55
             self._sphere(md, self.W(u, v, z), r, (1.0, 1.0, 1.35))
         for _ in range(8):
@@ -1099,6 +1108,7 @@ class TowerInterior(Tower):
 
     def build_eliminators(self, mats):
         mb = MB()
+        mb_cut = MB()  # modules in the cut sector: lifted with the shell so the reveal shows the stack below
         w, wt = 2.4, 1.5
         zc = zg(self.elim_h) + 0.25
         r = self.fill_r_in + w / 2
@@ -1112,8 +1122,10 @@ class TowerInterior(Tower):
                 dm = abs(r * math.sin(((rel + math.pi / 4) % (math.pi / 2)) - math.pi / 4))
                 if dm < 1.9:
                     continue
-                mb.box((p.x, p.y, zc), (w - 0.04, 2 * math.pi * r / n - 0.04, 0.5), rot=phi, mat="elim")
+                in_cut = abs((phi - self.cut_c + 180.0) % 360.0 - 180.0) < self.cut_half
+                (mb_cut if in_cut else mb).box((p.x, p.y, zc), (w - 0.04, 2 * math.pi * r / n - 0.04, 0.5), rot=phi, mat="elim")
             r += w
+        mb_cut.finish("tower_eliminators_cut", "exterior_removable", mats, smooth=False)
         return mb.finish("tower_eliminators", "interior", mats, smooth=False)
 
     def build_rain(self, mats):
@@ -1208,9 +1220,12 @@ def build(mats=None):
     build_switchyard(mats)
     build_transformers(mats)
     build_lamp_posts(mats)
+    build_street_lamps(mats)
+    build_trees(mats)
     build_treeline(mats, T)
     log("site equipment built")
-    build_plume(mats, T)
+    if "--no-plume" not in C.ARGS:
+        build_plume(mats, T)
     ch = T.distribution_chain()
     segs = {k: [list(p) for p in ch[k]] for k in ("cw_return_pipe", "tower_riser", "tower_distribution", "tower_spray", "tower_fill")}
     for k, v in circ.paths().items():
@@ -1245,26 +1260,26 @@ def count_triangles():
 def parse_still_camera(T, circ, name):
     c = T.c
     if name == "tower_cut":
-        d = ang(CAM_AZ - 18.0)
-        loc = c + d * 215.0 + V(0, 0, GRADE + 95.0)
-        tgt = V(c.x, c.y, GRADE + 22.0)
-        return make_camera("cam", loc, tgt, 30.0)
+        d = ang(CAM_AZ - 14.0)
+        loc = c + d * 165.0 + V(0, 0, GRADE + 55.0)
+        tgt = V(c.x - 4.0, c.y, GRADE + 26.0)
+        return make_camera("cam", loc, tgt, 27.0)
     if name == "plume":
         d = ang(CAM_AZ + 25.0)
         loc = c + d * 560.0 + V(0, 0, GRADE + 120.0)
         tgt = V(c.x + 90.0, c.y + 60.0, GRADE + 235.0)
         return make_camera("cam", loc, tgt, 30.0)
     if name == "aerial":
-        tgt = V(205.0, 55.0, GRADE + 70.0)
-        loc = tgt + ang(CAM_AZ) * 640.0 + V(0, 0, 250.0)
-        return make_camera("cam", loc, tgt, 30.0)
+        tgt = V(215.0, 60.0, GRADE + 85.0)
+        loc = tgt + ang(CAM_AZ) * 600.0 + V(0, 0, 200.0)
+        return make_camera("cam", loc, tgt, 27.0)
     if name == "street":
-        loc = V(165.0, -338.0, GRADE + 1.7)
-        tgt = V(165.0, 1000.0, GRADE + 1.7)
-        return make_camera("cam", loc, tgt, 20.0, shift_y=0.25, clip=(0.5, 8000.0))
+        loc = V(P_STREET_X, -340.0, GRADE + 1.7)
+        tgt = V(P_STREET_X, 1000.0, GRADE + 1.7)
+        return make_camera("cam", loc, tgt, 23.0, shift_y=0.17, clip=(0.5, 8000.0))
     if name == "fill_detail":
         z = T.z_e
-        loc = T.W(0.22, -0.34, z + 0.05)
+        loc = T.W(0.40, -0.30, z + 0.07)
         tgt = T.W(0.0, 0.0, z)
         cam = make_camera("cam", loc, tgt, 85.0, clip=(0.02, 50.0))
         return cam
@@ -1278,7 +1293,7 @@ def add_still_lights(name, T, cam):
         tgt = T.W(0.0, 0.0, T.z_e)
         d = cam.location - tgt
         az = math.degrees(math.atan2(d.y, d.x))
-        L3.light_rig(tgt, az, 0.035, cam_loc=cam.location, gain=1.0)
+        L3.light_rig(tgt, az, 0.035, cam_loc=cam.location, gain=1.8)
     if name == "tower_cut":
         tgt = V(T.c.x, T.c.y, GRADE + 12.0)
         d = ang(CAM_AZ - 18.0)
@@ -1318,7 +1333,8 @@ def render_still(name, preview, res):
     if name == "fill_detail":
         bpy.data.objects["tower_fill_insert_neighbors"].hide_render = True
         for cn in ("site_plume",):
-            bpy.data.collections[cn].hide_render = True
+            if cn in bpy.data.collections:
+                bpy.data.collections[cn].hide_render = True
     out = os.path.join(ROOT, "out", "stills", f"site_{name}.png")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     sc.render.filepath = out
@@ -1583,7 +1599,7 @@ def gauss3(a, sigma):
     return a
 
 
-def write_plume_vdb(pts, lwc, cell, vs=None):
+def write_plume_vdb(pts, lwc, cell, vs=None, T=None):
     import openvdb as vdb
     vs = vs or p_("plume.voxel_m", 3.0, "plume density grid voxel size (m)")
     lo = pts.min(axis=0) - 4 * vs
@@ -1596,6 +1612,19 @@ def write_plume_vdb(pts, lwc, cell, vs=None):
     np.add.at(cnt, (idx[:, 0], idx[:, 1], idx[:, 2]), 1.0)
     sigma = max(1.0, 0.6 * cell / vs) if cell > vs else 1.3
     grid = gauss3(grid, sigma)
+    if T is not None:  # no fog outside the shell below the tower top (the blur would otherwise leak through the wall)
+        hs = np.linspace(0.0, T.H, 200)
+        rs = np.array([tower_radius(h) for h in hs])
+        xs = lo[0] + vs * (np.arange(shape[0]) + 0.5)
+        ys = lo[1] + vs * (np.arange(shape[1]) + 0.5)
+        zs = lo[2] + vs * (np.arange(shape[2]) + 0.5)
+        RR = np.hypot(xs[:, None] - T.c.x, ys[None, :] - T.c.y)
+        rsh = np.interp(zs - GRADE, hs, rs) - 2.5
+        outside = RR[:, :, None] > rsh[None, None, :]
+        below = (zs < zg(T.H) - 0.5)[None, None, :]
+        grid[outside & below] = 0.0
+        inside_tower = (~outside) & below
+        grid[inside_tower] *= p_("plume.in_tower_fraction", 0.08, "density kept for the mist inside the tower (the shell cut would otherwise be a white wall)")
     ref = np.percentile(grid[grid > 0], 99.0) if np.any(grid > 0) else 1.0
     grid = np.clip(grid / ref, 0.0, 1.3).astype(np.float32)
     grid[grid < 0.01] = 0.0
@@ -1611,7 +1640,13 @@ def write_plume_vdb(pts, lwc, cell, vs=None):
 
 def build_plume(mats, T):
     pts, lwc, cell, src = load_plume_points(T)
-    lo, hi = write_plume_vdb(pts, lwc, cell)
+    # drop fog outside the shell below the tower top (CFD cells around the air inlet): keep the plume above and the air inside
+    z_top = zg(T.H)
+    rr = np.hypot(pts[:, 0] - T.c.x, pts[:, 1] - T.c.y)
+    r_shell = np.array([tower_radius(max(h, 0.0)) for h in np.clip(pts[:, 2] - GRADE, 0.0, T.H)])
+    keep = (pts[:, 2] > z_top - 1.0) | (rr < r_shell - 1.5)
+    pts, lwc = pts[keep], lwc[keep]
+    lo, hi = write_plume_vdb(pts, lwc, cell, T=T)
     vol = bpy.data.volumes.new("site_plume_volume")
     vol.filepath = PLUME_VDB
     vol.is_sequence = False
@@ -1810,7 +1845,7 @@ class Ground:
                     if vid[(a, b)] is None:
                         vid[(a, b)] = mb.v((float(X[a, b]), float(Y[a, b]), float(Z[a, b])))
                 mb.quad(vid[(i, j)], vid[(i + 1, j)], vid[(i + 1, j + 1)], vid[(i, j + 1)], "grass")
-        return mb.finish("ground_far", "exterior_kept", mats, smooth=True)
+        return mb.finish("ground_far", "exterior_kept", mats, smooth=False)
 
     def build_gravel_zones(self, mats):
         """Gravel yards around the buildings and the apron around the tower (apron cells over a trench are removable)."""
@@ -2187,7 +2222,78 @@ def build_lamp_posts(mats):
         pole.cyl(V(p.x, p.y, GRADE), V(p.x, p.y, GRADE + 10.0), 0.17, 0.1, sides=8, mat="steel_galv")
         pole.cyl(V(p.x, p.y, GRADE + 9.9), V(p.x - 1.6, p.y, GRADE + 10.3), 0.05, sides=6, mat="steel_galv")
         head.box((p.x - 1.6, p.y, GRADE + 10.2), (0.9, 0.35, 0.12), mat="lamp")
+    n_lights = 0
+    for k, p in enumerate(pts):
+        if k % 2:
+            continue
+        ld = bpy.data.lights.new(f"site_lamp_{k}", "SPOT")
+        ld.energy = p_("lamps.power_w", 9000.0, "power of a lamp post spot light (W)")
+        ld.color = L3.hex_lin("#FFC890")
+        ld.spot_size = math.radians(140.0)
+        ld.spot_blend = 0.6
+        ld.shadow_soft_size = 0.3
+        lo = bpy.data.objects.new(f"site_lamp_{k}", ld)
+        lo.location = (p.x - 1.6, p.y, GRADE + 10.1)
+        lo.rotation_euler = (0, 0, 0)  # points down (-Z)
+        coll(MODULE, "exterior_kept").objects.link(lo)
+        n_lights += 1
     return {"poles": pole.finish("site_lamp_poles", "exterior_kept", mats), "lamp_heads": head.finish("site_lamp_heads", "exterior_kept", mats, smooth=False)}
+
+
+P_STREET_X = 150.0
+
+
+def build_trees(mats):
+    """Roadside trees and hedges outside the south fence (foreground depth of the street view)."""
+    rng = np.random.default_rng(21)
+    mb, tr = MB(), MB()
+    mats["foliage"] = mat_ground("site_foliage", "#16231A", "#223020", 0.3, 40.0, 0.92, 0.5)
+    xs = list(np.arange(-420.0, 900.0, 26.0))
+    for x in xs:
+        if P_STREET_X - 45.0 < x < P_STREET_X + 45.0 or rng.random() < 0.35:
+            continue
+        y = -318.0 + rng.uniform(-4.0, 8.0)
+        h = rng.uniform(9.0, 17.0)
+        w = h * rng.uniform(0.35, 0.55)
+        tr.cyl(V(x, y, GRADE - 0.3), V(x, y, GRADE + h * 0.45), 0.35, 0.18, sides=8, mat="earth")
+        for k in range(5):
+            r = w * rng.uniform(0.55, 0.9)
+            c = V(x + rng.uniform(-w * 0.5, w * 0.5), y + rng.uniform(-w * 0.4, w * 0.4), GRADE + h * rng.uniform(0.5, 0.85))
+            res = bmesh.ops.create_icosphere(mb.bm, subdivisions=3, radius=1.0)
+            mi = mb.mi("foliage")
+            sq = (r, r, r * rng.uniform(0.9, 1.3))
+            ph = rng.uniform(0, 100, 3)
+            for v in res["verts"]:
+                d = v.co.copy()
+                f = 1.0 + 0.28 * math.sin(d.x * 3.1 + ph[0]) * math.sin(d.y * 2.7 + ph[1]) + 0.18 * math.sin(d.z * 4.3 + d.x * 2 + ph[2])
+                v.co = Vector((c.x + d.x * sq[0] * f, c.y + d.y * sq[1] * f, c.z + d.z * sq[2] * f))
+            for f_ in mb.bm.faces:
+                if all(v in res["verts"] for v in f_.verts):
+                    f_.material_index = mi
+    return {"trees": mb.finish("site_trees", "exterior_kept", mats), "trunks": tr.finish("site_trunks", "exterior_kept", mats)}
+
+
+def build_street_lamps(mats):
+    """Public road lighting along the south road, with real lights where the street view sees them."""
+    pole, head = MB(), MB()
+    k = 0
+    for x in np.arange(-480.0, 900.0, 48.0):
+        y = -321.5
+        pole.cyl(V(x, y, GRADE), V(x, y, GRADE + 9.0), 0.16, 0.1, sides=8, mat="steel_galv")
+        pole.cyl(V(x, y, GRADE + 8.9), V(x, y - 2.2, GRADE + 9.3), 0.05, sides=6, mat="steel_galv")
+        head.box((x, y - 2.4, GRADE + 9.25), (1.1, 0.4, 0.12), mat="lamp")
+        if -60.0 < x < 330.0:
+            ld = bpy.data.lights.new(f"site_street_{k}", "SPOT")
+            ld.energy = p_("lamps.street_power_w", 9000.0, "power of a public road lamp (W)")
+            ld.color = L3.hex_lin("#FFC890")
+            ld.spot_size = math.radians(140.0)
+            ld.spot_blend = 0.6
+            ld.shadow_soft_size = 0.3
+            lo = bpy.data.objects.new(f"site_street_{k}", ld)
+            lo.location = (x, y - 2.4, GRADE + 9.15)
+            coll(MODULE, "exterior_kept").objects.link(lo)
+        k += 1
+    return {"street_poles": pole.finish("site_street_poles", "exterior_kept", mats), "street_heads": head.finish("site_street_heads", "exterior_kept", mats, smooth=False)}
 
 
 def build_treeline(mats, T):
@@ -2245,3 +2351,7 @@ def build_placeholders(mats):
         oth.box(((b["x0"] + b["x1"]) / 2, (b["y0"] + b["y1"]) / 2, GRADE + b["h"] / 2), (b["x1"] - b["x0"], b["y1"] - b["y0"], b["h"]), mat="concrete")
     return [mb.finish("ph_containment", "placeholder", mats), hall.finish("ph_turbine_hall", "placeholder", mats, smooth=False),
             oth.finish("ph_other", "placeholder", mats, smooth=False)]
+
+
+if __name__ == "__main__" or "-P" in sys.argv:
+    main()
