@@ -19,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 import bpy  # noqa: E402
-from mathutils import Vector  # noqa: E402
+from mathutils import Quaternion, Vector  # noqa: E402
 
 import build_plant as BP  # noqa: E402
 import common as C  # noqa: E402
@@ -52,6 +52,7 @@ PROFILE_HIDE = {
     "all": (),
     "inner": ("nuclear_exterior", "turbine_exterior", "site_plume"),
     "nuc": ("nuclear_exterior", "turbine_", "site_"),                  # containment close-ups: nothing of the other modules
+    "fill": ("nuclear_", "turbine_", "site_plume", "loop1"),           # tower fill close-up: nothing else is rendered
     "turb": ("nuclear_", "turbine_exterior", "site_", "loop1"),        # turbine hall close-ups (HP turbine to the condenser)
     "tower": ("nuclear_", "turbine_exterior", "site_plume"),
 }
@@ -140,6 +141,28 @@ def make_molecules():
         me.materials.append(tm)
         ob.visible_shadow = False
         ST["trails"].append(ob)
+    # dark thin outline of the molecule: an inverted hull seen from inside (a dark disc behind the bright core), so that the point
+    # also reads on light backgrounds (tubes, plume fog)
+    om = bpy.data.materials.new("mol_outline")
+    om.use_nodes = True
+    bsdf = om.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = (0.004, 0.005, 0.007, 1.0)
+    bsdf.inputs["Roughness"].default_value = 1.0
+    om.use_backface_culling = True
+    ST["outline"] = []
+    for i in range(3):
+        ob = ico(f"mol_outline{i}", 3, col)
+        ob.data.flip_normals()
+        ob.data.materials.append(om)
+        ob.hide_render = True
+        ST["outline"].append(ob)
+    # darker condenser and heater tube steel: the molecule and its rim must read on it
+    for mt in bpy.data.materials:
+        if mt.name.startswith("tube_steel") and mt.use_nodes:
+            b = mt.node_tree.nodes.get("Principled BSDF")
+            if b is not None:
+                b.inputs["Base Color"].default_value = (0.035, 0.042, 0.052, 1.0)
+                b.inputs["Roughness"].default_value = 0.42
     pm, pem = emission_mat("pulse", C.PLANT["heat_relay"], 22.0)
     ST["pulse"] = ico("pulse", 3, col)
     ST["pulse"].data.materials.append(pm)
@@ -164,6 +187,7 @@ def build():
     make_module_rigs()
     prepare_fades()
     ST["rotors"] = [(ob, ob.rotation_euler.copy()) for ob in bpy.data.collections["turbine_rotor"].objects]
+    ST["samples"] = samples
     ST["cur_prof"] = None
     ST["cur_cher"] = None
     ST["cur_rt"] = None
@@ -281,6 +305,9 @@ def set_camera(rec):
     cam = ST["cam"]
     cam.location = Vector(rec["cam"])
     L3.look_at(cam, Vector(rec["tgt"]))
+    roll = rec.get("roll", 0.0)
+    if abs(roll) > 1e-6:       # deliberate roll of the fission shot (about the viewing axis)
+        cam.rotation_euler = (cam.rotation_euler.to_quaternion() @ Quaternion((0.0, 0.0, 1.0), math.radians(roll))).to_euler()
     cam.data.lens = rec["lens"]
     cam.data.shift_y = rec["shift"]
     c0, c1 = BP.clip_for(rec["dist"])
@@ -361,7 +388,7 @@ def set_molecules(rec):
         pos = Vector(tr.pos(sim))
         phase = tr.phase_at(sim)
         d = max((pos - cam).length, 1e-6)
-        frac = MOL_FRAC * (0.8 if d > 300 else 1.0) * m["vis"]
+        frac = MOL_FRAC * (0.8 if d > 300 else 1.0) * (1.2 if 84.0 <= rec["t"] <= 86.6 else 1.0) * m["vis"]
         mol = ST["mols"][i]
         mol.hide(False)
         k = min(0.6, 0.12 * d)                      # drawn a little closer to the camera at the same screen size
@@ -369,6 +396,10 @@ def set_molecules(rec):
         r = frac * d * tv * (d - k) / d
         mol.core.location = p
         mol.core.scale = (r, r, r)
+        ol = ST["outline"][i]
+        ol.hide_render = m["vis"] < 0.3 or d > 120
+        ol.location = p
+        ol.scale = (r * 1.55,) * 3
         rim = 0.0
         if phase == 1:
             rim = RIM_VAPOR
@@ -393,6 +424,7 @@ def set_molecules(rec):
     for i in range(3):
         if i not in drawn:
             ST["mols"][i].hide(True)
+            ST["outline"][i].hide_render = True
             ST["trails"][i].hide_render = True
     # relay pulse: one warm point crossing the wall from the old molecule to the new one
     pu = rec.get("pulse")
@@ -437,6 +469,14 @@ def set_frame(rec):
         ST["cur_shadows"] = sh > 0
     if sh > 0:
         BP.set_lamp_shadows(sh, Vector(rec["cam"]))
+    ex = rec.get("exposure", 0.0)
+    if ST.get("cur_exposure") != ex:
+        sc.view_settings.exposure = ex
+        ST["cur_exposure"] = ex
+    smp = rec.get("samples", 0) or ST["samples"]
+    if ST.get("cur_samples") != smp:
+        sc.eevee.taa_render_samples = smp
+        ST["cur_samples"] = smp
     set_camera(rec)
     set_lights(rec)
     set_molecules(rec)
@@ -466,9 +506,9 @@ def render_frames(plan, frames, raw, skip):
 # ---------------------------------------------------------------------------
 # Visibility check (ray cast from the camera to the molecule)
 # ---------------------------------------------------------------------------
-IGNORE_PREFIX = ("molecule", "trail", "pulse")
+IGNORE_PREFIX = ("molecule", "mol_outline", "trail", "pulse")
 IGNORE_PARTS = ("cherenkov", "bubble", "droplet", "water", "film", "plume")   # volumes and thin transparent details
-CONTAINERS = ("steam_piping", "cw_pipes", "tower_risers", "tower_mains_laterals")   # pipes that hold the molecule: not walls in the report
+CONTAINERS = ("steam_piping", "cw_pipes", "tower_risers", "tower_mains_laterals", "rotor_lp_a", "stator_vanes_lp_a")   # pipes that hold the molecule: not walls in the report
 
 
 def mirror_viewport():

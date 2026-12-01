@@ -283,13 +283,13 @@ def compose_frame(f, raw_dir=RAW):
         top_alpha = max(top_alpha, smooth_alpha(t, t0, t1))
     top_alpha = max(top_alpha, smooth_alpha(t, END_T0 - 0.2, 1e9))
     if top_alpha > 0:
-        ramp = np.clip(1.0 - np.arange(h, dtype=np.float32) / (0.26 * h), 0, 1) ** 1.5
-        a *= (1.0 - 0.38 * top_alpha * ramp)[:, None, None]
+        ramp = np.clip(1.0 - np.arange(h, dtype=np.float32) / (0.30 * h), 0, 1) ** 1.35
+        a *= (1.0 - 0.62 * top_alpha * ramp)[:, None, None]
     bot_alpha = max(smooth_alpha(t, 8.0, 100.0, fade=0.8), 0.0)
     hud_a = smooth_alpha(t, 28.0, 93.5, fade=0.5) if rec["hud"] else 0.0
     if hud_a > 0 or smooth_alpha(t, END_T0 - 0.2, 1e9) > 0:
-        rampb = np.clip((np.arange(h, dtype=np.float32) - 0.76 * h) / (0.24 * h), 0, 1) ** 1.3
-        a *= (1.0 - 0.5 * max(hud_a, smooth_alpha(t, END_T0 - 0.2, 1e9)) * rampb)[:, None, None]
+        rampb = np.clip((np.arange(h, dtype=np.float32) - 0.70 * h) / (0.30 * h), 0, 1) ** 1.2
+        a *= (1.0 - 0.66 * max(hud_a, smooth_alpha(t, END_T0 - 0.2, 1e9)) * rampb)[:, None, None]
     rng = np.random.default_rng(f)
     a = a * 255.0 + rng.random(a.shape[:2], dtype=np.float32)[..., None] - 0.5
     im = Image.fromarray(np.clip(a + 0.5, 0, 255).astype(np.uint8))
@@ -303,7 +303,7 @@ def compose_frame(f, raw_dir=RAW):
             lines = wrap(text, f_, 940 * K)
             put_text(im, "\n".join(lines), (540 * K, 110 * K if key == "title" else 118 * K), f_, INK, al, anchor="ma", spacing=1.22)
         else:
-            lines = wrap(text, f_, 860 * K)
+            lines = wrap(text, f_, 930 * K)
             put_text(im, "\n".join(lines), (75 * K, 105 * K), f_, INK, al, anchor="la", spacing=1.25)
     # circuit labels of the reveal
     for lab in LABS:
@@ -393,7 +393,10 @@ def key_stills(raw_dir):
     """Composed key stills (1080x1350, lanczos from the 2160x2700 render) in out/video/stills/NAME.png."""
     out = os.path.join(VID, "stills")
     os.makedirs(out, exist_ok=True)
+    only = [x for x in os.environ.get("KEY_ONLY", "").split(",") if x]
     for name, t in META["key_stills"].items():
+        if only and name not in only:
+            continue
         f = int(round(t * 30))
         im = compose_frame(f, raw_dir)
         im.resize((1080, 1350), Image.LANCZOS).save(os.path.join(out, f"{name}.png"))

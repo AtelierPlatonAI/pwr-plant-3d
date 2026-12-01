@@ -8,7 +8,7 @@
 #   blender/plant/render_video.sh check      molecule hidden by a wall? (writes out/video/occlusion.json)
 #   blender/plant/render_video.sh frames     only the raw frames (skips the existing ones)
 #   blender/plant/render_video.sh encode     composition + mp4 (needs the raw frames)
-#   blender/plant/render_video.sh keystills  key moments as stills (out/video/stills/)
+#   blender/plant/render_video.sh keystills  key moments as stills (out/video/stills/); KEY_ONLY=street,fission renders only those
 #   blender/plant/render_video.sh stills     poster and thumbnail
 # Every wait checks that the Blender processes are alive (wait on the pids, never on a word in a log).
 set -euo pipefail
@@ -55,9 +55,9 @@ case "$MODE" in
   encode) python3 "$PLANT/compose.py" --encode ;;
   keystills)   # the key moments of w_video.md at 2160x2700, composed to out/video/stills/NAME.png (1080x1350)
     plan --quiet
-    FR="$(python3 -c "import json; m=json.load(open('$ROOT/out/video/plan.json'))['meta']; print(','.join(str(int(round(t*30))) for t in m['key_stills'].values()))")"
+    FR="$(python3 -c "import json; m=json.load(open('$ROOT/out/video/plan.json'))['meta']; only=[x for x in '${KEY_ONLY:-}'.split(',') if x]; print(','.join(str(int(round(t*30))) for n,t in m['key_stills'].items() if not only or n in only))")"
     "$BLENDER" -b --factory-startup -P "$PLANT/animate.py" -- --frames "$FR" --raw "$ROOT/out/video/stills_raw" --samples "$SAMPLES" ${STILLS_ARGS:-}
-    python3 "$PLANT/compose.py" --key-stills ;;
+    KEY_ONLY="${KEY_ONLY:-}" python3 "$PLANT/compose.py" --key-stills ;;
   stills)
     "$BLENDER" -b --factory-startup -P "$PLANT/animate.py" -- --poster "$ROOT/out/video/poster_raw.png" --samples 96
     python3 "$PLANT/compose.py" --stills ;;

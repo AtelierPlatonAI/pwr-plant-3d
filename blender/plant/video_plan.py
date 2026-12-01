@@ -68,7 +68,7 @@ CLOCK_PTS = {
     "m1": [(0.40, 28.0), (0.60, 29.8), (0.842, 32.2), (2.254, 35.2), (2.775, 36.9), (3.433, 39.0), (4.321, 44.4)],
     # m2: bubble born at the tube at 47.5; HP turbine (0.062 s) takes 3 s, LP (0.088 s) 2 s
     "m2": [(0.0, 47.5), (2.26, 52.3), (3.348, 53.7), (4.064, 54.6), (5.844, 56.4), (7.13, 58.4), (7.725, 59.5), (7.787, 62.5),
-           (8.445, 63.6), (10.857, 66.0), (11.912, 67.1), (12.0, 69.2), (12.05, 70.6), (12.30, 70.9), (12.3417, 71.3), (12.3488, 72.9)],
+           (8.445, 63.6), (10.857, 66.0), (11.912, 67.1), (12.0, 69.2), (12.05, 70.6), (12.345, 70.95), (12.3472, 71.8), (12.3488, 72.9)],
     # m3: tube (7 m) and outlet box, 105 s of buried pipe in 2.6 s, riser and distribution, fill film, air in the tower, plume
     "m3": [(0.0, 74.8), (6.56, 77.1), (7.756, 78.0), (112.225, 80.6), (160.526, 83.6), (160.713, 83.7), (169.805, 85.8),
            (204.196, 89.6), (294.972, 93.5)],
@@ -111,8 +111,8 @@ H2_TGT = tuple(TR["m2"].pos(TR["m2"].events["handoff_2"]) + np.array([0.0, 0.0, 
 FI = TR["m1"].pos(TR["m1"].events["fuel_insert"])
 ROWS = [
     # street, rise, aerial, reveal drift
-    R(0.0, (140.0, 1000.0, G0 + 1.7), -90, 0.0, 1340, 23, shift=0.17),
-    R(3.4, (172.0, 1000.0, G0 + 1.7), -90, 0.0, 1340, 23, shift=0.17),
+    R(0.0, (30.0, 1000.0, G0 + 1.7), -90, 0.0, 1340, 30, shift=0.14),
+    R(3.4, (150.0, 1000.0, G0 + 1.7), -90, 0.0, 1340, 28, shift=0.14),
     R(7.0, AER_T, -80, 18.4, 632, 30),
     R(10.8, AER_T, -76, 20.0, 600, 30),
     R(14.3, (170.0, 50.0, G0 + 45.0), -72, 24.0, 560, 30),
@@ -121,8 +121,8 @@ ROWS = [
     R(18.4, (0.0, 0.0, -2.0), -80, 16.0, 14, 40, gain=1.6, cher=0.32),
     R(19.7, (0.3, 0.0, -2.8), -70, 12.0, 4.0, 50, gain=1.4, cher=0.16),
     R(21.3, tuple(FI + np.array([0, 0, 0.05])), -62, 14.0, 0.9, 80, gain=1.0, cher=0.03),
-    R(23.2, tuple(FI + np.array([0, 0, 0.004])), -58, 12.0, 0.17, 120, gain=1.0, cher=0.02),
-    R(25.5, tuple(FI + np.array([0, 0, 0.004])), -54, 11.0, 0.17, 120, gain=1.0, cher=0.02),
+    R(23.2, tuple(FI + np.array([0, 0, 0.004])), -58, 12.0, 0.17, 120, shift=-0.12, gain=1.0, cher=0.02),
+    R(25.5, tuple(FI + np.array([0, 0, 0.004])), -54, 11.0, 0.17, 120, shift=-0.12, gain=1.0, cher=0.02),
     R(27.0, tuple(FI + np.array([0, 0, 0.004])), -52, 11.0, 0.17, 120, gain=1.0, cher=0.02),
     # m1 follow
     R(28.0, None, -52, 11.0, 0.17, 120, gain=1.0, cher=0.02),
@@ -165,9 +165,10 @@ ROWS = [
     R(79.6, None, -75, 50.0, 45.0, 40, lead=8.0, gain=1.6),
     R(81.0, None, -75, 42.0, 40.0, 40, lead=6.0, gain=1.6),
     R(82.2, None, -80, 35.0, 12.0, 40, lead=2.0, gain=1.6),
-    R(83.7, None, -60, 20.0, 4.0, 50, lead=0.5, gain=1.8),
-    R(84.6, None, -55, 10.0, 1.5, 70, lead=0.2, gain=1.8),
-    R(85.8, None, -50, 6.0, 0.6, 85, lead=0.0, gain=1.8),
+    R(83.7, None, -60, 20.0, 4.0, 50, lead=0.5, gain=2.2),
+    R(84.5, None, -55, 10.0, 1.2, 70, lead=0.2, gain=5.0),
+    R(85.0, None, -50, 6.0, 0.55, 85, lead=0.0, gain=7.0),
+    R(85.95, None, -50, 6.0, 0.55, 85, lead=0.0, gain=7.0),
     # air in the tower, plume
     R(86.8, None, -60, 20.0, 5.0, 40, lead=1.0, gain=1.8),
     R(88.6, None, -60, 18.0, 25.0, 35, lead=4.0, gain=1.8),
@@ -183,12 +184,12 @@ ROWS = [
 # ---------------------------------------------------------------------------
 # Profiles (what is rendered), looks and reveal
 # ---------------------------------------------------------------------------
-PROFILES = [(0.0, "ext"), (7.0, "all"), (18.2, "nuc"), (54.5, "inner"), (62.8, "turb"), (77.4, "tower"), (88.4, "all")]
+PROFILES = [(0.0, "ext"), (7.0, "all"), (18.2, "nuc"), (54.5, "inner"), (62.8, "turb"), (77.4, "tower"), (83.0, "fill"), (88.4, "all")]
 REVEAL = {"nuclear": (7.0, 8.8), "turbine": (9.3, 11.0), "site": (11.2, 12.8)}     # shells leave
 LIGHT_UP = {"nuclear": (8.2, 9.5), "turbine": (10.4, 11.5), "site": (12.2, 13.2)}  # rig gain of the module interiors 0 -> 1
 LINK_ALL_AT = 15.0                      # before: each module lit by its own rig copy
 LOOK_KEYS = [(0.0, 1.0), (15.4, 1.0), (18.0, 0.0), (76.8, 0.0), (78.2, 1.0), (81.4, 1.0), (83.2, 0.15), (86.8, 0.3), (88.2, 0.3), (91.0, 1.0), (100.0, 1.0)]
-RT_OFF = {"nuc", "inner", "turb", "tower"}              # screen space ray tracing off in the studio close-ups with the molecule
+RT_OFF = {"nuc", "inner", "turb", "tower", "fill"}              # screen space ray tracing off in the studio close-ups with the molecule
 
 
 def profile_at(t):
@@ -434,7 +435,7 @@ CAPTIONS = [  # (key, text, t0, t1, size): sequential, one at a time, each at le
     ("title", TITLE, 0.3, 3.0, 52),
     ("subtitle", SUBTITLE, 3.2, 6.6, 36),
     ("fuel1", "Le combustible : des pastilles d'oxyde d'uranium, dans 51" + NB + "000 crayons", 19.4, 22.2, 40),
-    ("fuel2", "Un neutron casse un noyau d'uranium 235 : les deux morceaux, freinés dans la pastille, la chauffent", 22.4, 25.6, 36),
+    ("fuel2", "Un neutron casse un noyau d'uranium 235 : les deux morceaux, freinés dans la pastille, la chauffent", 22.4, 25.6, 33),
     ("fuel3", f"{fr_int(NUM['centre'])}{NB}°C au centre de la pastille, {fr_int(NUM['gaine'])}{NB}°C à la surface du crayon", 25.8, 28.0, 40),
     ("p1", "Circuit primaire : 155" + NB + "bar, l'eau ne bout jamais", 28.6, 31.4, 40),
     ("p2", f"{fr_int(NUM['t_hot'])}{NB}°C à la sortie du cœur", 32.6, 35.0, 40),
@@ -464,8 +465,9 @@ HUD_NAMES = {"m1": "Circuit primaire", "m2": "Circuit secondaire", "m3": "Circui
 PLACE = {  # label shown for each segment of each molecule (french, from the molecules file)
     k: {i: s["label_fr"] for i, s in enumerate(v.segments)} for k, v in TR.items()}
 KEY_STILLS = {   # name -> video seconds: the key moments rendered as stills before the full render
-    "street": 1.6, "reveal": 11.4, "fuel": 20.8, "fission": 24.2, "m1_hot_leg": 37.8, "relay1": 46.6, "separator": 54.0,
-    "hp_turbine": 60.8, "relay2": 73.7, "fill_evaporation": 85.6, "plume": 91.6, "end_card": 98.0}
+    "street": 1.6, "reveal": 11.4, "fuel": 20.8, "fission": 24.2, "m1_hot_leg": 36.1, "relay1": 46.6, "separator": 54.0,
+    "hp_turbine": 60.8, "after_cut": 71.1, "relay2": 73.7, "fill_evaporation": 85.6, "plume": 91.6, "end_card": 98.0}
+ROLL_MAX = 90.0                 # camera roll (deg) of the fission shot: the rod runs horizontally between the caption and the schematic
 GROUND_FADE_IN, GROUND_FADE_OUT = (75.8, 76.6), (80.8, 81.6)   # ground slabs ghosted over the buried pipe
 FILL_FADE_IN, FILL_FADE_OUT = (83.5, 84.1), (86.0, 86.5)
 RELAY1 = (45.9, 47.4)          # heat pulse through the tube wall
@@ -624,6 +626,9 @@ def plan():
                      linked_all=1 if t >= LINK_ALL_AT else 0),
             cher=round(float(cur_at(t)["cher"](t)), 4), rt=0 if prof in RT_OFF else 1, reveal=reveal,
             gfade=round(min(ramp(t, *GROUND_FADE_IN), 1.0 - ramp(t, *GROUND_FADE_OUT)), 4),
+            roll=round(ROLL_MAX * min(ramp(t, 21.0, 22.4), 1.0 - ramp(t, 26.2, 27.8)), 3),
+            exposure=round(max(0.7 * (1.0 - ramp(t, 4.0, 7.0)), 1.1 * min(ramp(t, 83.4, 84.2), 1.0 - ramp(t, 86.2, 87.0))), 3),
+            samples=40 if 83.4 <= t <= 86.8 else 0,
             ffade=round(min(ramp(t, *FILL_FADE_IN), 1.0 - ramp(t, *FILL_FADE_OUT)), 4),
             mols=mol_states(t), rotor=round(float(ROT[f]), 5), drift=round(0.04 * t, 4),
             shadows=120.0 if (t < 4.6) else 0.0,
