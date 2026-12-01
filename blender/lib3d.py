@@ -329,12 +329,15 @@ def tilted_halfspace_cut(name, point, normal, reach=30.0):
     return Cut(ob, test)
 
 
-def apply_bool(ob, cutters, operation="DIFFERENCE"):
+def apply_bool(ob, cutters, operation="DIFFERENCE", use_self=False):
+    """use_self: the operand is made of overlapping closed solids (merged primitives), the exact solver must resolve them."""
     for c in cutters:
         m = ob.modifiers.new("bool", "BOOLEAN")
         m.operation = operation
         m.object = c.obj if isinstance(c, Cut) else c
         m.solver = "EXACT"
+        if use_self:
+            m.use_self = True
         dg = bpy.context.evaluated_depsgraph_get()
         me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
         ob.modifiers.clear()

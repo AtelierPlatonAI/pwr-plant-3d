@@ -82,12 +82,13 @@ class Mesh:
     def box_xyz(self, x0, x1, y0, y1, z0, z1, mat=0):
         self.box(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), (x1 - x0, y1 - y0, z1 - z0), mat)
 
-    def revolve(self, prof, seg=48, origin=(0, 0, 0), mat=0, ax=None):
+    def revolve(self, prof, seg=48, origin=(0, 0, 0), mat=0, ax=None, phase=0.31):
+        """phase 0.31: vertices never lie exactly on a cutting plane (the exact boolean dislikes that)."""
         n0 = len(self.bm.faces)
         if ax is None:
-            revolve_bm(self.bm, prof, seg, origin=Vector(origin))
+            revolve_bm(self.bm, prof, seg, origin=Vector(origin), phase=phase)
         else:
-            revolve_bm(self.bm, prof, seg, **L3.axis_frame(origin, ax))
+            revolve_bm(self.bm, prof, seg, phase=phase, **L3.axis_frame(origin, ax))
         self._tag(n0, mat)
 
     def cyl(self, origin, r, h, seg=32, mat=0, ax=None, cap=True):
@@ -206,8 +207,10 @@ def own_materials(mats):
     m["pipe_paint"] = principled("nuc_pipe", "#4A525C", 0.7, 0.45)
     m["insul"] = principled("nuc_insul", "#9AA1A8", 0.6, 0.4)
     m["plate"] = principled("nuc_plate", "#262B32", 0.5, 0.55)
+    m["insul"] = principled("nuc_insul", "#8A9199", 0.7, 0.42)
     m["bundle_black"] = principled("nuc_bundle_black", "#090B0F", 0.0, 0.8)
     m["bundle_black"].node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = 0.0
+    m["bubble"] = bubble_material()
     m["water"] = principled("nuc_water", "#9FB6C8", 0.0, 0.05)
     m["water"].node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = 0.16
     return m
@@ -576,9 +579,9 @@ def sg_cutter(z0=1.5, z1=40.0):
     return L3.halfspace_cut("sgsec_cut", SG_C, -ELL, z0, z1)
 
 
-def cut_half(ob, mats_list, inner_test=None, bevel=0.0, part="interior", sharp=35):
+def cut_half(ob, mats_list, inner_test=None, bevel=0.0, part="interior", sharp=35, use_self=False):
     c = sg_cutter()
-    L3.apply_bool(ob, [c], "DIFFERENCE")
+    L3.apply_bool(ob, [c], "DIFFERENCE", use_self=use_self)
     L3.finish_mesh(ob, mats_list, [c], inner_test, bevel=bevel, sharp_deg=sharp)
     bpy.data.objects.remove(c.obj)
     if part:
@@ -612,6 +615,27 @@ def hollow_tube(m, pts, r_out, r_in, sides=32, mats=(0, 1, 2)):
             k2 = (k + 1) % sides
             bm.faces.new((outer[i][k], outer[i][k2], inner[i][k2], inner[i][k]))
     m._tag(n0, mats[1])
+
+
+def closed_tube(m, pts, r, sides=24):
+    """Tube swept along pts, closed with flat end caps (a valid solid for the boolean operations)."""
+    bm = m.bm
+    pts = [Vector(p) for p in pts]
+    n = len(pts)
+    tang = [(pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)]).normalized() for i in range(n)]
+    ref = Z_AXIS if abs(tang[0].z) < 0.9 else Vector((1, 0, 0))
+    nrm = tang[0].cross(ref).normalized()
+    rings = []
+    for i in range(n):
+        t = tang[i]
+        nrm = (nrm - t * nrm.dot(t)).normalized()
+        b = t.cross(nrm)
+        rings.append([bm.verts.new(pts[i] + (nrm * math.cos(2 * math.pi * k / sides) + b * math.sin(2 * math.pi * k / sides)) * r) for k in range(sides)])
+    for i in range(n - 1):
+        for k in range(sides):
+            bm.faces.new((rings[i][k], rings[i][(k + 1) % sides], rings[i + 1][(k + 1) % sides], rings[i + 1][k]))
+    bm.faces.new(list(reversed(rings[0])))
+    bm.faces.new(rings[-1])
 
 
 def swirl_barrel_mesh(m, c, d, mat_out, mat_vane):
@@ -659,7 +683,8 @@ def separator_layout(d):
     for k in range(n_ring2):
         th = 2 * math.pi * k / n_ring2
         out.append((r2 * math.sin(th), r2 * math.cos(th)))
-    return [(round(n, 6), round(mm, 6)) for n, mm in out if mm > -d["sep_d"] * 0.49]
+    # +0.3 mm: axes exactly in the cutting plane make the exact boolean fail
+    return [(round(n, 6), round(mm, 6) + 3e-4) for n, mm in out if mm > -d["sep_d"] * 0.49]
 
 
 def dryer_wave(z, d, amp):
@@ -705,22 +730,15 @@ def build_sg_secondary(mats, om):
     # separator deck with one hole under each barrel, then the barrels with their swirl vanes
     deck = L3.revolve("sg_sep_deck", [(0, d["z_deck"] - 0.14), (d["r_up_in"] + 0.02, d["z_deck"] - 0.14), (d["r_up_in"] + 0.02, d["z_deck"]), (0, d["z_deck"])], 160, origin=SG_C)
     lay = separator_layout(d)
-    holes = Mesh("sep_holes", [internals])
-    for n, mm in lay:
-        c = sgW(n, mm, 0)
-        holes.cyl((c.x, c.y, d["z_deck"] - 0.3), d["sep_d"] / 2 - 0.02, 0.6, 32)
-    hob = holes.finish(None, smooth=False)
-    print("[dbg] deck", tuple(deck.dimensions), "holes", tuple(hob.dimensions), len(lay))
-    L3.apply_bool(deck, [hob], "DIFFERENCE")
-    print("[dbg] deck after holes", tuple(deck.dimensions))
-    bpy.data.objects.remove(hob)
     cut_half(deck, [internals, cut, internals], bevel=0.004)
 
-    bar = Mesh("sg_separators", [internals, internals])
+    bar = Mesh("sg_separators", [internals, internals, dark])
     for n, mm in lay:
         swirl_barrel_mesh(bar, sgW(n, mm, 0), d, 0, 1)
+        c = sgW(n, mm, 0)  # dark opening: the riser chamber seen through the deck
+        bar.revolve([(0, d["z_deck"] + 0.002), (d["sep_d"] / 2 - 0.015, d["z_deck"] + 0.002), (d["sep_d"] / 2 - 0.015, d["z_deck"] + 0.004), (0, d["z_deck"] + 0.004)], 40, (c.x, c.y, 0), 2)
     bob = bar.finish(None, smooth=True)
-    cut_half(bob, [internals, cut, internals], bevel=0.0)
+    cut_half(bob, [internals, cut, internals], bevel=0.0, use_self=True)
 
     # chevron dryer pack: vertical zigzag plates extruded from the cut plane, no boolean
     amp = Q("sg.chevron_amplitude", 0.028, "chevron plate amplitude")
@@ -760,8 +778,9 @@ def build_sg_secondary(mats, om):
     zr0 = z_in + 0.02
     plate = L3.revolve("sg_restrictor", [(0, zr0), (d["r_noz"] + 0.02, zr0), (d["r_noz"] + 0.02, zr0 + 0.26), (0, zr0 + 0.26)], 96, origin=SG_C)
     vm = Mesh("venturi_cutters", [internals])
-    r_in_v, r_th = 0.105, math.sqrt(PL("sg_secondary.flow_restrictor_throat_area") / 7 / math.pi)
-    vprof = [(0, zr0 - 0.05), (r_in_v, zr0 - 0.05), (r_in_v, zr0), (r_th, zr0 + 0.09), (r_th, zr0 + 0.12), (r_in_v + 0.02, zr0 + 0.26), (r_in_v + 0.02, zr0 + 0.31), (0, zr0 + 0.31)]
+    r_th = math.sqrt(PL("sg_secondary.flow_restrictor_throat_area") / 7 / math.pi)
+    r_in_v = r_th * 1.25
+    vprof = [(0, zr0 - 0.05), (r_in_v, zr0 - 0.05), (r_in_v, zr0), (r_th, zr0 + 0.09), (r_th, zr0 + 0.12), (r_in_v + 0.005, zr0 + 0.26), (r_in_v + 0.005, zr0 + 0.31), (0, zr0 + 0.31)]
     for k in range(7):
         if k == 0:
             xy = (0.0, 0.0)
@@ -771,40 +790,26 @@ def build_sg_secondary(mats, om):
         c = sgW(xy[0], xy[1], 0)
         vm.revolve(vprof, 40, (c.x, c.y, 0), 0)
     vob = vm.finish(None, smooth=False)
-    L3.apply_bool(plate, [vob], "DIFFERENCE")
+    L3.apply_bool(plate, [vob], "DIFFERENCE", use_self=True)
     bpy.data.objects.remove(vob)
     cut_half(plate, [internals, cut, internals], bevel=0.003)
 
-    # feedring (hollow, nozzle tee fused), J-tubes
+    # feedring (hollow, with the nozzle tee: outer solids united, bores subtracted), cut with the half
     r_r, id_r = d["r_ring"], d["id_ring"]
     ro_r, ri_r = id_r / 2 + 0.03, id_r / 2
-    ring_pts = [sgW(r_r * math.cos(a), r_r * math.sin(a), d["z_fw"]) for a in [-math.pi * 0.5 + k * 2 * math.pi / 96 for k in range(97)]]
-    ring_pts = [sgW(r_r * math.cos(a), r_r * math.sin(a), d["z_fw"]) for a in [-math.radians(60) + k * math.radians(240) / 60 for k in range(61)]]
-    nz_pts = [sgW(3.05, 0, d["z_fw"]), sgW(r_r, 0, d["z_fw"])]
+    ring_pts = [sgW(r_r * math.cos(a), r_r * math.sin(a), d["z_fw"]) for a in [math.radians(-12) + k * math.radians(204) / 60 for k in range(61)]]
     ro_n, ri_n = d["fw_id"] / 2 + 0.035, d["fw_id"] / 2
-    o_solid = Mesh("fr_o", [internals]); i_solid = Mesh("fr_i", [internals])
-    for mm_, ro, ri in ((o_solid, ro_r, ri_r),):
-        pass
-    o_solid.tube(ring_pts, ro_r, 24); o_solid.tube(nz_pts, ro_n, 28)
-    i_solid.tube(ring_pts, ri_r, 24); i_solid.tube(nz_pts, ri_n, 28)
-    for mm_, pts_ in ((o_solid, ring_pts), (i_solid, ring_pts)):
-        pass
-    # caps for the open sweeps: spheres-free approach, close the ends with discs
-    for sol, rr, rn in ((o_solid, ro_r, ro_n), (i_solid, ri_r, ri_n)):
-        for pts_, rad, ax_i in ((ring_pts, rr, (0, 1)), (nz_pts, rn, (0, 1))):
-            for idx in ax_i:
-                p = pts_[idx if idx == 0 else -1]
-                q = pts_[1] if idx == 0 else pts_[-2]
-                ax = (p - q).normalized() if idx else (p - pts_[1]).normalized()
-                ax = (pts_[0] - pts_[1]).normalized() if idx == 0 else (pts_[-1] - pts_[-2]).normalized()
-                sol.revolve([(0, 0), (rad, 0), (rad * 0.999, 0.002), (0, 0.002)], 24, p, 0, ax)
-    # (the ring is built as an open sweep, cut half only keeps m >= 0: end discs inside the removed half do not matter)
-    fo = o_solid.finish(None, smooth=False); fi = i_solid.finish(None, smooth=False)
-    ring_ob = fo
-    L3.apply_bool(ring_ob, [fi], "DIFFERENCE")
+    nz_o = [sgW(3.05, 0, d["z_fw"]), sgW(r_r, 0, d["z_fw"])]
+    nz_i = [sgW(3.2, 0, d["z_fw"]), sgW(r_r, 0, d["z_fw"])]
+    o_m, i_m = Mesh("fr_o", [internals]), Mesh("fr_i", [internals])
+    for mm_, pr, pn, rr, rn in ((o_m, ring_pts, nz_o, ro_r, ro_n), (i_m, ring_pts, nz_i, ri_r, ri_n)):
+        closed_tube(mm_, pr, rr, 24)
+        closed_tube(mm_, pn, rn, 28)
+    fo, fi = o_m.finish(None, smooth=False), i_m.finish(None, smooth=False)
+    L3.apply_bool(fo, [fi], "DIFFERENCE", use_self=True)
     bpy.data.objects.remove(fi)
-    ring_ob.name = "sg_feedring"
-    cut_half(ring_ob, [internals, cut, internals], bevel=0.0)
+    fo.name = "sg_feedring"
+    cut_half(fo, [internals, cut, internals], bevel=0.0)
 
     jm = Mesh("sg_jtubes", [internals])
     n_j = int(Q("sg.jtube_count", 20, "J-tubes on the kept half of the feedring"))
@@ -881,6 +886,446 @@ def sg_paths(d):
 
 def smooth(x, a, b):
     return L3.smoothstep(a, b, x)
+
+
+# ---------------------------------------------------------------------------
+# Fuel insert: assembly corner, one rod cut open, pellet temperature material
+# ---------------------------------------------------------------------------
+def fuel_profile_defaults():
+    """Average rod temperatures (degC) from out/fuel1d.json: pellet center, pellet surface, cladding outer."""
+    try:
+        with open(os.path.join(C.ROOT, "out", "fuel1d.json")) as fh:
+            h = json.load(fh)["headline"]
+        return h["pellet_centerline_avg_c"], h["pellet_surface_avg_c"], h["clad_outer_avg_c"]
+    except (OSError, KeyError, ValueError):
+        return 1253.0, 538.0, 339.0
+
+
+def pellet_material():
+    """Cut face of a pellet: parabolic radial temperature T(r) = T_s + (T_c - T_s) (1 - (r/R)^2), shown as emission.
+
+    The video sets the Value nodes named T_center_c, T_surface_c, T_clad_c (degC) from out/fuel1d.json; T_ref_max_c is the
+    temperature drawn orange-white. Colors: heat cascade gold (285 degC) -> orange (330 degC) -> orange-white.
+    Texture coordinates are the OBJECT ones: the object origin sits on the rod axis, z along the rod.
+    """
+    t_c, t_s, t_clad = fuel_profile_defaults()
+    m = bpy.data.materials.new("nuc_pellet")
+    m.use_nodes = True
+    nt = m.node_tree
+    N, Lk = nt.nodes, nt.links
+    for n in list(N):
+        N.remove(n)
+    out = N.new("ShaderNodeOutputMaterial")
+
+    def val(name, v):
+        n = N.new("ShaderNodeValue")
+        n.label = name
+        n.name = name
+        n.outputs[0].default_value = v
+        return n
+    vc, vs, vcl, vmax = val("T_center_c", t_c), val("T_surface_c", t_s), val("T_clad_c", t_clad), val("T_ref_max_c", 1500.0)
+    vr = val("pellet_radius_m", PL("fuel.pellet_radius"))
+    tc = N.new("ShaderNodeTexCoord")
+    sep = N.new("ShaderNodeSeparateXYZ")
+    Lk.new(tc.outputs["Object"], sep.inputs[0])
+    comb = N.new("ShaderNodeCombineXYZ")
+    Lk.new(sep.outputs["X"], comb.inputs["X"])
+    Lk.new(sep.outputs["Y"], comb.inputs["Y"])
+    ln_ = N.new("ShaderNodeVectorMath"); ln_.operation = "LENGTH"
+    Lk.new(comb.outputs[0], ln_.inputs[0])
+
+    def math(op, a=None, b=None, clamp=False):
+        n = N.new("ShaderNodeMath")
+        n.operation = op
+        n.use_clamp = clamp
+        for i, x in enumerate((a, b)):
+            if x is None:
+                continue
+            if isinstance(x, (int, float)):
+                n.inputs[i].default_value = x
+            else:
+                Lk.new(x.outputs["Value"] if x.bl_idname == "ShaderNodeVectorMath" else x.outputs[0], n.inputs[i])
+        return n
+    rn = math("DIVIDE", ln_, vr)                       # r / R
+    rn2 = math("MULTIPLY", rn, rn, clamp=True)
+    dT = math("SUBTRACT", vc, vs)
+    T = math("ADD", vs, math("MULTIPLY", dT, math("SUBTRACT", 1.0, rn2)))
+    u = math("DIVIDE", math("SUBTRACT", T, vcl), math("SUBTRACT", vmax, vcl), clamp=True)
+    ramp = N.new("ShaderNodeValToRGB")
+    cr = ramp.color_ramp
+    gold, orange = temp_color_lin(285.0), temp_color_lin(330.0)
+    stops = [(0.0, gold), (0.22, orange), (0.60, (1.0, 0.55, 0.20)), (1.0, (1.0, 0.80, 0.52))]
+    cr.elements[0].position, cr.elements[0].color = 0.0, (*stops[0][1], 1)
+    cr.elements[1].position, cr.elements[1].color = 1.0, (*stops[-1][1], 1)
+    for pos, col in stops[1:-1]:
+        e = cr.elements.new(pos)
+        e.color = (*col, 1)
+    Lk.new(u.outputs[0], ramp.inputs["Fac"])
+    em = N.new("ShaderNodeEmission")
+    Lk.new(ramp.outputs["Color"], em.inputs["Color"])
+    strength = math("ADD", 0.7, math("MULTIPLY", math("MULTIPLY", u, u), 2.4))
+    Lk.new(strength.outputs[0], em.inputs["Strength"])
+    bs = N.new("ShaderNodeBsdfPrincipled")
+    bs.inputs["Roughness"].default_value = 0.6
+    Lk.new(ramp.outputs["Color"], bs.inputs["Base Color"])
+    mix = N.new("ShaderNodeMixShader")
+    mix.inputs[0].default_value = 0.8
+    Lk.new(bs.outputs[0], mix.inputs[1])
+    Lk.new(em.outputs[0], mix.inputs[2])
+    Lk.new(mix.outputs[0], out.inputs["Surface"])
+    return m
+
+
+def bubble_material():
+    """Thin bright rim, transparent inside (palette rule: never a filled sphere)."""
+    m = bpy.data.materials.new("nuc_bubble")
+    m.use_nodes = True
+    N, Lk = m.node_tree.nodes, m.node_tree.links
+    for n in list(N):
+        N.remove(n)
+    out = N.new("ShaderNodeOutputMaterial")
+    lw = N.new("ShaderNodeLayerWeight")
+    lw.inputs["Blend"].default_value = 0.5
+    rim = N.new("ShaderNodeMath"); rim.operation = "POWER"; rim.inputs[1].default_value = 6.0
+    Lk.new(lw.outputs["Facing"], rim.inputs[0])              # Facing: 0 at the center, 1 at the silhouette
+    em = N.new("ShaderNodeEmission")
+    em.inputs["Color"].default_value = (*hex_lin(C.P("plant")["bubble_rim"]), 1)
+    em.inputs["Strength"].default_value = 3.0
+    tr = N.new("ShaderNodeBsdfTransparent")
+    gl = N.new("ShaderNodeBsdfGlossy")
+    gl.inputs["Roughness"].default_value = 0.04
+    mix_a = N.new("ShaderNodeMixShader")
+    Lk.new(rim.outputs[0], mix_a.inputs[0])
+    Lk.new(tr.outputs[0], mix_a.inputs[1])
+    Lk.new(em.outputs[0], mix_a.inputs[2])
+    Lk.new(mix_a.outputs[0], out.inputs["Surface"])
+    return m
+
+
+def half_revolve(m, prof, seg, mat, cut_mat, a0=-90.0, a1=90.0):
+    """Half solid of revolution about the local z axis (angles a0..a1 from local +x): rings, plus the two flat meridian faces."""
+    bm = m.bm
+    rings = []
+    for r, z in prof:
+        row = []
+        for k in range(seg + 1):
+            a = math.radians(a0 + (a1 - a0) * k / seg)
+            row.append(bm.verts.new((r * math.cos(a), r * math.sin(a), z)))
+        rings.append(row)
+    n0 = len(bm.faces)
+    for i in range(len(prof)):
+        j = (i + 1) % len(prof)
+        if prof[i][0] < 1e-9 and prof[j][0] < 1e-9:
+            continue
+        for k in range(seg):
+            vs = [rings[i][k], rings[i][k + 1], rings[j][k + 1], rings[j][k]]
+            uniq = []
+            for v in vs:
+                if v not in uniq:
+                    uniq.append(v)
+            if len(uniq) >= 3:
+                bm.faces.new(uniq)
+    m._tag(n0, mat)
+    n1 = len(bm.faces)
+    bm.faces.new([row[0] for row in rings])
+    bm.faces.new([row[-1] for row in reversed(rings)])
+    m._tag(n1, cut_mat)
+
+
+def pellet_profile(R, h, ch, r_dish, d_dish, n_arc=8):
+    """(r, z) outline of one pellet with chamfers and dished ends, z from 0 to h (closed along the axis)."""
+    prof = []
+    rc = (r_dish ** 2 + d_dish ** 2) / (2 * d_dish)           # dish sphere radius
+    for k in range(n_arc + 1):                                  # bottom dish, from the axis out
+        r = r_dish * k / n_arc
+        prof.append((r, d_dish - (rc - math.sqrt(max(rc ** 2 - r ** 2, 0.0)))))
+    prof += [(R - ch, 0.0), (R, ch), (R, h - ch), (R - ch, h)]
+    for k in range(n_arc, -1, -1):                              # top dish, from the rim to the axis
+        r = r_dish * k / n_arc
+        prof.append((r, h - d_dish + (rc - math.sqrt(max(rc ** 2 - r ** 2, 0.0)))))
+    return prof
+
+
+def build_fuel_insert(mats, om):
+    P_ = PL("fuel.pin_pitch")
+    r_clad_o, r_clad_i, r_pel = PL("fuel.clad_outer_radius"), PL("fuel.clad_inner_radius"), PL("fuel.pellet_radius")
+    half = Q("fuel.insert_half_height", 0.6, "half length of the rods and of the subchannel path around fuel_insert")
+    h_pel = Q("fuel.pellet_height", 0.0098, "pellet height (UO2 pellet, 9.8 mm)")
+    ch = Q("fuel.pellet_chamfer", 0.0004, "pellet chamfer")
+    r_dish, d_dish = Q("fuel.dish_radius", 0.0028, "pellet end dish radius"), Q("fuel.dish_depth", 0.00035, "pellet end dish depth")
+    rho = Q("fuel.insert_rotation_deg", 55.0, "rotation about z so that the cut faces the south cameras (az -80)")
+    O = FUEL_INSERT
+    frame = bpy.data.objects.new("fuel_insert_frame", None)
+    bpy.context.scene.collection.objects.link(frame)
+    frame.location, frame.rotation_euler = O, (0, 0, math.radians(rho))
+    put(frame, MOD, "detail")
+    zirc = principled("nuc_zirc", C.P("zircaloy"), 0.85, 0.38)
+    grid_m = principled("nuc_grid", C.P("spacer_grid"), 0.9, 0.35)
+    gt_m = principled("nuc_guide_tube", C.P("zircaloy"), 0.85, 0.34)
+    pel_m = pellet_material()
+    clad_gold = C.emission("nuc_clad_gold", "#F2B134", 1.6)
+    ceramic = principled("nuc_ceramic", "#2C2A28", 0.0, 0.7)
+    cut_c = (-0.5 * P_, -0.5 * P_)
+    nrm = Vector((1, 1, 0)).normalized()
+
+    def parent(ob):
+        ob.parent = frame
+        put(ob, MOD, "detail")
+        return ob
+
+    # lattice rods behind the cut plane (s = a + b >= 0 in pitch units), the cut rod itself on the plane
+    gts = {(1.5, 1.5), (0.5, 3.5), (3.5, 0.5), (3.5, 3.5)}
+    rods = Mesh("fuel_rods", [zirc, gt_m])
+    for ia in range(-3, 8):
+        for ib in range(-3, 8):
+            a, b = ia - 0.5, ib - 0.5
+            if a < -1.5 or b < -1.5 or a > 3.5 or b > 3.5 or a + b < -0.5:
+                continue
+            rod_r = r_clad_o if (a, b) not in gts else 0.00612
+            mt = 1 if (a, b) in gts else 0
+            rods.revolve([(0, -half), (rod_r * 0.7, -half), (rod_r, -half + 0.012), (rod_r, half - 0.012), (rod_r * 0.7, half), (0, half)],
+                         24, (a * P_, b * P_, 0), mt)
+    parent(rods.finish(None, bevel=0.0))
+
+    # spacer grid: straps between the rods (kept only behind the cut plane), dimples, mixing vanes
+    z_g, h_g, t_g = Q("fuel.grid_z_offset", 0.027, "spacer grid center above fuel_insert"), 0.040, 0.00045
+    gm = Mesh("fuel_spacer_grid", [grid_m])
+    segs = []
+    for k in range(-2, 6):
+        for l in range(-2, 5):
+            for (dk, dl) in ((1, 0), (0, 1)):
+                k2, l2 = k + dk, l + dl
+                if k2 > 4 or l2 > 4:
+                    continue
+                if k + l < -1 or k2 + l2 < -1:
+                    continue
+                if min(k, k2, l, l2) < -1 or (k + l == -1 and k2 + l2 == -1):
+                    continue
+                segs.append(((k * P_, l * P_), (k2 * P_, l2 * P_)))
+    for (x0, y0), (x1, y1) in segs:
+        cxy = ((x0 + x1) / 2, (y0 + y1) / 2)
+        ang = math.degrees(math.atan2(y1 - y0, x1 - x0))
+        gm.box((cxy[0], cxy[1], z_g), (P_ + t_g, t_g, h_g), 0, ang)
+        for sgn in (-1, 1):  # dimples toward the rods
+            nx, ny = -math.sin(math.radians(ang)) * sgn, math.cos(math.radians(ang)) * sgn
+            gm.revolve([(0, -0.0009), (0.0008, -0.0005), (0.0008, 0.0005), (0, 0.0009)], 16,
+                       (cxy[0] + nx * (t_g / 2 + 0.0004), cxy[1] + ny * (t_g / 2 + 0.0004), z_g), 0)
+    for k in range(-1, 5):                         # mixing vanes: small tilted flaps at the strap crossings
+        for l in range(-1, 5):
+            if k + l < 0:
+                continue
+            gm.box((k * P_ + 0.0018, l * P_ + 0.0018, z_g + h_g / 2 + 0.0018), (0.0045, 0.0003, 0.004), 0, 45 + 8 * ((k + l) % 2))
+    parent(gm.finish(None, bevel=0.0, smooth=False))
+
+    # the cut rod: cladding (half tube), pellet stack (half pellets), in rod-local coordinates (x toward the removed side's opposite)
+    ang_n = math.degrees(math.atan2(nrm.y, nrm.x))
+    n_pel = int(2 * half / h_pel)
+    cm = Mesh("fuel_cladding_cut", [zirc, clad_gold])
+    half_revolve(cm, [(r_clad_i, -half), (r_clad_o, -half), (r_clad_o, half), (r_clad_i, half)], 48, 0, 1)
+    clad = cm.finish(None, bevel=0.0)
+    clad.location, clad.rotation_euler = (cut_c[0], cut_c[1], 0), (0, 0, math.radians(ang_n))
+    parent(clad)
+    pm = Mesh("fuel_pellets_cut", [ceramic, pel_m])
+    prof0 = pellet_profile(r_pel, h_pel, ch, r_dish, d_dish)
+    z0 = -n_pel * h_pel / 2
+    one = Mesh("pellet_template", [ceramic, pel_m])
+    for i in range(n_pel):
+        prof = [(r, z0 + i * h_pel + z) for r, z in prof0]
+        half_revolve(pm, prof, 32, 0, 1)
+    pel = pm.finish(None, bevel=0.0, sharp=50)
+    pel.location, pel.rotation_euler = (cut_c[0], cut_c[1], 0), (0, 0, math.radians(ang_n))
+    parent(pel)
+    one.bm.free()
+    # end plugs of the cut rod beyond the pellet stack are out of frame: skip
+
+    # neutron, nucleus pair (hidden by default) and the fission site
+    smat_n = C.emission("nuc_neutron", "#5FB4FF", 6.0)
+    smat_f = C.emission("nuc_nucleus", "#FF9A4A", 5.0)
+    site_local = Vector((0.0006, 0.0014, 0.0))  # in cut-rod local coords: just behind the cut face
+    c_world_local = Vector((cut_c[0], cut_c[1], 0)) + Matrix.Rotation(math.radians(ang_n), 3, "Z") @ site_local
+    for nm, mat_, pos, rr in (("neutron", smat_n, c_world_local + Vector((-0.004, -0.004, 0.0)), 0.00045),
+                              ("nucleus_a", smat_f, c_world_local + Vector((0.0, 0.0, 0.0006)), 0.0007),
+                              ("nucleus_b", smat_f, c_world_local + Vector((0.0, 0.0, -0.0006)), 0.0007)):
+        sm = Mesh(nm, [mat_])
+        sm.revolve(L3.arc(0.0, rr, -90, 90, 12), 24, (0, 0, 0), 0)
+        ob = sm.finish(None)
+        ob.location = pos
+        ob.hide_render = True
+        ob.hide_viewport = True
+        parent(ob)
+    site = bpy.data.objects.new("fission_site", None)
+    bpy.context.scene.collection.objects.link(site)
+    site.empty_display_type, site.empty_display_size = "SPHERE", 0.0008
+    site.location = c_world_local
+    parent(site)
+    # vertical line through the middle of the subchannel (the 0.45 mm strap crossing at the grid is ignored: the molecule is drawn larger)
+    sub = {"core_subchannel": [O + Vector((0, 0, -half)), O.copy(), O + Vector((0, 0, half))]}
+    return {"paths": sub, "points": {"fuel_insert": O.copy()}}
+
+
+# ---------------------------------------------------------------------------
+# handoff_1: smooth real-size tubes around the point (built by build_loop as u_tubes_hi) and nucleate boiling bubbles
+# ---------------------------------------------------------------------------
+def build_handoff(mats, om):
+    d = sg_dims()
+    hi = bpy.data.objects.get("u_tubes_hi")
+    if hi is not None:
+        put(hi, MOD, "detail")
+        hi.data.materials.clear()
+        hi.data.materials.append(principled("nuc_tube_hi", C.P("steel_clad"), 0.8, 0.42))
+    pitch, row_dm, m_mean = d["pitch"], d["row_dm"], d["m_mean"]
+    n_t = (HANDOFF - SG_C).dot(NRM)
+    z_h = HANDOFF.z
+    rnd = random.Random(Q("handoff.seed", 7, "seed of the bubble layout"))
+    zone = Q("handoff.hi_res_radius", 0.085, "")
+    tubes = []
+    for j in range(d["n_rows"]):
+        m = m_mean + j * row_dm
+        for k in range(-8, 9):
+            a = n_t + (pitch / 2 if j % 2 else 0.0) + k * pitch
+            if math.hypot(a - n_t, m - m_mean) < zone - 0.01 and a > 0.2:
+                tubes.append((a, m, j))
+    r_b_hero = Q("sg.hero_bubble_radius", 0.0035, "")
+    hero = sgW(n_t, m_mean - TUBE_R - r_b_hero, z_h)
+    bm = Mesh("boiling_bubbles", [om["bubble"]])
+    placed = []
+
+    def add_bubble(c, r):
+        bm.revolve(L3.arc(0.0, r, -90, 90, 10), 20, (c.x, c.y, c.z), 0)
+
+    add_bubble(hero, r_b_hero)
+    placed.append((hero, r_b_hero))
+    n_target = int(Q("handoff.bubble_count", 150, "number of static bubbles on the tubes of the cluster"))
+    tries = 0
+    while len(placed) < n_target and tries < 4000:
+        tries += 1
+        a, m, j = rnd.choice([t for t in tubes if t[2] <= 1] if rnd.random() < 0.8 else tubes)
+        r = 0.0004 + 0.0022 * rnd.random() ** 2.4
+        ang = math.radians(rnd.uniform(-80, 80))            # around the direction facing the camera (-ELL)
+        off = (TUBE_R + r * 0.85)
+        c = sgW(a + off * math.sin(ang), m - off * math.cos(ang), z_h + rnd.gauss(0, 0.032))
+        if any((c - q).length < r + rr + 0.0003 for q, rr in placed):
+            continue
+        add_bubble(c, r)
+        placed.append((c, r))
+    bm.finish("detail", smooth=True)
+    return {"points": {"handoff_1": HANDOFF.copy()}}
+
+
+# ---------------------------------------------------------------------------
+# Main steam and feedwater lines (4 + 4), isolation valve of loop 1, containment penetrations
+# ---------------------------------------------------------------------------
+STEAM_OD = PL("main_steam.pipe_od")
+STEAM_WALL = PL("main_steam.pipe_wall")
+
+
+def line_offsets():
+    """Turbine building entries of the 4 lines: loop 1 exactly at plant.json, the others spread along y."""
+    ms, fw = PL("site.connections.main_steam_entry"), PL("site.connections.feedwater_exit")
+    steam = [Vector(ms)] + [Vector((ms[0], ms[1] + Q("lines.steam_y_step", 4.0, "y spacing of the main steam entries") * k, ms[2])) for k in (1, 2, 3)]
+    fyk = Q("lines.feedwater_y_others", [8.0, 12.0, -10.0], "y of the feedwater lines of loops 2, 3, 4 at the turbine building")
+    feed = [Vector(fw)] + [Vector((fw[0], y, fw[2])) for y in fyk]
+    return steam, feed
+
+
+def fw_nozzle_end(d, az):
+    return rotated(sgW(Q("sg.fw_nozzle_end_s", 3.13, "outer end of the feedwater nozzle forging, distance from the SG axis"), 0, d["z_fw"]), az)
+
+
+def steam_route(k, d):
+    steam, _ = line_offsets()
+    az = LOOP_AZ[k - 1]
+    noz = rotated(sgW(0, 0, d["z_noz_top"]), az)
+    zl = Q("lines.steam_lane_z", 22.5, "height of the first main steam run (others 1 m higher each)") + 1.0 * (k - 1)
+    x_v = Q("lines.steam_drop_x", 36.0, "x of the vertical drop to the isolation valve")
+    e = steam[k - 1]
+    return [noz, Vector((noz.x, noz.y, zl)), Vector((x_v, e.y, zl)), Vector((x_v, e.y, e.z)), e]
+
+
+def feed_route(k, d):
+    _, feed = line_offsets()
+    az = LOOP_AZ[k - 1]
+    ne = fw_nozzle_end(d, az)
+    rx, ry = fw_riser_xy()
+    q = rotated(Vector((rx, ry, d["z_fw"])), az)
+    e = feed[k - 1]
+    if k == 1:
+        return [e, Vector((rx, ry, e.z)), Vector((rx, ry, d["z_fw"])), ne]
+    x_d = Q("lines.feedwater_drop_x", 23.8, "x of the vertical drop of the feedwater lines 2-4, between the buildings")
+    return [e, Vector((x_d, e.y, e.z)), Vector((x_d, e.y, d["z_fw"])), q, ne]
+
+
+def wall_crossing(pts):
+    """First point where the polyline goes from inside to outside the containment outer radius (plan), with the direction."""
+    for a, b in zip(pts, pts[1:]):
+        ra, rb = math.hypot(a.x, a.y), math.hypot(b.x, b.y)
+        if ra < CONT_RO <= rb:
+            t = (CONT_RO - ra) / max(rb - ra, 1e-9)
+            return a.lerp(b, t), (b - a).normalized()
+    return None, None
+
+
+def build_lines(mats, om):
+    d = sg_dims()
+    out_paths = {}
+    insul = om["insul"]
+    mp = {"steel_dark": insul, "cut": mats["cut"], "steel_clad": mats["steel_clad"]}
+    face_h = -ELL
+    keep, rem = Mesh("lines_kept", [insul, om["pipe_paint"], mats["steel_structure"]]), Mesh("lines_sector", [insul, om["pipe_paint"], mats["steel_structure"]])
+    steam_k = {}
+    for k in (1, 2, 3, 4):
+        sr, fr = steam_route(k, d), feed_route(k, d)
+        steam_k[k] = sr
+        for kind, route, r_out, wall in (("steam", sr, STEAM_OD / 2 + 0.04, 0.0), ("feed", fr, PL("condensate_feedwater.feedwater_line_id") / 2 + 0.06, 0.0)):
+            if k == 1:
+                r_in = (STEAM_OD / 2 - STEAM_WALL) if kind == "steam" else PL("condensate_feedwater.feedwater_line_id") / 2
+                pipe = BL.Pipe(f"{kind}_line_loop1", route, 1.2 if kind == "steam" else 0.9, r_in, r_out, face_h)
+                if kind == "feed":  # last leg: same vertical cut plane as the SG nozzle (plane through the axis, removed side -ELL)
+                    n_tail = int(round(3.3 / BL.STEP))
+                    for i in range(len(pipe.pts) - n_tail, len(pipe.pts)):
+                        pipe.u[i] = (face_h - pipe.tang[i] * face_h.dot(pipe.tang[i])).normalized()
+                ob = pipe.build({"steel_dark": insul, "cut": mats["cut"], "steel_clad": mats["steel_clad"]})
+                put(ob, MOD, "interior")
+                out_paths[f"{kind}_line_loop1"] = pipe.pts
+            else:
+                pts, _ = fillet_polyline(route, 1.2 if kind == "steam" else 0.9, 0.12)
+                cp0, _cd0 = wall_crossing(route)
+                m_ = rem if (cp0 is not None and CUT_AZ0 < math.degrees(math.atan2(cp0.y, cp0.x)) < CUT_AZ1) else keep
+                m_.tube(pts, r_out, 28, 0)
+            cp, cd = wall_crossing(route)
+            if cp is not None:  # penetration sleeve: thick steel collar on the wall outer face
+                az_c = math.degrees(math.atan2(cp.y, cp.x))
+                tgt = rem if CUT_AZ0 < az_c < CUT_AZ1 else keep
+                tgt.cyl(cp - cd * 0.3, r_out + 0.22, 0.9, 32, 2, (cd.x, cd.y, cd.z))
+                tgt.cyl(cp + cd * 0.55, r_out + 0.12, 0.18, 32, 2, (cd.x, cd.y, cd.z))
+    keep.finish("exterior_kept", bevel=0.0)
+    rem.finish("exterior_removable", bevel=0.0)
+
+    # loop 1 isolation valve (MSIV): half body around the cut pipe, flanges, actuator behind the pipe
+    msiv = Vector(PL("main_steam.msiv_point"))
+    r_in = STEAM_OD / 2 - STEAM_WALL
+    vm = Mesh("msiv_loop1", [mats["steel_dark"], mats["cut"], mats["steel_clad"]])
+    vm2 = Mesh("msiv_actuator", [mats["steel_dark"], om["paint_red"]])
+    body = [msiv + Vector((x, 0, 0)) for x in [i * 0.05 - 0.7 for i in range(29)]]
+    tang = [Vector((1, 0, 0))] * len(body)
+    for xr, rr, ln in ((0.0, 0.62, 1.4), (-0.78, 0.5, 0.16), (0.78, 0.5, 0.16)):
+        c0 = msiv + Vector((xr - ln / 2, 0, 0))
+        pts_ = [c0 + Vector((i * ln / 8, 0, 0)) for i in range(9)]
+        ob = L3.half_pipe(f"msiv_part_{xr}", pts_, [Vector((1, 0, 0))] * 9, [Z_AXIS.copy()] * 9, r_in, STEAM_OD / 2 + 0.04 + rr - 0.36, side=32)
+        for m_ in (mats["steel_dark"], mats["cut"], mats["steel_clad"]):
+            ob.data.materials.append(m_)
+        smooth_sharp(ob)
+        put(ob, MOD, "interior")
+    side = Vector((0, 1.15, 0))
+    vm2.cyl(msiv + side + Vector((0, 0, -0.2)), 0.42, 3.6, 24, 0)
+    vm2.cyl(msiv + side + Vector((0, 0, 3.2)), 0.65, 2.4, 24, 1)
+    vm2.tube([msiv + Vector((0, 0.3, 0.2)), msiv + side + Vector((0, 0, 1.0))], 0.14, 12, 0)
+    vm2.finish("interior", bevel=0.02)
+    sp, fp = out_paths["steam_line_loop1"], out_paths["feed_line_loop1"]
+    sp[0], sp[-1] = steam_route(1, d)[0], steam_route(1, d)[-1]
+    fp[0], fp[-1] = feed_route(1, d)[0], feed_route(1, d)[-1]
+    return {"paths": {"main_steam_line": sp, "_feedwater_line": fp},
+            "points": {"main_steam_entry": sp[-1].copy(), "feedwater_exit": fp[0].copy(), "main_steam_nozzle_end": sp[0].copy()}}
 
 
 # ---------------------------------------------------------------------------
@@ -1004,6 +1449,29 @@ HANDOFF_XY = (HANDOFF.x, HANDOFF.y)
 FUEL_INSERT = fuel_insert_point(_MP)
 
 STEPS = []
+SEGMENT_ORDER = ["sg_bundle", "sg_separators", "sg_dryers", "sg_steam_outlet", "main_steam_line", "sg_feedwater", "sg_downcomer", "core_subchannel"]
+POINT_ORDER = ["fuel_insert", "handoff_1", "m2_start", "main_steam_entry", "feedwater_exit"]
+
+
+def write_outputs(res):
+    paths, pts = res["paths"], dict(res["points"])
+    pts["handoff_1"] = HANDOFF.copy()
+    segs = {k: paths[k] for k in SEGMENT_ORDER if k in paths}
+    point_out = {k: pts[k] for k in POINT_ORDER if k in pts}
+    path = C.write_paths(MOD, segs, point_out)
+    with open(path) as fh:
+        out = json.load(fh)
+    names = [k for k in SEGMENT_ORDER if k in out["segments"]]
+    gaps = []
+    for a, b in (("sg_bundle", "sg_separators"), ("sg_separators", "sg_dryers"), ("sg_dryers", "sg_steam_outlet"), ("sg_steam_outlet", "main_steam_line"),
+                 ("sg_feedwater", "sg_downcomer")):
+        pa, pb = Vector(out["segments"][a][-1]), Vector(out["segments"][b][0])
+        gaps.append((a, b, round((pa - pb).length * 1000, 3)))
+    close = (Vector(out["segments"]["sg_downcomer"][-1]) - Vector(out["points"]["m2_start"])).length * 1000
+    print("[nuclear] path gaps (mm):", gaps, "downcomer end to m2_start:", round(close, 3), "mm")
+    ends = (Vector(out["segments"]["main_steam_line"][-1]) - Vector(PL("site.connections.main_steam_entry"))).length * 1000
+    ends2 = (Vector(out["segments"]["sg_feedwater"][0]) - Vector(PL("site.connections.feedwater_exit"))).length * 1000
+    print("[nuclear] connection errors (mm): steam", round(ends, 3), "feedwater", round(ends2, 3))
 
 
 def build(mats, om=None, only=None):
@@ -1020,8 +1488,59 @@ def build(mats, om=None, only=None):
             out["paths"].update(res.get("paths", {}))
             out["points"].update(res.get("points", {}))
         print(f"[nuclear] {name}: {time.time() - t1:.1f} s")
+    assemble_paths(out)
     print(f"[nuclear] build total {time.time() - t0:.1f} s")
     return out
+
+
+def assemble_paths(out):
+    """Feedwater line + nozzle + feedring + J-tube (sg_feedwater), then the downcomer back to m2_start (sg_downcomer)."""
+    paths, pts = out["paths"], out["points"]
+    if "_feedwater_line" not in paths or "sg_bundle" not in paths:
+        return
+    d = sg_dims()
+    line = paths.pop("_feedwater_line")
+    r_r = d["r_ring"]
+    ro_r = d["id_ring"] / 2 + 0.03
+    a_j = math.radians(8.0)
+    u = lambda r_, a_, z_: sgW(r_ * math.cos(a_), r_ * math.sin(a_), z_)  # noqa: E731
+    zt = d["z_fw"] + ro_r - 0.02
+    feed = list(line)
+    feed.append(u(r_r, 0.0, d["z_fw"]))
+    for k in range(1, 6):  # along the ring from the tee to the J-tube foot
+        feed.append(u(r_r, a_j * k / 5, d["z_fw"]))
+    feed += [u(r_r, a_j, zt), u(r_r, a_j, zt + 0.42)]
+    for k in range(1, 12):
+        th = math.pi * k / 12
+        feed.append(u(r_r - 0.1 + 0.1 * math.cos(th), a_j, zt + 0.42 + 0.1 * math.sin(th)))
+    feed += [u(r_r - 0.2, a_j, zt + 0.42), u(r_r - 0.2, a_j, zt + 0.12)]
+    paths["sg_feedwater"] = feed
+    # downcomer: through the annulus between wrapper and shell, under the wrapper, along the tubesheet, up in front of the tube
+    r_wo = d["r_w_in"] + d["t_w"]
+    phi = math.radians(3.0)
+
+    def r_mid(z):
+        if z >= BL.SG_Z_CONE1:
+            r_s = d["r_up_in"]
+        elif z <= BL.SG_Z_CONE0:
+            r_s = d["r_low_in"]
+        else:
+            r_s = lerp(d["r_low_in"], d["r_up_in"], (z - BL.SG_Z_CONE0) / (BL.SG_Z_CONE1 - BL.SG_Z_CONE0))
+        return min(r_r - 0.2, 0.5 * (r_wo + r_s))
+    z_top = feed[-1].z
+    z_bot = d["z_w0"] - 0.12
+    down = [feed[-1]]
+    n_z = 40
+    for i in range(1, n_z + 1):
+        z = z_top + (z_bot - z_top) * i / n_z
+        down.append(u(r_mid(z), phi, z))
+    z_ts = BL.SG_Z_TS1 + 0.14
+    m2 = pts["m2_start"]
+    n_t = (m2 - SG_C).dot(NRM)
+    m_front = (m2 - SG_C).dot(ELL)
+    r_end = r_mid(z_bot)
+    down += [sgW(r_end * math.cos(phi), r_end * math.sin(phi), z_ts), sgW(1.5, m_front, z_ts), sgW(n_t, m_front, z_ts), sgW(n_t, m_front, lerp(z_ts, m2.z, 0.5)), m2.copy()]
+    paths["sg_downcomer"] = down
 
 
 def step(name):
@@ -1040,6 +1559,21 @@ def _s_containment(mats, om):
 @step("sg_secondary")
 def _s_sg(mats, om):
     return build_sg_secondary(mats, om)
+
+
+@step("fuel_insert")
+def _s_fuel(mats, om):
+    return build_fuel_insert(mats, om)
+
+
+@step("handoff1")
+def _s_handoff(mats, om):
+    return build_handoff(mats, om)
+
+
+@step("lines")
+def _s_lines(mats, om):
+    return build_lines(mats, om)
 
 
 @step("loops")
@@ -1062,6 +1596,10 @@ def still_views():
         "sg_secondary": dict(world="studio", target=(11.0, 0.0, 16.2), az=-135.0, el=16.0, dist=13.0, lens=50.0,
                              hide=["nuclear_exterior_kept", "nuclear_exterior_removable"], hide_obj=OTHER_LOOP_PARTS,
                              rig=dict(scale=0.55, gain=1.8)),
+        "fuel": dict(world="studio", target=(FUEL_INSERT.x, FUEL_INSERT.y, FUEL_INSERT.z + 0.004), az=-80.0, el=12.0, dist=0.21, lens=120.0,
+                     only=["nuclear_detail"], rig=dict(scale=0.012, gain=1.0)),
+        "handoff1": dict(world="studio", target=(HANDOFF.x - ELL.x * 0.045, HANDOFF.y - ELL.y * 0.045, HANDOFF.z), az=-135.0, el=6.0, dist=0.34, lens=100.0,
+                         hide_obj=OTHER_LOOP_PARTS, rig=dict(scale=0.012, gain=1.0), hide=["nuclear_exterior_kept", "nuclear_exterior_removable"]),
         "cutaway": dict(world="sky", target=(5.0, -3.0, 12.0), az=-80.0, el=38.0, dist=105.0, lens=60.0, hide=["nuclear_exterior_removable"], sun=True,
                         rig=dict(scale=3.2, gain=1.0)),
     }
@@ -1077,11 +1615,13 @@ def finish_scene(still, mats):
         cfg["rig"] = dict(cfg["rig"], gain=float(arg("--gain")))
     sc = bpy.context.scene
     C.setup_still(preview=PREVIEW, samples=int(arg("--samples", 64 if PREVIEW else 128)))
-    for name in cfg["hide"]:
+    for name in cfg.get("hide", []):
         if name in bpy.data.collections:
             bpy.data.collections[name].hide_render = True
     for ob in bpy.data.objects:
         if ob.name.startswith(tuple(cfg.get("hide_obj", ("\0",)))):
+            ob.hide_render = True
+        if cfg.get("only") and ob.type == "MESH" and not any(c.name in cfg["only"] for c in ob.users_collection):
             ob.hide_render = True
     if cfg["world"] == "sky":
         sky_world()
@@ -1113,8 +1653,10 @@ def main():
     mats = C.materials()
     om = own_materials(mats)
     res = build(mats, om)
+    write_outputs(res)
     if "--dump-params" in C.ARGS:
         Q.dump()
+        BL.Q.dump()
     print(f"[nuclear] scene built in {time.time() - t0:.1f} s")
     if "--no-render" in C.ARGS and "--debug-objs" not in C.ARGS:
         return
