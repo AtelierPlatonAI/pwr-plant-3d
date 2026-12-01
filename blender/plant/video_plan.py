@@ -68,7 +68,7 @@ CLOCK_PTS = {
     "m1": [(0.40, 28.0), (0.60, 29.8), (0.842, 32.2), (2.254, 35.2), (2.775, 36.9), (3.433, 39.0), (4.321, 44.4)],
     # m2: bubble born at the tube at 47.5; HP turbine (0.062 s) takes 3 s, LP (0.088 s) 2 s
     "m2": [(0.0, 47.5), (2.26, 52.3), (3.348, 53.7), (4.064, 54.6), (5.844, 56.4), (7.13, 58.4), (7.725, 59.5), (7.787, 62.5),
-           (8.445, 63.6), (10.857, 66.0), (11.912, 67.1), (12.0, 69.2), (12.05, 70.6), (12.30, 71.0), (12.3417, 71.7), (12.3488, 72.9)],
+           (8.445, 63.6), (10.857, 66.0), (11.912, 67.1), (12.0, 69.2), (12.05, 70.6), (12.30, 70.9), (12.3417, 71.3), (12.3488, 72.9)],
     # m3: tube (7 m) and outlet box, 105 s of buried pipe in 2.6 s, riser and distribution, fill film, air in the tower, plume
     "m3": [(0.0, 74.8), (6.56, 77.1), (7.756, 78.0), (112.225, 80.6), (160.526, 83.6), (160.713, 83.7), (169.805, 85.8),
            (204.196, 89.6), (294.972, 93.5)],
@@ -106,7 +106,7 @@ def R(t, tgt, az, el, dist, lens, shift=0.0, lead=0.0, dz=0.0, gain=1.4, cher=No
 
 
 AER_T = (185.0, 65.0, G0 + 60.0)
-CUT_T = 70.6                   # camera cut (video s): LP exhaust -> close-up of handoff 2
+CUT_T = 70.95                  # camera cut (video s): LP exhaust -> close-up of handoff 2
 H2_TGT = tuple(TR["m2"].pos(TR["m2"].events["handoff_2"]) + np.array([0.0, 0.0, 0.07]))
 FI = TR["m1"].pos(TR["m1"].events["fuel_insert"])
 ROWS = [
@@ -153,9 +153,9 @@ ROWS = [
     R(68.2, None, -80, 25.0, 3.0, 50, lead=0.5, gain=1.0),
     # a short look at the generator (the molecule stays in the frame, on the left), then the drop to the condenser
     R(69.6, None, -88, 12.0, 38.0, 30, gain=1.8, off=(14.0, 0.0, 1.0)),
-    R(70.5, None, -85, 14.0, 30.0, 30, gain=1.8, off=(10.0, 0.0, 0.0)),
+    R(70.9, None, -85, 14.0, 30.0, 30, gain=1.8, off=(10.0, 0.0, 0.0)),
     # hard cut at CUT_T: from the LP exhaust (generator look) straight to the close-up of handoff 2 (no wide view of the tube bundle)
-    R(70.6, H2_TGT, -57.0, 41.0, 0.55, 80),
+    R(70.95, H2_TGT, -57.0, 41.0, 0.55, 80),
     R(74.4, H2_TGT, -57.0, 41.0, 0.55, 80),
     R(74.8, None, -57.0, 41.0, 0.36, 80, gain=1.0),
     R(76.2, None, -60.0, 35.0, 1.2, 60, lead=0.5, gain=1.0),
@@ -466,6 +466,8 @@ PLACE = {  # label shown for each segment of each molecule (french, from the mol
 KEY_STILLS = {   # name -> video seconds: the key moments rendered as stills before the full render
     "street": 1.6, "reveal": 11.4, "fuel": 20.8, "fission": 24.2, "m1_hot_leg": 37.8, "relay1": 46.6, "separator": 54.0,
     "hp_turbine": 60.8, "relay2": 73.7, "fill_evaporation": 85.6, "plume": 91.6, "end_card": 98.0}
+GROUND_FADE_IN, GROUND_FADE_OUT = (75.8, 76.6), (80.8, 81.6)   # ground slabs ghosted over the buried pipe
+FILL_FADE_IN, FILL_FADE_OUT = (83.5, 84.1), (86.0, 86.5)
 RELAY1 = (45.9, 47.4)          # heat pulse through the tube wall
 RELAY2 = (72.9, 74.5)          # steam droplet on the cold tube, pulse into the tube water
 M2_BIRTH = (47.4, 47.9)        # bubble grows
@@ -621,6 +623,8 @@ def plan():
             rig=dict(on=rig_on, scale=round(rig_scale, 5), gain=round(gain, 3), mods=[round(gains[m], 4) for m in ("nuclear", "turbine", "site")],
                      linked_all=1 if t >= LINK_ALL_AT else 0),
             cher=round(float(cur_at(t)["cher"](t)), 4), rt=0 if prof in RT_OFF else 1, reveal=reveal,
+            gfade=round(min(ramp(t, *GROUND_FADE_IN), 1.0 - ramp(t, *GROUND_FADE_OUT)), 4),
+            ffade=round(min(ramp(t, *FILL_FADE_IN), 1.0 - ramp(t, *FILL_FADE_OUT)), 4),
             mols=mol_states(t), rotor=round(float(ROT[f]), 5), drift=round(0.04 * t, 4),
             shadows=120.0 if (t < 4.6) else 0.0,
         )

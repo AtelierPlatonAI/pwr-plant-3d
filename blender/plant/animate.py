@@ -43,6 +43,8 @@ MOL_FRAC = 0.015            # diameter of the molecule point, as a fraction of t
 RIM_VAPOR, RIM_DROP = 2.0, 1.6
 TRAIL_PX = 150.0            # length of the comet trail on screen (px of the 2700 px frame)
 OTHER_LOOP = ["sg_loop", "pump_loop", "pipes_loop", "supports_loop", "pressurizer", "surge_line", "deck", "compartment_walls"]
+GROUND_PREFIX = ("ground_platform", "site_apron", "site_roads", "tower_apron", "cw_trench", "hall_floor")
+FILL_GHOST = ("fill_insert_sheet_18", "fill_insert_sheet_19")      # the sheets the film runs on, ghosted in the fill close-up
 OTHER_LOOP_FADE = (16.2, 17.9)   # loops 2 to 4 dissolve while the dive enters the containment
 NO_INTERIORS = ("nuclear_interior", "nuclear_detail", "turbine_interior", "turbine_detail", "turbine_rotor", "loop1")
 PROFILE_HIDE = {
@@ -186,6 +188,23 @@ def prepare_fades():
                 if slot.material is not None:
                     slot.material = BP._fade_material(slot.material)
     ST["others"] = others
+    # ground slabs fade out while the camera looks down at the buried cooling pipe (shot 8), then come back
+    ground = [o for o in bpy.data.objects if o.type == "MESH" and o.name.startswith(GROUND_PREFIX) and "removable" not in o.name]
+    for ob in ground:
+        if "fade" not in ob:
+            ob["fade"] = 0.0
+            for slot in ob.material_slots:
+                if slot.material is not None:
+                    slot.material = BP._fade_material(slot.material)
+    ST["ground"] = ground
+    fill = [o for o in bpy.data.objects if o.type == "MESH" and o.name.startswith(FILL_GHOST)]
+    for ob in fill:
+        if "fade" not in ob:
+            ob["fade"] = 0.0
+            for slot in ob.material_slots:
+                if slot.material is not None:
+                    slot.material = BP._fade_material(slot.material)
+    ST["fill"] = fill
     log(f"shells {sum(len(v) for v in ST['shells'].values())}, other loop objects {len(others)}")
 
 
@@ -207,6 +226,14 @@ def set_fades(rec):
     for ob in ST["others"]:
         ob["fade"] = f
         ob.hide_render = f >= 1.0 or rec["prof"] == "ext"
+    for grp, key in ((ST["fill"], "ffade"), (ST["ground"], "gfade")):
+        g = rec.get(key, 0.0)
+        for ob in grp:
+            if ob.get("fade") != g:
+                ob["fade"] = g
+            gone = g >= 1.0
+            if ob.hide_render != gone:
+                ob.hide_render = gone
 
 
 def set_profile(rec):
@@ -441,6 +468,7 @@ def render_frames(plan, frames, raw, skip):
 # ---------------------------------------------------------------------------
 IGNORE_PREFIX = ("molecule", "trail", "pulse")
 IGNORE_PARTS = ("cherenkov", "bubble", "droplet", "water", "film", "plume")   # volumes and thin transparent details
+CONTAINERS = ("steam_piping", "cw_pipes", "tower_risers", "tower_mains_laterals")   # pipes that hold the molecule: not walls in the report
 
 
 def mirror_viewport():
@@ -468,7 +496,7 @@ def check_occlusion(plan):
             ms = [m for m in rec["mols"] if m["id"] == name and not m.get("lap")]
             if not ms or ms[0]["vis"] < 0.5:
                 continue
-            state = (rec["prof"], tuple(sorted(rec["reveal"].items())), round(min(max((rec["t"] - OTHER_LOOP_FADE[0]) / (OTHER_LOOP_FADE[1] - OTHER_LOOP_FADE[0]), 0), 1), 1))
+            state = (rec["prof"], tuple(sorted(rec["reveal"].items())), rec.get("gfade", 0) >= 1.0, rec.get("ffade", 0) >= 1.0, round(min(max((rec["t"] - OTHER_LOOP_FADE[0]) / (OTHER_LOOP_FADE[1] - OTHER_LOOP_FADE[0]), 0), 1), 1))
             set_profile(rec)
             set_fades(rec)
             if state != last_state:
@@ -496,7 +524,7 @@ def check_occlusion(plan):
                 ok, loc, nrm, idx, ob, mat = sc.ray_cast(dg, o, dirn, distance=remaining)
                 if not ok:
                     break
-                if ob.name.startswith(IGNORE_PREFIX) or any(k in ob.name for k in IGNORE_PARTS):
+                if ob.name.startswith(IGNORE_PREFIX) or any(k in ob.name for k in IGNORE_PARTS + CONTAINERS):
                     step = (loc - o).length + 1e-4
                     o = loc + dirn * 1e-4
                     remaining -= step
@@ -578,7 +606,7 @@ def optimize(plan, only=None, stride=4):
         unary = np.zeros((len(fs), na, ne, nd))
         for k, f in enumerate(fs):
             rec = fr[f]
-            state = (rec["prof"], tuple(sorted(rec["reveal"].items())))
+            state = (rec["prof"], tuple(sorted(rec["reveal"].items())), rec.get("gfade", 0) >= 1.0, rec.get("ffade", 0) >= 1.0)
             set_profile(rec)
             set_fades(rec)
             if state != last_state:
