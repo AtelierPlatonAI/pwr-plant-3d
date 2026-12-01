@@ -1,0 +1,247 @@
+{
+ "fill.corrugation_amplitude": {
+  "v": 0.006,
+  "st": "estimated",
+  "src": "half amplitude of the sheet corrugation (m)"
+ },
+ "fill.corrugation_angle_deg": {
+  "v": 35.0,
+  "st": "estimated",
+  "src": "flute angle from the vertical (deg)"
+ },
+ "fill.corrugation_pitch": {
+  "v": 0.034,
+  "st": "estimated",
+  "src": "corrugation pitch along the flutes (m)"
+ },
+ "fill.evaporation_height_fraction": {
+  "v": 0.55,
+  "st": "estimated",
+  "src": "m3_evaporation height in the fill (fraction of its height)"
+ },
+ "fill.fine_half_height": {
+  "v": 0.3,
+  "st": "estimated",
+  "src": "half height of the finely meshed window of a sheet (m)"
+ },
+ "fill.fine_half_width": {
+  "v": 0.42,
+  "st": "estimated",
+  "src": "half width of the finely meshed window of a sheet (m)"
+ },
+ "fill.fine_step": {
+  "v": 0.0022,
+  "st": "estimated",
+  "src": "grid step in the fine window (m)"
+ },
+ "fill.module_depth": {
+  "v": 1.2,
+  "st": "estimated",
+  "src": "radial depth of a fill module (m)"
+ },
+ "fill.module_width": {
+  "v": 1.0,
+  "st": "estimated",
+  "src": "tangential width of a fill module (m)"
+ },
+ "fill.pocket_half_height": {
+  "v": 0.42,
+  "st": "estimated",
+  "src": "half height of the view slot cut in front of the target sheet (m)"
+ },
+ "fill.sheet_pitch": {
+  "v": 0.026,
+  "st": "estimated",
+  "src": "distance between two film fill sheets (m)"
+ },
+ "fill.sheet_thickness": {
+  "v": 0.0012,
+  "st": "estimated",
+  "src": "fill sheet thickness (m)"
+ },
+ "ground.x0": {
+  "v": -170.0,
+  "st": "estimated",
+  "src": "flat plant platform: min x (m)"
+ },
+ "ground.x1": {
+  "v": 470.0,
+  "st": "estimated",
+  "src": "flat plant platform: max x (m)"
+ },
+ "ground.y0": {
+  "v": -345.0,
+  "st": "estimated",
+  "src": "flat plant platform: min y (m)"
+ },
+ "ground.y1": {
+  "v": 330.0,
+  "st": "estimated",
+  "src": "flat plant platform: max y (m)"
+ },
+ "lamps.power_w": {
+  "v": 9000.0,
+  "st": "estimated",
+  "src": "power of a lamp post spot light (W)"
+ },
+ "lamps.street_power_w": {
+  "v": 9000.0,
+  "st": "estimated",
+  "src": "power of a public road lamp (W)"
+ },
+ "pipes.line_gap": {
+  "v": 12.0,
+  "st": "estimated",
+  "src": "spacing between the two lines of a pair (m)"
+ },
+ "plume.density_gain": {
+  "v": 0.2,
+  "st": "estimated",
+  "src": "volume density (1/m) where the normalized grid density is 1"
+ },
+ "plume.emission": {
+  "v": 0.12,
+  "st": "estimated",
+  "src": "faint self illumination standing for scattered sky light (per unit of billowed density)"
+ },
+ "plume.in_tower_fraction": {
+  "v": 0.5,
+  "st": "estimated",
+  "src": "mist density kept just above the fill (fades with height so the inside of the shell stays readable)"
+ },
+ "plume.in_tower_scale_m": {
+  "v": 9.0,
+  "st": "estimated",
+  "src": "height scale of the in-tower mist (m)"
+ },
+ "plume.voxel_m": {
+  "v": 3.0,
+  "st": "estimated",
+  "src": "plume density grid voxel size (m)"
+ },
+ "pumphouse.height": {
+  "v": 13.0,
+  "st": "estimated",
+  "src": "pumphouse eave height above grade (m)"
+ },
+ "pumphouse.length": {
+  "v": 52.0,
+  "st": "estimated",
+  "src": "pumphouse length along x (m)"
+ },
+ "pumphouse.pump_spacing": {
+  "v": 9.0,
+  "st": "estimated",
+  "src": "pump spacing (m)"
+ },
+ "pumphouse.width": {
+  "v": 28.0,
+  "st": "estimated",
+  "src": "pumphouse width along y (m)"
+ },
+ "rain.count": {
+  "v": 14000,
+  "st": "estimated",
+  "src": "number of rain streaks"
+ },
+ "stills.glare_threshold": {
+  "v": 3.0,
+  "st": "estimated",
+  "src": "compositor bloom threshold of the exterior stills"
+ },
+ "stills.tower_cut_fill_w": {
+  "v": 250000.0,
+  "st": "estimated",
+  "src": "extra soft fill for the tower cut still (W)"
+ },
+ "tower.apron_width": {
+  "v": 14.0,
+  "st": "estimated",
+  "src": "paved apron width around the basin (m)"
+ },
+ "tower.bottom_beam_height": {
+  "v": 1.9,
+  "st": "estimated",
+  "src": "ring beam under the shell lower edge (m)"
+ },
+ "tower.column_foot_extra": {
+  "v": 6.5,
+  "st": "estimated",
+  "src": "foot radius minus top radius of the V columns (m)"
+ },
+ "tower.column_radius": {
+  "v": 0.62,
+  "st": "estimated",
+  "src": "radius of the diagonal columns (m, octagonal section)"
+ },
+ "tower.cut_half_angle_deg": {
+  "v": 52.0,
+  "st": "estimated",
+  "src": "half angle of the removable tower sector (about a quadrant plus margin)"
+ },
+ "tower.fill_inner_radius": {
+  "v": 12.0,
+  "st": "estimated",
+  "src": "inner radius of the fill ring (m)"
+ },
+ "tower.fill_outer_radius": {
+  "v": 59.0,
+  "st": "estimated",
+  "src": "outer radius of the fill ring (m)"
+ },
+ "tower.lateral_pipe_radius": {
+  "v": 0.2,
+  "st": "estimated",
+  "src": "spray lateral pipe radius (m)"
+ },
+ "tower.lateral_pitch": {
+  "v": 3.0,
+  "st": "estimated",
+  "src": "lateral spacing along a main (m)"
+ },
+ "tower.nozzle_pitch": {
+  "v": 1.6,
+  "st": "estimated",
+  "src": "nozzle spacing on a lateral (m)"
+ },
+ "tower.rep_nozzle_distance": {
+  "v": 37.0,
+  "st": "estimated",
+  "src": "radial distance of the representative lateral (m)"
+ },
+ "tower.rep_nozzle_offset": {
+  "v": 1.6,
+  "st": "estimated",
+  "src": "offset of the representative nozzle on its lateral (m)"
+ },
+ "tower.riser_offset": {
+  "v": 2.6,
+  "st": "estimated",
+  "src": "distance of the risers from the tower axis along the main (m)"
+ },
+ "tower.top_ring_extra": {
+  "v": 0.55,
+  "st": "estimated",
+  "src": "extra outer thickness of the top ring (m)"
+ },
+ "tower.top_ring_height": {
+  "v": 2.4,
+  "st": "estimated",
+  "src": "stiffening ring height at the shell top (m)"
+ },
+ "world.ambient_strength": {
+  "v": 30.0,
+  "st": "estimated",
+  "src": "sky light on the scene (the visible sky uses world.strength)"
+ },
+ "world.strength": {
+  "v": 3.0,
+  "st": "estimated",
+  "src": "sky emission multiplier"
+ },
+ "world.sun_strength": {
+  "v": 1.25,
+  "st": "estimated",
+  "src": "sun lamp strength (W/m2)"
+ }
+}
