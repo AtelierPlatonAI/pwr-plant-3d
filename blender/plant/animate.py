@@ -40,8 +40,8 @@ PLAN_PATH = os.path.join(ROOT, "out", "video", "plan.json")
 TRACKS = load_tracks()
 SLOT = {"m1": 0, "m2": 1, "m3": 2}
 MOL_FRAC = 0.015            # diameter of the molecule point, as a fraction of the frame height
-RIM_VAPOR, RIM_DROP = 2.3, 1.8
-TRAIL_PX = 230.0            # length of the comet trail on screen (px of the 2700 px frame)
+RIM_VAPOR, RIM_DROP = 2.0, 1.6
+TRAIL_PX = 150.0            # length of the comet trail on screen (px of the 2700 px frame)
 OTHER_LOOP = ["sg_loop", "pump_loop", "pipes_loop", "supports_loop", "pressurizer", "surge_line", "deck", "compartment_walls"]
 OTHER_LOOP_FADE = (16.2, 17.9)   # loops 2 to 4 dissolve while the dive enters the containment
 NO_INTERIORS = ("nuclear_interior", "nuclear_detail", "turbine_interior", "turbine_detail", "turbine_rotor", "loop1")
@@ -49,6 +49,8 @@ PROFILE_HIDE = {
     "ext": NO_INTERIORS,
     "all": (),
     "inner": ("nuclear_exterior", "turbine_exterior", "site_plume"),
+    "nuc": ("nuclear_exterior", "turbine_", "site_"),                  # containment close-ups: nothing of the other modules
+    "turb": ("nuclear_", "turbine_exterior", "site_", "loop1"),        # turbine hall close-ups (HP turbine to the condenser)
     "tower": ("nuclear_", "turbine_exterior", "site_plume"),
 }
 ST = {}      # handles

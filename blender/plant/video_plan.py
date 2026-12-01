@@ -68,7 +68,7 @@ CLOCK_PTS = {
     "m1": [(0.40, 28.0), (0.60, 29.8), (0.842, 32.2), (2.254, 35.2), (2.775, 36.9), (3.433, 39.0), (4.321, 44.4)],
     # m2: bubble born at the tube at 47.5; HP turbine (0.062 s) takes 3 s, LP (0.088 s) 2 s
     "m2": [(0.0, 47.5), (2.26, 52.3), (3.348, 53.7), (4.064, 54.6), (5.844, 56.4), (7.13, 58.4), (7.725, 59.5), (7.787, 62.5),
-           (8.445, 63.6), (10.857, 66.0), (11.912, 67.1), (12.0, 69.2), (12.349, 72.0)],
+           (8.445, 63.6), (10.857, 66.0), (11.912, 67.1), (12.0, 69.2), (12.05, 70.6), (12.30, 71.0), (12.3417, 71.7), (12.3488, 72.9)],
     # m3: tube (7 m) and outlet box, 105 s of buried pipe in 2.6 s, riser and distribution, fill film, air in the tower, plume
     "m3": [(0.0, 74.8), (6.56, 77.1), (7.756, 78.0), (112.225, 80.6), (160.526, 83.6), (160.713, 83.7), (169.805, 85.8),
            (204.196, 89.6), (294.972, 93.5)],
@@ -106,6 +106,8 @@ def R(t, tgt, az, el, dist, lens, shift=0.0, lead=0.0, dz=0.0, gain=1.4, cher=No
 
 
 AER_T = (185.0, 65.0, G0 + 60.0)
+CUT_T = 70.6                   # camera cut (video s): LP exhaust -> close-up of handoff 2
+H2_TGT = tuple(TR["m2"].pos(TR["m2"].events["handoff_2"]) + np.array([0.0, 0.0, 0.07]))
 FI = TR["m1"].pos(TR["m1"].events["fuel_insert"])
 ROWS = [
     # street, rise, aerial, reveal drift
@@ -151,9 +153,10 @@ ROWS = [
     R(68.2, None, -80, 25.0, 3.0, 50, lead=0.5, gain=1.0),
     # a short look at the generator (the molecule stays in the frame, on the left), then the drop to the condenser
     R(69.6, None, -88, 12.0, 38.0, 30, gain=1.8, off=(14.0, 0.0, 1.0)),
-    R(70.6, None, -85, 14.0, 30.0, 30, gain=1.8, off=(10.0, 0.0, 0.0)),
-    R(71.4, None, -70, 20.0, 3.0, 50, lead=0.5, gain=1.0),
-    R(72.0, None, -57.0, 41.0, 0.36, 80, gain=1.0),
+    R(70.5, None, -85, 14.0, 30.0, 30, gain=1.8, off=(10.0, 0.0, 0.0)),
+    # hard cut at CUT_T: from the LP exhaust (generator look) straight to the close-up of handoff 2 (no wide view of the tube bundle)
+    R(70.6, H2_TGT, -57.0, 41.0, 0.55, 80),
+    R(74.4, H2_TGT, -57.0, 41.0, 0.55, 80),
     R(74.8, None, -57.0, 41.0, 0.36, 80, gain=1.0),
     R(76.2, None, -60.0, 35.0, 1.2, 60, lead=0.5, gain=1.0),
     R(77.2, None, -75.0, 45.0, 6.0, 45, lead=1.5, gain=1.4),
@@ -163,7 +166,8 @@ ROWS = [
     R(81.0, None, -75, 42.0, 40.0, 40, lead=6.0, gain=1.6),
     R(82.2, None, -80, 35.0, 12.0, 40, lead=2.0, gain=1.6),
     R(83.7, None, -60, 20.0, 4.0, 50, lead=0.5, gain=1.8),
-    R(85.8, None, -50, 15.0, 0.6, 85, lead=0.0, gain=1.8),
+    R(84.6, None, -55, 10.0, 1.5, 70, lead=0.2, gain=1.8),
+    R(85.8, None, -50, 6.0, 0.6, 85, lead=0.0, gain=1.8),
     # air in the tower, plume
     R(86.8, None, -60, 20.0, 5.0, 40, lead=1.0, gain=1.8),
     R(88.6, None, -60, 18.0, 25.0, 35, lead=4.0, gain=1.8),
@@ -179,12 +183,12 @@ ROWS = [
 # ---------------------------------------------------------------------------
 # Profiles (what is rendered), looks and reveal
 # ---------------------------------------------------------------------------
-PROFILES = [(0.0, "ext"), (7.0, "all"), (18.2, "inner"), (77.4, "tower"), (88.4, "all")]
+PROFILES = [(0.0, "ext"), (7.0, "all"), (18.2, "nuc"), (54.5, "inner"), (62.8, "turb"), (77.4, "tower"), (88.4, "all")]
 REVEAL = {"nuclear": (7.0, 8.8), "turbine": (9.3, 11.0), "site": (11.2, 12.8)}     # shells leave
 LIGHT_UP = {"nuclear": (8.2, 9.5), "turbine": (10.4, 11.5), "site": (12.2, 13.2)}  # rig gain of the module interiors 0 -> 1
 LINK_ALL_AT = 15.0                      # before: each module lit by its own rig copy
 LOOK_KEYS = [(0.0, 1.0), (15.4, 1.0), (18.0, 0.0), (76.8, 0.0), (78.2, 1.0), (81.4, 1.0), (83.2, 0.15), (86.8, 0.3), (88.2, 0.3), (91.0, 1.0), (100.0, 1.0)]
-RT_OFF = {"inner", "tower"}              # screen space ray tracing off in the studio close-ups with the molecule
+RT_OFF = {"nuc", "inner", "turb", "tower"}              # screen space ray tracing off in the studio close-ups with the molecule
 
 
 def profile_at(t):
@@ -233,6 +237,36 @@ def pchip(xs, ys):
     return lambda x: f(np.clip(x, lo, hi))
 
 
+def _dist_lens_fn():
+    """(distance, lens) of the keyed orbit camera at video time t (one pchip per side of the cut), used by the follow leash."""
+    segs = []
+    for rows in ([r for r in ROWS if r["t"] < CUT_T], [r for r in ROWS if r["t"] >= CUT_T]):
+        ts = [r["t"] for r in rows]
+        segs.append((pchip(ts, np.log([r["dist"] for r in rows])), pchip(ts, np.log([r["lens"] for r in rows]))))
+
+    def fn(t):
+        d, l = segs[1] if t >= CUT_T else segs[0]
+        return float(math.exp(d(t))), float(math.exp(l(t)))
+    return fn
+
+
+LEASH = 0.20          # the aim never lags the molecule by more than this fraction of the half frame (keeps it in the central third)
+
+
+def leash(P, aim, f0):
+    """Pull the smoothed aim toward the molecule where it would let the molecule drift out of the central third."""
+    fn = _dist_lens_fn()
+    out = aim.copy()
+    for i in range(len(P)):
+        d, lens = fn((f0 + i) / FPS)
+        lim = LEASH * d * (SENSOR_H / 2.0) / lens * ASPECT
+        off = P[i] - aim[i]
+        n = float(np.linalg.norm(off))
+        if n > lim:
+            out[i] = P[i] - off / n * lim
+    return gsmooth(out, 0.05 * FPS)
+
+
 def follow_series():
     """Per follow range: smoothed positions on the frame grid (aim, base, heading) of the molecule, padded by 3 sigma."""
     out = []
@@ -241,7 +275,7 @@ def follow_series():
         f0, f1 = int(math.floor((t0 - pad) * FPS)), int(math.ceil((t1 + pad) * FPS))
         fr = np.arange(f0, f1 + 1)
         P = np.array([TR[name].pos(sim_of_video(name, f / FPS)) for f in fr])
-        aim = gsmooth(P, 0.16 * FPS)
+        aim = leash(P, gsmooth(P, 0.16 * FPS), f0)
         base = gsmooth(P, 0.50 * FPS)
         hv = gsmooth(P, 0.8 * FPS)
         head = np.gradient(hv, axis=0)
@@ -265,17 +299,17 @@ def follow_at(f):
     return s["aim"][i], s["base"][i], s["head"][i]
 
 
-def camera_curves():
-    ts = np.array([r["t"] for r in ROWS])
-    cur = {k: pchip(ts, np.array([r[k] for r in ROWS], float)) for k in ("az", "el", "shift", "lead", "dz", "gain")}
-    cur["off"] = [pchip(ts, np.array([r["off"][k] for r in ROWS], float)) for k in range(3)]
-    cur["dist"] = pchip(ts, np.log([r["dist"] for r in ROWS]))
-    cur["lens"] = pchip(ts, np.log([r["lens"] for r in ROWS]))
+def camera_curves(rows):
+    ts = np.array([r["t"] for r in rows])
+    cur = {k: pchip(ts, np.array([r[k] for r in rows], float)) for k in ("az", "el", "shift", "lead", "dz", "gain")}
+    cur["off"] = [pchip(ts, np.array([r["off"][k] for r in rows], float)) for k in range(3)]
+    cur["dist"] = pchip(ts, np.log([r["dist"] for r in rows]))
+    cur["lens"] = pchip(ts, np.log([r["lens"] for r in rows]))
     # follow weight: 1 on follow rows
-    cur["w"] = pchip(ts, np.array([1.0 if r["tgt"] is None else 0.0 for r in ROWS]))
+    cur["w"] = pchip(ts, np.array([1.0 if r["tgt"] is None else 0.0 for r in rows]))
     # fixed target: follow rows take the real followed position at their time (continuous when the weight goes to 0)
     fixed = []
-    for r in ROWS:
+    for r in rows:
         if r["tgt"] is not None:
             fixed.append(np.array(r["tgt"], float))
         else:
@@ -285,15 +319,22 @@ def camera_curves():
     cur["fixed"] = [pchip(ts, fixed[:, k]) for k in range(3)]
     # follow rows that carry no cherenkov value keep the previous one
     ch, last = [], 0.32
-    for r in ROWS:
+    for r in rows:
         last = r["cher"] if r["cher"] is not None else last
         ch.append(last)
     cur["cher"] = pchip(ts, np.array(ch))
-    cur["rk"] = pchip(ts, np.array([r["rk"] for r in ROWS], float))
+    cur["rk"] = pchip(ts, np.array([r["rk"] for r in rows], float))
     return cur
 
 
-CUR = camera_curves()
+CUR_A = camera_curves([r for r in ROWS if r["t"] < CUT_T])
+CUR_B = camera_curves([r for r in ROWS if r["t"] >= CUT_T])
+
+
+def cur_at(t):
+    """Camera curves in force at video time t (one hard cut at CUT_T)."""
+    return CUR_B if t >= CUT_T - 1e-6 else CUR_A
+
 
 
 ADJUST = {}
@@ -326,13 +367,17 @@ def load_adjust():
 
 def camera_pose(f):
     t = f / FPS
-    c = CUR
+    c = cur_at(t)
     az, el, dist = float(c["az"](t)), float(c["el"](t)), float(math.exp(c["dist"](t)))
     lens, shift = float(math.exp(c["lens"](t))), float(c["shift"](t))
     w = float(np.clip(c["w"](t), 0.0, 1.0))
     X = np.array([float(g(t)) for g in c["fixed"]])
     aim, base, head = follow_at(f)
-    off = head * float(c["lead"](t)) + np.array([0, 0, float(c["dz"](t))]) + np.array([float(g(t)) for g in c["off"]])
+    lead_cap = 0.22 * dist * (SENSOR_H / 2.0) / lens * ASPECT      # the molecule stays in the central third whatever the keyed lead
+    off = head * min(float(c["lead"](t)), lead_cap) + np.array([0, 0, float(c["dz"](t))]) + np.array([float(g(t)) for g in c["off"]])
+    on = float(np.linalg.norm(off))
+    if on > 2.0 * lead_cap:        # keyed offsets (generator look) never push the molecule out of the frame
+        off = off * (2.0 * lead_cap / on)
     tgt = w * (aim + off) + (1 - w) * X
     pos_t = w * (base + off) + (1 - w) * X
     a = ADJUST.get(f)
@@ -418,6 +463,9 @@ FISSION = (22.5, 25.6)         # schematic window (video s)
 HUD_NAMES = {"m1": "Circuit primaire", "m2": "Circuit secondaire", "m3": "Circuit de refroidissement"}
 PLACE = {  # label shown for each segment of each molecule (french, from the molecules file)
     k: {i: s["label_fr"] for i, s in enumerate(v.segments)} for k, v in TR.items()}
+KEY_STILLS = {   # name -> video seconds: the key moments rendered as stills before the full render
+    "street": 1.6, "reveal": 11.4, "fuel": 20.8, "fission": 24.2, "m1_hot_leg": 37.8, "relay1": 46.6, "separator": 54.0,
+    "hp_turbine": 60.8, "relay2": 73.7, "fill_evaporation": 85.6, "plume": 91.6, "end_card": 98.0}
 RELAY1 = (45.9, 47.4)          # heat pulse through the tube wall
 RELAY2 = (72.9, 74.5)          # steam droplet on the cold tube, pulse into the tube water
 M2_BIRTH = (47.4, 47.9)        # bubble grows
@@ -509,7 +557,7 @@ def mol_states(t):
             birth = {"m2": M2_BIRTH, "m3": M3_BIRTH}.get(name)
             d = dict(id=name, sim=round(s, 5), vis=round(vis, 4), born=round(ramp(t, *birth), 4) if birth else 1.0)
             if name == "m2":
-                d["drop"] = round(ramp(t, 72.2, 73.0), 4)     # the vapor bubble contracts to a droplet on the cold tube
+                d["drop"] = round(ramp(t, 72.3, 73.0), 4)     # the vapor bubble contracts to a droplet on the cold tube
             out.append(d)
     if t >= LAP_T0 - 0.5:   # end overview: one new molecule per circuit, laps at a fixed clock
         u = max(t - LAP_T0, 0.0) / (T_TOTAL - LAP_T0)
@@ -558,11 +606,11 @@ def plan():
         gains = {m: module_gain(t, m) for m in LIGHT_UP}
         if t >= LINK_ALL_AT:
             gains = {m: 1.0 for m in LIGHT_UP}
-        rk = float(CUR["rk"](t))
+        rk = float(cur_at(t)["rk"](t))
         rig_scale = max(dist * rk, 0.008)
         if t < 14.8:
             rig_scale = 60.0
-        gain = float(CUR["gain"](t))
+        gain = float(cur_at(t)["gain"](t))
         if t < 14.8:
             gain = 1.6
         reveal = {m: round(ramp(t, *REVEAL[m]), 4) for m in REVEAL}
@@ -572,7 +620,7 @@ def plan():
             az=round(extra['az'], 3), el=round(extra['el'], 3), kdist=round(extra['dist'], 4), pos_t=[round(float(x), 5) for x in extra['pos_t']],
             rig=dict(on=rig_on, scale=round(rig_scale, 5), gain=round(gain, 3), mods=[round(gains[m], 4) for m in ("nuclear", "turbine", "site")],
                      linked_all=1 if t >= LINK_ALL_AT else 0),
-            cher=round(float(CUR["cher"](t)), 4), rt=0 if prof in RT_OFF else 1, reveal=reveal,
+            cher=round(float(cur_at(t)["cher"](t)), 4), rt=0 if prof in RT_OFF else 1, reveal=reveal,
             mols=mol_states(t), rotor=round(float(ROT[f]), 5), drift=round(0.04 * t, 4),
             shadows=120.0 if (t < 4.6) else 0.0,
         )
@@ -599,7 +647,7 @@ def plan():
         frames.append(rec)
     meta = dict(fps=FPS, n=N_FRAMES, width=W, height=H, t_total=T_TOTAL, captions=CAPTIONS, labels=[dict(key=k, text=x, t0=a, t1=b) for k, x, a, b, _p, _r in LABELS],
                 end_t0=END_T0, end=END, honesty=HONESTY, fission=list(FISSION), numbers=NUM, clock_pts=CLOCK_PTS, follow=FOLLOW_RANGES,
-                mol_windows=MOL_WINDOWS, relay1=list(RELAY1), relay2=list(RELAY2))
+                mol_windows=MOL_WINDOWS, key_stills=KEY_STILLS, cut_t=CUT_T, relay1=list(RELAY1), relay2=list(RELAY2))
     return dict(meta=meta, frames=frames)
 
 

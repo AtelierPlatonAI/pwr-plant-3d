@@ -389,6 +389,17 @@ def make_stills():
     print("wrote poster and thumbnail (thumbnail frame", f, ")")
 
 
+def key_stills(raw_dir):
+    """Composed key stills (1080x1350, lanczos from the 2160x2700 render) in out/video/stills/NAME.png."""
+    out = os.path.join(VID, "stills")
+    os.makedirs(out, exist_ok=True)
+    for name, t in META["key_stills"].items():
+        f = int(round(t * 30))
+        im = compose_frame(f, raw_dir)
+        im.resize((1080, 1350), Image.LANCZOS).save(os.path.join(out, f"{name}.png"))
+        print("wrote", name, "frame", f)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--frames", default="")
@@ -396,8 +407,12 @@ def main():
     ap.add_argument("--raw", default=RAW)
     ap.add_argument("--encode", action="store_true")
     ap.add_argument("--stills", action="store_true")
+    ap.add_argument("--key-stills", action="store_true")
     ap.add_argument("--workers", type=int, default=14)
     args = ap.parse_args()
+    if args.key_stills:
+        key_stills(os.path.join(VID, "stills_raw"))
+        return
     if args.stills:
         make_stills()
         return
