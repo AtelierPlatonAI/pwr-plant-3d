@@ -105,9 +105,14 @@
   "src": "faint self illumination standing for scattered sky light (per unit of billowed density)"
  },
  "plume.in_tower_fraction": {
-  "v": 0.08,
+  "v": 0.5,
   "st": "estimated",
-  "src": "density kept for the mist inside the tower (the shell cut would otherwise be a white wall)"
+  "src": "mist density kept just above the fill (fades with height so the inside of the shell stays readable)"
+ },
+ "plume.in_tower_scale_m": {
+  "v": 9.0,
+  "st": "estimated",
+  "src": "height scale of the in-tower mist (m)"
  },
  "plume.voxel_m": {
   "v": 3.0,

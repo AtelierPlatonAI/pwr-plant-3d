@@ -302,7 +302,7 @@ def mat_tower_concrete():
     return m
 
 
-def mat_ground(name, hex_a, hex_b, patch=0.02, fine=18.0, rough=0.95, bump=0.25, stones=False):
+def mat_ground(name, hex_a, hex_b, patch=0.02, fine=18.0, rough=0.95, bump=0.25, stones=False, fields=False):
     m, nt, n, l = _new_mat(name)
     b = n["Principled BSDF"]
     b.inputs["Roughness"].default_value = rough
@@ -313,7 +313,29 @@ def mat_ground(name, hex_a, hex_b, patch=0.02, fine=18.0, rough=0.95, bump=0.25,
     mixf = _math(n, l, "ADD", _math(n, l, "MULTIPLY", n1.outputs["Fac"], 0.65), _math(n, l, "MULTIPLY", n2.outputs["Fac"], 0.35))
     ramp = _ramp(n, l, _maprange(n, l, mixf, 0.3, 0.7, 0.0, 1.0),
                  [(0.0, L3.hex_lin(hex_a)), (1.0, L3.hex_lin(hex_b))])
-    l.new(ramp.outputs["Color"], b.inputs["Base Color"])
+    if fields:  # field patches: Voronoi cells (straight edges), each with its own tone and a slight warm or cool tint
+        vo = n.new("ShaderNodeTexVoronoi")
+        vo.feature = "F1"
+        vo.inputs["Scale"].default_value = 0.0042
+        vo.inputs["Randomness"].default_value = 0.9
+        l.new(tc.outputs["Object"], vo.inputs["Vector"])
+        sepc = n.new("ShaderNodeSeparateColor")
+        l.new(vo.outputs["Color"], sepc.inputs["Color"])
+        tone = _maprange(n, l, sepc.outputs["Red"], 0.0, 1.0, 0.55, 1.55)
+        warm = _maprange(n, l, sepc.outputs["Green"], 0.0, 1.0, 0.0, 1.0)
+        fm = n.new("ShaderNodeMix")
+        fm.data_type = "RGBA"
+        fm.blend_type = "MULTIPLY"
+        fm.inputs["Factor"].default_value = 1.0
+        l.new(ramp.outputs["Color"], _mix_in(fm, "A"))
+        tint = n.new("ShaderNodeCombineColor")
+        l.new(_math(n, l, "MULTIPLY", tone, _maprange(n, l, warm, 0.0, 1.0, 1.12, 0.92)), tint.inputs["Red"])
+        l.new(tone, tint.inputs["Green"])
+        l.new(_math(n, l, "MULTIPLY", tone, _maprange(n, l, warm, 0.0, 1.0, 0.85, 1.05)), tint.inputs["Blue"])
+        l.new(tint.outputs["Color"], _mix_in(fm, "B"))
+        l.new(fm.outputs["Result"], b.inputs["Base Color"])
+    else:
+        l.new(ramp.outputs["Color"], b.inputs["Base Color"])
     if stones:
         v = n.new("ShaderNodeTexVoronoi")
         v.inputs["Scale"].default_value = fine
@@ -412,7 +434,6 @@ def mat_water_film():
     mp = _mapping(n, l, tc.outputs["Object"], (9.0, 9.0, 1.4))
     s1 = _noise(n, l, None, 1.0, 1.0, 0.4, mapping=mp)
     cov = _maprange(n, l, s1.outputs["Fac"], 0.12, 0.30, 0.0, 1.0)
-    l.new(cov, b.inputs["Alpha"])
     bp = n.new("ShaderNodeBump")
     bp.inputs["Strength"].default_value = 0.0
     bp.inputs["Distance"].default_value = 0.002
@@ -493,11 +514,27 @@ def mat_plume():
     return m
 
 
+def mat_distant():
+    """Far hills: dark blue-green fading to the horizon color with the camera distance."""
+    m, nt, n, l = _new_mat("site_distant")
+    b = n["Principled BSDF"]
+    b.inputs["Roughness"].default_value = 1.0
+    cd = n.new("ShaderNodeCameraData")
+    f = _maprange(n, l, cd.outputs["View Distance"], 900.0, 3600.0, 0.0, 0.85)
+    mix = n.new("ShaderNodeMix")
+    mix.data_type = "RGBA"
+    _mix_in(mix, "A").default_value = (*L3.hex_lin("#101A18"), 1)
+    _mix_in(mix, "B").default_value = (*[c * 1.15 for c in L3.hex_lin(C.PLANT["sky"]["horizon"])], 1)
+    l.new(f, mix.inputs["Factor"])
+    l.new(mix.outputs["Result"], b.inputs["Base Color"])
+    return m
+
+
 def site_materials():
     mats = C.materials()
     ex = C.PLANT["exterior"]
     mats["tower"] = mat_tower_concrete()
-    mats["grass"] = mat_ground("site_grass", "#2C3A2E", "#3A4830", 0.02, 22.0, 0.97, 0.35)
+    mats["grass"] = mat_ground("site_grass", "#2C3A2E", "#3A4830", 0.02, 22.0, 0.97, 0.35, fields=True)
     mats["gravel"] = mat_ground("site_gravel", "#4A4D4F", "#62666A", 0.05, 11.0, 0.9, 0.6, stones=True)
     mats["earth"] = mat_ground("site_earth", "#1A1511", "#2A2119", 0.08, 6.0, 0.98, 0.5)
     mats["asphalt"] = mat_road("site_asphalt", "#2C323A")
@@ -525,7 +562,7 @@ def site_materials():
     mats["lamp"] = C.emission("site_lamp", "#FFC48A", 25.0)
     mats["lamp_cool"] = C.emission("site_lamp_cool", "#D6E4FF", 18.0)
     mats["aviation"] = C.emission("site_aviation", ex["aviation_light"], 60.0)
-    mats["distant"] = L3.principled("site_distant", "#0B100F", 0.0, 1.0)
+    mats["distant"] = mat_distant()
     mats["tower_in"] = mats["concrete_tower"]
     return mats
 
@@ -784,7 +821,7 @@ class TowerInterior(Tower):
     CORR_A = p_("fill.corrugation_amplitude", 0.006, "half amplitude of the sheet corrugation (m)")
     CORR_L = p_("fill.corrugation_pitch", 0.034, "corrugation pitch along the flutes (m)")
     CORR_ALPHA = math.radians(p_("fill.corrugation_angle_deg", 35.0, "flute angle from the vertical (deg)"))
-    FILM_OFF = 0.0009
+    FILM_OFF = 0.0018
 
     def plan_points(self):
         """Key points of the water path in the tower (nozzle, landing point, insert frame)."""
@@ -998,7 +1035,7 @@ class TowerInterior(Tower):
     def _sphere(self, mb, p, r, squash=(1, 1, 1)):
         bm = mb.bm
         n0 = len(bm.verts)
-        res = bmesh.ops.create_icosphere(bm, subdivisions=2, radius=r)
+        res = bmesh.ops.create_icosphere(bm, subdivisions=4, radius=r)
         mi = mb.mi("droplet")
         tv = res["verts"]
         # orient the squash along the sheet frame: e_r, e_t, z
@@ -1216,6 +1253,7 @@ def build(mats=None):
     G.build(mats)
     log("ground built")
     build_roads(mats, G)
+    build_paths(mats, G)
     build_fence(mats)
     build_switchyard(mats)
     build_transformers(mats)
@@ -1294,6 +1332,10 @@ def add_still_lights(name, T, cam):
         d = cam.location - tgt
         az = math.degrees(math.atan2(d.y, d.x))
         L3.light_rig(tgt, az, 0.035, cam_loc=cam.location, gain=1.8)
+        for ob in bpy.data.objects:  # round softboxes: no square reflections in the droplets
+            if ob.type == "LIGHT" and ob.name.split(".")[0] in ("key", "fill", "fill_cam"):
+                ob.data.shape = "DISK"
+                ob.data.size = max(ob.data.size, ob.data.size_y)
     if name == "tower_cut":
         tgt = V(T.c.x, T.c.y, GRADE + 12.0)
         d = ang(CAM_AZ - 18.0)
@@ -1629,7 +1671,10 @@ def write_plume_vdb(pts, lwc, cell, vs=None, T=None):
         below = (zs < zg(T.H) - 0.5)[None, None, :]
         grid[outside & below] = 0.0
         inside_tower = (~outside) & below
-        grid[inside_tower] *= p_("plume.in_tower_fraction", 0.08, "density kept for the mist inside the tower (the shell cut would otherwise be a white wall)")
+        hh = np.clip(zs - GRADE, 0.0, None)
+        prof = p_("plume.in_tower_fraction", 0.5, "mist density kept just above the fill (fades with height so the inside of the shell stays readable)") \
+            * np.exp(-np.clip(hh - CT("spray_above_grade") - 3.0, 0.0, None) / p_("plume.in_tower_scale_m", 9.0, "height scale of the in-tower mist (m)"))
+        grid[inside_tower] *= np.broadcast_to(prof[None, None, :], grid.shape)[inside_tower]
     ref = np.percentile(grid[grid > 0], 99.0) if np.any(grid > 0) else 1.0
     grid = np.clip(grid / ref, 0.0, 1.3).astype(np.float32)
     grid[grid < 0.01] = 0.0
@@ -1685,7 +1730,7 @@ def relief(x, y):
     h = (9.0 * np.sin(x / 410.0 + 1.3) * np.sin(y / 520.0 + 0.4) + 5.0 * np.sin(x / 173.0 + y / 231.0 + 2.0)
          + 3.0 * np.sin(x / 71.0 - y / 93.0))
     ang_ = np.arctan2(y - PLANT_MID.y, x - PLANT_MID.x)
-    hills = 55.0 * (0.55 + 0.45 * np.sin(ang_ * 5.0 + 1.0)) * (0.6 + 0.4 * np.sin(ang_ * 13.0 + x / 900.0))
+    hills = 14.0 * (0.55 + 0.45 * np.sin(ang_ * 5.0 + 1.0)) * (0.6 + 0.4 * np.sin(ang_ * 13.0 + x / 900.0))
     return a1 * h + a2 * hills
 
 
@@ -2302,23 +2347,46 @@ def build_street_lamps(mats):
 
 
 def build_treeline(mats, T):
-    """Dark ring of woods and low hills at 1.2 to 2.5 km so the horizon is never a ruler line."""
+    """Low soft distant terrain: two smooth hill bands (the far one higher) with a thin tree line on the near one.
+    The material fades toward the horizon color with distance (atmospheric perspective)."""
     rng = np.random.default_rng(9)
     mb = MB()
-    n = 720
-    rings = [(1250.0, 40.0), (1700.0, 70.0), (2400.0, 120.0)]
-    for r, h in rings:
-        rowl = []
+    n = 540
+    bands = [(1350.0, 1650.0, 2000.0, 18.0, 1, 0), (1900.0, 2400.0, 3100.0, 48.0, 2, 1)]
+    for r0, rp, r1, hmax, k, trees in bands:
+        ts = np.linspace(0.0, 1.0, 11)
+        rows = []
         for i in range(n):
             a = 2 * math.pi * i / n
-            x, y = PLANT_MID.x + r * math.cos(a), PLANT_MID.y + r * math.sin(a)
-            g = GRADE + float(relief(np.array(x), np.array(y)))
-            hh = h * (0.45 + 0.55 * (math.sin(a * 7 + r) * 0.5 + 0.5)) * (0.7 + 0.3 * rng.random()) * (0.5 + 0.5 * math.sin(a * 31 + r * 0.01) ** 2)
-            rowl.append((mb.v((x, y, g - 2.0)), mb.v((x, y, g + hh))))
+            amp = 0.55 + 0.45 * math.sin(a * (2 + k) + 1.7 * k) * math.sin(a * 3 - k)
+            row = []
+            for t in ts:
+                r = r0 + (r1 - r0) * t
+                prof = math.sin(math.pi * t) ** 1.6
+                x, y = PLANT_MID.x + r * math.cos(a), PLANT_MID.y + r * math.sin(a)
+                g = GRADE + float(relief(np.array(x), np.array(y)))
+                z = g + hmax * amp * prof - (1.0 if t in (0.0, 1.0) else 0.0)
+                if trees and 0.35 < t < 0.75:  # thin tree line on the crest
+                    z += 3.0 * (0.5 + 0.5 * math.sin(a * 260 + 3 * math.sin(a * 41))) * (0.6 + 0.4 * math.sin(a * 97))
+                row.append(mb.v((x, y, z)))
+            rows.append(row)
         for i in range(n):
-            a, b = rowl[i], rowl[(i + 1) % n]
-            mb.quad(a[0], b[0], b[1], a[1], "distant")
-    return mb.finish("site_distant_woods", "exterior_kept", mats, smooth=False)
+            a, b = rows[i], rows[(i + 1) % n]
+            for q in range(len(ts) - 1):
+                mb.quad(a[q], b[q], b[q + 1], a[q + 1], "distant")
+    return mb.finish("site_distant_hills", "exterior_kept", mats, smooth=True)
+
+
+def build_paths(mats, G):
+    """Inner fence track and two gravel service tracks (aerial readability, subtle)."""
+    mb = MB()
+    x0, x1, y0, y1 = FENCE_BOX
+    inset = 7.0
+    ring = [V(x0 + inset, y0 + inset, 0), V(x1 - inset, y0 + inset, 0), V(x1 - inset, y1 - inset, 0), V(x0 + inset, y1 - inset, 0), V(x0 + inset, y0 + inset, 0)]
+    ribbon(mb, smooth_poly(ring, 12.0, 2.0), 4.0, GRADE + 0.022, "gravel")
+    for pts in ([(200.0, -45.0, 0), (405.0, -45.0, 0), (428.0, 130.0, 0)], [(-130.0, 120.0, 0), (-40.0, 120.0, 0), (-40.0, 66.0, 0)]):
+        ribbon(mb, smooth_poly([V(*p) for p in pts], 14.0, 2.0), 3.2, GRADE + 0.022, "gravel")
+    return {"paths": mb.finish("site_tracks", "exterior_kept", mats, smooth=False)}
 
 
 def build_placeholders(mats):
