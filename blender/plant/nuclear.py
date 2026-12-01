@@ -1314,10 +1314,14 @@ def build_lines(mats, om):
             ob.data.materials.append(m_)
         smooth_sharp(ob)
         put(ob, MOD, "interior")
-    side = Vector((0, 1.15, 0))
-    vm2.cyl(msiv + side + Vector((0, 0, -0.2)), 0.42, 3.6, 24, 0)
-    vm2.cyl(msiv + side + Vector((0, 0, 3.2)), 0.65, 2.4, 24, 1)
-    vm2.tube([msiv + Vector((0, 0.3, 0.2)), msiv + side + Vector((0, 0, 1.0))], 0.14, 12, 0)
+    side = Vector((0, 1.0, 0))
+    vm2.cyl(msiv + Vector((0, 0.35, 0.0)), 0.5, 1.5, 32, 0)                      # bonnet on the north half of the body
+    for sx in (-0.35, 0.35):                                                    # yoke posts
+        vm2.cyl(msiv + Vector((sx, 0.45, 1.4)), 0.07, 1.9, 12, 0)
+    vm2.cyl(msiv + Vector((0, 0.35, 3.2)), 0.62, 2.4, 32, 0)                    # hydraulic actuator
+    vm2.cyl(msiv + Vector((0, 0.35, 5.5)), 0.66, 0.35, 32, 1)                   # red cap
+    vm2.cyl(msiv + Vector((-0.2, 1.7, 3.0)), 0.3, 2.2, 24, 0, (1, 0, 0))        # accumulator
+    vm2.tube([msiv + Vector((0, 0.35, 4.2)), msiv + Vector((0, 1.7, 4.2)), msiv + Vector((0, 1.7, 3.2))], 0.05, 8, 0)
     vm2.finish("interior", bevel=0.02)
     sp, fp = out_paths["steam_line_loop1"], out_paths["feed_line_loop1"]
     sp[0], sp[-1] = steam_route(1, d)[0], steam_route(1, d)[-1]
@@ -1372,6 +1376,52 @@ def building_list():
     return PL("site.other_buildings")
 
 
+def aux_interior(m, x0, x1, y0, y1, z0, z1, t, plinth):
+    """Valve house interior: dark floor, three concrete slabs (openings where the steam lines drop), edge columns and beams,
+    two partition walls, a few tanks, and supports / hangers under the steam and feedwater runs. Materials: 1 concrete, 3 frame, 4 plate."""
+    xa, xb, ya, yb = x0 + t, x1 - t, y0 + t, y1 - t
+    m.box_xyz(xa, xb, ya, yb, z0 + plinth, z0 + plinth + 0.08, 4)
+    ths = 0.7
+    z_slabs = [GRADE_Z + 8.6, GRADE_Z + 17.0, GRADE_Z + 23.5]
+    hole_x = (Q("lines.steam_drop_x", 36.0, "") - 2.6, Q("lines.steam_drop_x", 36.0, "") + 2.6)
+    steam, feed = line_offsets()
+    ys = [e.y for e in steam]
+    hole_y = (min(ys) - 2.5, max(ys) + 2.5)
+    for i, zs in enumerate(z_slabs):
+        if i == 0:
+            m.box_xyz(xa, xb, ya, yb, zs, zs + ths, 8)
+            m.box_xyz(xa, xb, ya, ya + 0.5, zs - 0.7, zs, 8)
+        else:  # upper floors only cover the north rooms: the pipe corridor stays open to the south cameras
+            y_s = hole_y[1] + 0.5
+            m.box_xyz(xa, xb, y_s, yb, zs, zs + ths, 8)
+            m.box_xyz(xa, xb, y_s, y_s + 0.5, zs - 0.7, zs, 8)
+    # columns on the south and north edges
+    wx = x1 - x0
+    for xx in (x0 + 1.6, x0 + 9.0, x0 + wx - 9.0, x1 - 1.6):
+        for yy in (ya + 0.55, yb - 0.55):
+            m.box_xyz(xx - 0.35, xx + 0.35, yy - 0.35, yy + 0.35, z0 + plinth, z_slabs[2] + ths if yy > 0 else z_slabs[1], 8)
+    # partition walls between rooms, kept out of the pipe corridor
+    for xw in (x0 + 8.0, x0 + wx - 8.0):
+        m.box_xyz(xw - 0.25, xw + 0.25, ya, hole_y[0] - 1.0, z0 + plinth, z_slabs[1], 8)
+        m.box_xyz(xw - 0.25, xw + 0.25, hole_y[1] + 4.0, yb, z0 + plinth, z_slabs[2], 8)
+    # tanks in the south rooms
+    for xx, yy, rr, hh in ((x0 + 4.5, ya + 9.0, 1.6, 5.0), (x1 - 4.5, ya + 14.0, 1.3, 4.0)):
+        m.cyl((xx, yy, z0 + plinth + 0.08), rr, hh, 32, 3)
+        m.cyl((xx, yy, z0 + plinth + 0.08 + hh), rr * 0.5, 0.6, 24, 3)
+    # supports under the steam runs (stools on slab B), hangers over the feedwater runs (rods from slab B)
+    zb = z_slabs[0]
+    for e in steam:
+        z_pipe = e.z - STEAM_OD / 2 - 0.04
+        for xs in (42.0, 47.0, 51.0):
+            m.box_xyz(xs - 0.25, xs + 0.25, e.y - 0.3, e.y + 0.3, zb + ths, z_pipe - 0.1, 3)
+            m.box_xyz(xs - 0.4, xs + 0.4, e.y - 0.45, e.y + 0.45, z_pipe - 0.1, z_pipe, 3)
+    for e in feed:
+        for xs in (30.0, 41.0, 46.0, 50.0):
+            for sy in (-0.28, 0.28):
+                m.cyl((xs, e.y + sy, e.z + 0.3), 0.04, zb - e.z - 0.3, 8, 3)
+            m.box_xyz(xs - 0.3, xs + 0.3, e.y - 0.4, e.y + 0.4, e.z + 0.2, e.z + 0.32, 3)
+
+
 def build_building(b, mats, om, cm, rng):
     """Industrial building: plinth, cladding, parapet, louvres, doors, lit windows, roof equipment. Returns (kept Mesh, removable Mesh)."""
     name = b["name"]
@@ -1380,7 +1430,7 @@ def build_building(b, mats, om, cm, rng):
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
     wx, wy = x1 - x0, y1 - y0
     # materials: 0 cladding, 1 concrete, 2 roof, 3 steel, 4 dark (louvres, doors), 5 warm window, 6 dark glass, 7 red
-    ms = [cm, om["concrete"], mats["roof"], om["frame"], om["plate"], mats["window_warm"], om["glass_dark"], om["paint_red"]]
+    ms = [cm, om["concrete"], mats["roof"], om["frame"], om["plate"], mats["window_warm"], om["glass_dark"], om["paint_red"], om["floor"]]
     keep, rem = Mesh(f"{name}_kept", ms), Mesh(f"{name}_removable", ms)
     opened = (name == "auxiliary")  # the steam and feedwater lines run through it: south wall and roof lift off with the cutaway
     t = 0.7
@@ -1393,19 +1443,7 @@ def build_building(b, mats, om, cm, rng):
         keep.box_xyz(x1 - t, x1, y0, y1, z0 + plinth, z1, 0)           # east wall
         rem.box_xyz(x0 + t, x1 - t, y0, y0 + t, z0 + plinth, z1, 0)    # south wall
         rem.box_xyz(x0, x1, y0, y1, z1 - 0.6, z1, 2)                   # roof slab
-        keep.box_xyz(x0 + t, x1 - t, y0 + t, y1 - t, z0 + plinth, z0 + plinth + 0.08, 4)   # dark floor slab
-        # steel frame inside: columns and beams, so the opened building is not an empty box
-        for xi in range(1, 4):
-            for yi in range(1, 6):
-                xx, yy = x0 + wx * xi / 4, y0 + wy * yi / 6
-                keep.box_xyz(xx - 0.18, xx + 0.18, yy - 0.18, yy + 0.18, z0 + plinth, z1 - 0.6, 3)
-        for zz in (z0 + 11.0, z0 + 21.0):
-            for xi in range(1, 4):
-                xx = x0 + wx * xi / 4
-                keep.box_xyz(xx - 0.12, xx + 0.12, y0 + t, y1 - t, zz, zz + 0.4, 3)
-            for yi in range(1, 6):
-                yy = y0 + wy * yi / 6
-                keep.box_xyz(x0 + t, x1 - t, yy - 0.1, yy + 0.1, zz, zz + 0.35, 3)
+        aux_interior(keep, x0, x1, y0, y1, z0, z1, t, plinth)
     else:
         keep.box_xyz(x0, x1, y0, y1, z0 + plinth, z1 - 0.6, 0)
         keep.box_xyz(x0, x1, y0, y1, z1 - 0.6, z1, 2)
