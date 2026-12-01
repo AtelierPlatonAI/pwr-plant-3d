@@ -14,6 +14,11 @@
   "st": "estimated",
   "src": "south shell half removed for y < ax_y + this (m)"
  },
+ "condenser_inner_lane": {
+  "v": 0.34,
+  "st": "estimated",
+  "src": "width of the steam lanes cut inside each bank (m), estimate"
+ },
  "condenser_lane_width": {
   "v": 1.6,
   "st": "estimated",

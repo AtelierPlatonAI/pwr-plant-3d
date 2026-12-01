@@ -1323,24 +1323,27 @@ def bank_lattice(lay):
     """Tube centres relative to the shell centre line: dict with arrays (x_rel, z_rel) per bank, bank shape and hero choice."""
     p = Q("condenser_tube_pitch_factor", 1.5, "tube pitch / OD, estimate") * lay.tube_od
     n_bank = lay.cd_tubes // 2
-    lane = Q("condenser_lane_width", 1.6, "central steam lane width (m), estimate")
-    bw = Q("condenser_bank_width", 3.6, "bank width (m), estimate")
+    lane = Q("condenser_lane_width", 1.2, "central steam lane width (m), estimate")
+    bw = Q("condenser_bank_width", 4.0, "bank width (m), estimate")
     nc = int(bw / p)
     rows = int(math.ceil(n_bank / (nc - 0.5)))
     dz = p * math.sqrt(3) / 2
+    lane_s = Q("condenser_inner_lane", 0.34, "width of the steam lanes cut inside each bank (m), estimate")
+    c_lane, r_lane = nc // 2, int(rows * 0.45)
     pts = []
     for r in range(rows):
         off = 0.0 if r % 2 == 0 else p / 2
         n_in = nc if r % 2 == 0 else nc - 1
-        for c in range(n_in):
-            pts.append((c * p + off, -r * dz, r, c))
+        for c in range(n_in):  # a vertical and a horizontal steam lane split every bank into four tube nests
+            pts.append((c * p + off + (lane_s if c >= c_lane else 0.0), -r * dz - (lane_s if r >= r_lane else 0.0), r, c))
     pts = pts[:n_bank]
     arr = np.array([(a, b) for a, b, _, _ in pts])
     rc = np.array([(r, c) for _, _, r, c in pts])
     x_east = lane / 2 + arr[:, 0]
     z_rel = arr[:, 1] - lay.tube_od / 2
     return dict(p=p, east_x=x_east, west_x=-x_east, z=z_rel, rc=rc, nc=nc, rows=rows, lane=lane, bw=bw, dz=dz,
-                x_max=float(x_east.max()), height=float(-z_rel.min()))
+                x_max=float(x_east.max()), height=float(-z_rel.min()),
+                bank_w=float(x_east.max() - lane / 2 + p), lane_s=lane_s, c_lane=c_lane, r_lane=r_lane)
 
 
 def emit_condensers(lay, mats, units):
@@ -1366,6 +1369,9 @@ def emit_condensers(lay, mats, units):
         # side walls, north half only
         for sx in (-1, 1):
             mb_box(shell, (xc + sx * (hw - wall / 2), (ycut + y1 + 0.1) / 2, (zf + zb) / 2), (wall, y1 + 0.1 - ycut, zf - zb), 0)
+        for sx in (-1, 1):  # cut faces in the cut grey
+            mb_box(shell, (xc + sx * (hw - wall / 2), ycut + 0.01, (zf + zb) / 2), (wall, 0.02, zf - zb), 1)
+        mb_box(shell, (xc, ycut + 0.01, zb + 0.05), (2 * hw, 0.02, 0.1), 1)
         # hotwell floor, end wall
         mb_box(shell, (xc, (ycut + y1 + 0.1) / 2, zb + 0.05), (2 * hw, y1 + 0.1 - ycut, 0.1), 0)
         mb_box(shell, (xc, y1 + 0.05, (zf + zb) / 2), (2 * hw, 0.1, zf - zb), 0)
@@ -1383,18 +1389,32 @@ def emit_condensers(lay, mats, units):
         zc = (ztop + zbot) / 2
         zh = ztop - zbot + 0.8
         for sy, yy in ((1, y1),):  # the south tubesheet and waterbox belong to the removed half
-            mb_box(plates, (xc, yy, zc), (2 * xs_o, 0.14, zh), 0)
+            mb_box(plates, (xc, yy - 0.1, zc), (2 * xs_o, 0.16, zh), 1)  # tubesheet, tube ends flush with it
             wb_y = yy + sy * 0.9
             mb_box(wbox, (xc, wb_y, zc), (2 * xs_o + 0.3, 1.8, zh + 0.6), 1)
             mb_box(wbox, (xc, yy + sy * 0.1, zc), (2 * xs_o + 0.5, 0.12, zh + 0.8), 1)  # flange
-        # support plates (outline frames) along the tubes
-        for yp in [v for v in np.linspace(y0 + 1.6, y1 - 1.6, 4) if v > ycut + 0.3]:
+        # tube support plates: one slab per tube nest (the steam lanes stay open), side links to the shell walls and legs
+        od = lay.tube_od
+        p_, c_l, r_l, ls = bl["p"], bl["c_lane"], bl["r_lane"], bl["lane_s"]
+        x_in, x_out = bl["lane"] / 2 - 0.04, bl["lane"] / 2 + bl["bank_w"] - p_ / 2 + 0.04
+        x_mid0 = bl["lane"] / 2 + (c_l - 1) * p_ + p_ / 2 + od / 2 + 0.02
+        x_mid1 = bl["lane"] / 2 + c_l * p_ + ls - od / 2 - 0.02
+        z_mid0 = ztop - (r_l - 1) * bl["dz"] - od - 0.02
+        z_mid1 = ztop - r_l * bl["dz"] - ls + 0.02
+        nests = [(x_in, x_mid0, ztop + 0.03, z_mid0), (x_mid1, x_out, ztop + 0.03, z_mid0),
+                 (x_in, x_mid0, z_mid1, zbot - 0.03), (x_mid1, x_out, z_mid1, zbot - 0.03)]
+        e_ = 0.12  # plates stand proud of the nests so they read as frames between the tube forests
+        for yp in [ycut + 2.6, ycut + 5.0]:
             for sx in (-1, 1):
-                xcn = xc + sx * (bl["lane"] / 2 + bl["bw"] / 2)
-                for (cx_, cz_, sx_, sz_) in ((xcn, ztop + 0.05, bl["bw"] + 0.2, 0.08), (xcn, zbot - 0.05, bl["bw"] + 0.2, 0.08),
-                                             (xcn - sx * (bl["bw"] / 2 + 0.05), zc, 0.08, ztop - zbot + 0.2),
-                                             (xcn + sx * (bl["bw"] / 2 + 0.05), zc, 0.08, ztop - zbot + 0.2)):
-                    mb_box(plates, (cx_, yp, cz_), (sx_, 0.06, sz_), 0)
+                for (xa_, xb_, za_, zb_) in nests:
+                    mb_box(plates, (xc + sx * (xa_ + xb_) / 2, yp, (za_ + zb_) / 2), (xb_ - xa_ + 2 * e_, 0.07, za_ - zb_ + 2 * e_), 1)
+                mb_box(plates, (xc + sx * (x_out + hw - 0.1) / 2, yp, zc), (hw - 0.1 - x_out, 0.07, ztop - zbot), 1)   # link to the wall
+        for sx in (-1, 1):  # support tray under each bank, standing on legs
+            xm_ = xc + sx * (x_in + x_out) / 2
+            mb_box(plates, (xm_, (ycut + y1) / 2, zbot - 0.25), (x_out - x_in + 0.3, y1 - ycut, 0.14), 1)
+            for yl in (ycut + 0.4, ycut + 3.8, y1 - 0.5):
+                for xl in (x_in + 0.1, x_out - 0.1):
+                    mb_box(plates, (xc + sx * xl, yl, (zbot - 0.32 + zb) / 2), (0.22, 0.22, zbot - 0.32 - zb), 1)
         # tubes (instanced), the hero block is drawn separately in the first shell
         for sx in (-1, 1):
             xs = xc + (bl["east_x"] if sx > 0 else bl["west_x"])
@@ -1410,9 +1430,9 @@ def emit_condensers(lay, mats, units):
             else:
                 tube_all.append(P)
         out["shells"][k] = dict(xc=xc, y0=y0, y1=y1, zf=zf, zb=zb, w_o=w_o, hotwell_level=zb + 0.1 + h_w)
-    shell.finish("condenser_shells", [mats["lagging"]], part="interior", sharp=35, bevel=0.02)
+    shell.finish("condenser_shells", [mats["casing"], mats["cut"]], part="interior", sharp=35, bevel=0.02)
     inner.finish("condenser_hotwell_water", [mats["casing"], mats["water"]], part="interior", sharp=35)
-    plates.finish("condenser_plates", [mats["steel_clad"]], part="interior", sharp=35)
+    plates.finish("condenser_plates", [mats["steel_clad"], mats["blade"]], part="interior", sharp=35)
     wbox.finish("condenser_waterboxes", [mats["casing"], mats["paint_green"]], part="interior", sharp=35, bevel=0.03)
     tm = MB()
     hl = (y1 - ycut) / 2
@@ -2452,9 +2472,9 @@ def still_setup(name, R, preview):
         L3.area_light("casing_fill", P + V3((0.0, -1.2, -1.0)) * (scale * 3.0), P + V3((0, 0.4, 0.2)), 1.6 * scale * 3.0,
                       300.0 * k * 9.0, (1.0, 0.9, 0.78), 1.2 * scale * 3.0)
     elif name == "condenser_cut":
-        tgt = V3((xlp + 3.4, lay.cd_ycut, lay.bundle_top - 1.6))
-        loc = V3((xlp + 6.0, lay.cd_ycut - 5.0, lay.bundle_top + 1.4))
-        cam = look_cam("cam", loc, tgt, 32)
+        tgt = V3((xlp + 2.0, lay.cd_ycut + 3.0, lay.bundle_top + 1.0))
+        loc = V3((xlp - 2.0, lay.cd_ycut - 8.5, lay.bundle_top + 1.5))
+        cam = look_cam("cam", loc, tgt, 22)
         L3.light_rig(tgt, math.degrees(math.atan2(loc.y - tgt.y, loc.x - tgt.x)), 0.5, loc, gain=0.55)
         L3.area_light("bundle_fill", loc + V3((-1.0, 1.0, 1.5)), tgt, 5.0, 700.0, (0.95, 0.97, 1.0), 3.0)
         pit_lights(lay, tgt, 12000.0)
