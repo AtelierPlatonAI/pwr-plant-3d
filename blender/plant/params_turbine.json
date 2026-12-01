@@ -1,0 +1,182 @@
+{
+ "bundle_top_below_flange": {
+  "v": 11.5,
+  "st": "estimated",
+  "src": "bundle top below the LP flange (m), estimate"
+ },
+ "condenser_bank_width": {
+  "v": 3.6,
+  "st": "estimated",
+  "src": "bank width (m), estimate"
+ },
+ "condenser_cut_y": {
+  "v": -1.0,
+  "st": "estimated",
+  "src": "south shell half removed for y < ax_y + this (m)"
+ },
+ "condenser_inner_lane": {
+  "v": 0.34,
+  "st": "estimated",
+  "src": "width of the steam lanes cut inside each bank (m), estimate"
+ },
+ "condenser_lane_width": {
+  "v": 1.6,
+  "st": "estimated",
+  "src": "central steam lane width (m), estimate"
+ },
+ "condenser_tube_pitch_factor": {
+  "v": 1.5,
+  "st": "estimated",
+  "src": "tube pitch / OD, estimate"
+ },
+ "crane_rail_z": {
+  "v": 27.5,
+  "st": "estimated",
+  "src": "crane runway beam centre height (m)"
+ },
+ "crane_x": {
+  "v": 109.0,
+  "st": "estimated",
+  "src": "crane bridge position along the hall (m)"
+ },
+ "crossover_radius": {
+  "v": 1.15,
+  "st": "estimated",
+  "src": "crossover pipe radius (m), estimate"
+ },
+ "crossunder_radius": {
+  "v": 0.7,
+  "st": "estimated",
+  "src": "cold reheat pipe radius (m), estimate"
+ },
+ "cut_tilt_deg": {
+  "v": 25.0,
+  "st": "estimated",
+  "src": "cut plane through the shaft axis, tilted this much (deg) above the horizontal toward the south"
+ },
+ "exciter_diameter": {
+  "v": 2.4,
+  "st": "estimated",
+  "src": "exciter housing diameter (m), estimate"
+ },
+ "exciter_length": {
+  "v": 4.0,
+  "st": "estimated",
+  "src": "exciter housing length (m), estimate"
+ },
+ "fw_pump_gap": {
+  "v": 5.0,
+  "st": "estimated",
+  "src": "gap between the last LP heater and the FW pump suction"
+ },
+ "handoff_block_cols": {
+  "v": 9,
+  "st": "estimated",
+  "src": "columns of the real-size tube block around the hero tube"
+ },
+ "handoff_block_rows": {
+  "v": 6,
+  "st": "estimated",
+  "src": "rows of the real-size tube block around the hero tube"
+ },
+ "handoff_y_offset": {
+  "v": 0.9,
+  "st": "estimated",
+  "src": "handoff_2 distance north of the shell cut plane (m)"
+ },
+ "hero_droplet_radius": {
+  "v": 0.0046,
+  "st": "estimated",
+  "src": "hero droplet radius (m), estimate"
+ },
+ "hp_end_margin": {
+  "v": 0.55,
+  "st": "estimated",
+  "src": "axial length kept for the HP end glands (m)"
+ },
+ "hp_heater_diameter": {
+  "v": 2.4,
+  "st": "estimated",
+  "src": "HP heater shell diameter (m)"
+ },
+ "hp_heater_length": {
+  "v": 10.5,
+  "st": "estimated",
+  "src": "HP heater shell length (m)"
+ },
+ "hp_heater_x0": {
+  "v": 146.0,
+  "st": "estimated",
+  "src": "first (east) HP heater centre x (m) of the followed string"
+ },
+ "hp_inlet_chamber": {
+  "v": 0.6,
+  "st": "estimated",
+  "src": "half length of the central steam chamber of the HP (m)"
+ },
+ "lp_exhaust_length": {
+  "v": 1.15,
+  "st": "estimated",
+  "src": "axial length of the LP exhaust diffuser (m)"
+ },
+ "lp_flange_drop": {
+  "v": 4.0,
+  "st": "estimated",
+  "src": "LP exhaust flange below the shaft axis (m), integrator estimate"
+ },
+ "lp_heater_diameter": {
+  "v": 2.0,
+  "st": "estimated",
+  "src": "LP heater shell diameter (m)"
+ },
+ "lp_heater_length": {
+  "v": 9.0,
+  "st": "estimated",
+  "src": "LP heater shell length (m)"
+ },
+ "lp_heater_x0": {
+  "v": 106.0,
+  "st": "estimated",
+  "src": "first LP heater centre x (m) of the followed string"
+ },
+ "lp_inlet_chamber": {
+  "v": 0.9,
+  "st": "estimated",
+  "src": "half length of the central steam chamber of one LP (m)"
+ },
+ "lp_pitch_growth": {
+  "v": 1.2,
+  "st": "estimated",
+  "src": "axial pitch growth stage to stage of the LP"
+ },
+ "msr_gap": {
+  "v": 1.4,
+  "st": "estimated",
+  "src": "gap between two MSRs on the same side (m)"
+ },
+ "msr_offset_y": {
+  "v": 15.0,
+  "st": "estimated",
+  "src": "MSR axis offset from the shaft line (m), estimate"
+ },
+ "msr_tube_od": {
+  "v": 0.019,
+  "st": "estimated",
+  "src": "MSR reheater tube OD (m), estimate"
+ },
+ "msr_tube_pitch": {
+  "v": 0.032,
+  "st": "estimated",
+  "src": "MSR reheater tube pitch (m), estimate"
+ },
+ "path_azimuth_deg": {
+  "v": 208.0,
+  "st": "estimated",
+  "src": "azimuth (deg from +y toward +z) of the followed passage"
+ },
+ "pit_half_width": {
+  "v": 11.0,
+  "st": "estimated",
+  "src": "half width of the turbine pit (m), estimate"
+ }
+}
