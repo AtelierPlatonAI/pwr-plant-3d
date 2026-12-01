@@ -51,7 +51,7 @@ def font(size, bold=False):
 
 
 def fr_num(x, nd=1):
-    return f"{x:.{nd}f}".replace(".", ",")
+    return f"{x:.{nd}f}"
 
 
 def hex_rgb(h):
@@ -252,12 +252,12 @@ def draw_fission(img, u, alpha):
         layer.putalpha(layer.getchannel("A").point(lambda v: int(v * alpha)))
     img.paste(layer, (int(px0), int(py0)), layer)
     # texts on top at final resolution
-    put_text(img, "schéma, pas à l'échelle", (px0 + pw / 2, py1 - 52 * K), font(21), GREY, alpha, anchor="ma", shadow=0.3)
+    put_text(img, "schematic, not to scale", (px0 + pw / 2, py1 - 52 * K), font(21), GREY, alpha, anchor="ma", shadow=0.3)
     if u < a_split + 0.1:
         put_text(img, "neutron", (px0 + pw * 0.5 - 330 * K, py0 + ph * 0.5 + 34 * K), font(22), GREY, alpha, anchor="la", shadow=0.3)
         put_text(img, "noyau d'uranium 235", (px0 + pw * 0.5, py0 + ph * 0.5 - 92 * K), font(22), GREY, alpha, anchor="ma", shadow=0.3)
     else:
-        put_text(img, "fragments : ils chauffent la pastille", (px0 + pw * 0.5, py0 + ph * 0.5 - 130 * K), font(22), (255, 208, 160), alpha, anchor="ma", shadow=0.3)
+        put_text(img, "the fragments heat the pellet", (px0 + pw * 0.5, py0 + ph * 0.5 - 130 * K), font(22), (255, 208, 160), alpha, anchor="ma", shadow=0.3)
 
 
 # ---------------------------------------------------------------------------

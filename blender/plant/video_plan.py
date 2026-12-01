@@ -44,12 +44,12 @@ NB = " "                  # no-break space (before units, thousands)
 
 
 def fr_num(x, nd=1):
-    return f"{x:.{nd}f}".replace(".", ",")
+    return f"{x:.{nd}f}"
 
 
 def fr_int(x):
-    """Integer with a no-break space as thousands separator."""
-    return f"{int(round(x)):,}".replace(",", NB)
+    """Integer with a comma as thousands separator (English)."""
+    return f"{int(round(x)):,}"
 
 
 # ---------------------------------------------------------------------------
@@ -428,42 +428,53 @@ def numbers():
 
 
 NUM = numbers()
-TITLE = "Le voyage de l'eau dans une centrale nucléaire"
-SUBTITLE = "Centrale de Wolf Creek (Kansas) et sa jumelle Callaway · données publiques de la NRC"
-HONESTY = "Implantation reconstituée · tour : Callaway, jumelle de Wolf Creek · simulations 1D et CFD OpenFOAM"
+TITLE = "The journey of water through a nuclear power plant"
+SUBTITLE = "Wolf Creek plant (Kansas) and its twin Callaway · public NRC data"
+HONESTY = "Site layout reconstructed · tower: Callaway, twin of Wolf Creek · 1D models and OpenFOAM CFD"
 CAPTIONS = [  # (key, text, t0, t1, size): sequential, one at a time, each at least 2.2 s
     ("title", TITLE, 0.3, 3.0, 52),
     ("subtitle", SUBTITLE, 3.2, 6.6, 36),
-    ("fuel1", "Le combustible : des pastilles d'oxyde d'uranium, dans 51" + NB + "000 crayons", 19.4, 22.2, 40),
-    ("fuel2", "Un neutron casse un noyau d'uranium 235 : les deux morceaux, freinés dans la pastille, la chauffent", 22.4, 25.6, 33),
-    ("fuel3", f"{fr_int(NUM['centre'])}{NB}°C au centre de la pastille, {fr_int(NUM['gaine'])}{NB}°C à la surface du crayon", 25.8, 28.0, 40),
-    ("p1", "Circuit primaire : 155" + NB + "bar, l'eau ne bout jamais", 28.6, 31.4, 40),
-    ("p2", f"{fr_int(NUM['t_hot'])}{NB}°C à la sortie du cœur", 32.6, 35.0, 40),
-    ("relay1", "La chaleur traverse la paroi du tube. L'eau, elle, reste de son côté.", 44.9, 48.2, 40),
-    ("s1", f"Circuit secondaire : l'eau bout à {fr_int(NUM['t_sat'])}{NB}°C", 51.0, 53.6, 40),
-    ("s2", f"{fr_int(NUM['v_steam'])}{NB}m/s vers la salle des machines", 56.4, 58.8, 40),
-    ("s3", f"Turbine haute pression : traversée en {fr_num(NUM['t_hp'], 3)}{NB}s", 59.6, 62.4, 40),
-    ("s4", "Séchée puis réchauffée", 63.7, 66.0, 40),
-    ("s5", f"Détendue jusqu'au vide : {fr_num(NUM['p_cond'], 3)}{NB}bar", 66.3, 68.6, 40),
-    ("s6", f"{fr_int(NUM['gross'])}{NB}MW d'électricité", 68.7, 70.9, 40),
-    ("relay2", "Elle redevient de l'eau sur un tube froid, et chauffe l'eau du tube.", 71.8, 74.8, 40),
-    ("k1", f"{fr_num(NUM['t_pipe'])}{NB}min de conduite jusqu'à la tour", 78.1, 80.5, 40),
-    ("k2", f"{fr_num(NUM['evap'])}{NB}% de l'eau s'évapore : celle-ci en fait partie", 84.8, 87.3, 40),
-    ("k3", "L'air chaud monte seul : pas de ventilateur, c'est le tirage naturel", 87.5, 90.0, 36),
-    ("k4", "Le panache blanc, c'est cette vapeur qui redevient gouttelettes. Pas de fumée.", 90.2, 93.4, 36),
+    ("fuel1", "The fuel: uranium oxide pellets, in 51,000 rods", 19.4, 22.2, 40),
+    ("fuel2", "A neutron splits a uranium-235 nucleus: the two fragments slow down in the pellet and heat it", 22.4, 25.6, 33),
+    ("fuel3", f"{fr_int(NUM['centre'])}{NB}°C at the center of the pellet, {fr_int(NUM['gaine'])}{NB}°C at the surface of the rod", 25.8, 28.0, 40),
+    ("p1", "Primary circuit: 155" + NB + "bar, the water never boils", 28.6, 31.4, 40),
+    ("p2", f"{fr_int(NUM['t_hot'])}{NB}°C at the core outlet", 32.6, 35.0, 40),
+    ("relay1", "The heat crosses the tube wall. The water stays on its side.", 44.9, 48.2, 40),
+    ("s1", f"Secondary circuit: the water boils at {fr_int(NUM['t_sat'])}{NB}°C", 51.0, 53.6, 40),
+    ("s2", f"{fr_int(NUM['v_steam'])}{NB}m/s toward the turbine hall", 56.4, 58.8, 40),
+    ("s3", f"High-pressure turbine: crossed in {fr_num(NUM['t_hp'], 3)}{NB}s", 59.6, 62.4, 40),
+    ("s4", "Dried, then reheated", 63.7, 66.0, 40),
+    ("s5", f"Expanded down to vacuum: {fr_num(NUM['p_cond'], 3)}{NB}bar", 66.3, 68.6, 40),
+    ("s6", f"{fr_int(NUM['gross'])}{NB}MW of electricity", 68.7, 70.9, 40),
+    ("relay2", "It turns back into water on a cold tube, and heats the water inside it.", 71.8, 74.8, 40),
+    ("k1", f"{fr_num(NUM['t_pipe'])}{NB}min of piping to the tower", 78.1, 80.5, 40),
+    ("k2", f"{fr_num(NUM['evap'])}% of the water evaporates, this molecule with it", 84.8, 87.3, 40),
+    ("k3", "The warm air rises by itself: no fans, just natural draft", 87.5, 90.0, 36),
+    ("k4", "The white plume is this vapor turning back into droplets. Not smoke.", 90.2, 93.4, 36),
 ]
 LABELS = [  # circuit labels of the reveal: key, text, t0, t1, world anchor (base of the unit), radius m
-    ("primary", "Circuit primaire", 8.3, 10.5, (22.0, -14.0, G0), 22.0),
-    ("secondary", "Circuit secondaire", 10.7, 12.9, (115.0, -24.0, G0), 25.0),
-    ("tertiary", "Circuit de refroidissement", 13.1, 15.3, (330.0, 120.0, G0), 45.0),
+    ("primary", "Primary circuit", 8.3, 10.5, (22.0, -14.0, G0), 22.0),
+    ("secondary", "Secondary circuit", 10.7, 12.9, (115.0, -24.0, G0), 25.0),
+    ("tertiary", "Cooling circuit", 13.1, 15.3, (330.0, 120.0, G0), 45.0),
 ]
 END_T0 = 93.9
-END = [f"Un tour de circuit : primaire {fr_num(NUM['T1'], 0)}{NB}s · secondaire {fr_num(NUM['T2'])}{NB}min · refroidissement {fr_num(NUM['T3'], 0)}{NB}min",
-       "Sur 3 unités de chaleur, " + str(max(1, round(3 * NUM["heat_out"] / NUM["heat_in"]))) + " devient de l'électricité"]
+END = [f"One loop: primary {fr_num(NUM['T1'], 0)}{NB}s · secondary {fr_num(NUM['T2'])}{NB}min · cooling {fr_num(NUM['T3'], 0)}{NB}min",
+       "Out of 3 units of heat, " + str(max(1, round(3 * NUM["heat_out"] / NUM["heat_in"]))) + " becomes electricity"]
 FISSION = (22.5, 25.6)         # schematic window (video s)
-HUD_NAMES = {"m1": "Circuit primaire", "m2": "Circuit secondaire", "m3": "Circuit de refroidissement"}
-PLACE = {  # label shown for each segment of each molecule (french, from the molecules file)
-    k: {i: s["label_fr"] for i, s in enumerate(v.segments)} for k, v in TR.items()}
+HUD_NAMES = {"m1": "Primary circuit", "m2": "Secondary circuit", "m3": "Cooling circuit"}
+PLACE_EN = {  # on-screen texts are in English: segment labels of the molecules file, translated
+    "cœur": "core", "plénum supérieur": "upper plenum", "tubulure de sortie": "outlet nozzle", "branche chaude": "hot leg",
+    "boîte à eau d'entrée": "steam generator inlet plenum", "tubes en U": "U-tubes", "faisceau tubulaire": "tube bundle",
+    "séparateurs": "moisture separators", "sécheurs": "steam dryers", "sortie vapeur": "steam outlet",
+    "ligne vapeur principale": "main steam line", "vannes d'admission": "turbine inlet valves",
+    "turbine haute pression": "high-pressure turbine", "vers les sécheurs-surchauffeurs": "to the moisture separator reheaters",
+    "sécheur-surchauffeur": "moisture separator reheater", "vers les turbines basse pression": "to the low-pressure turbines",
+    "turbine basse pression": "low-pressure turbine", "condenseur": "condenser", "tube du condenseur": "condenser tube",
+    "boîte à eau de sortie": "outlet water box", "conduite vers la tour": "pipe to the tower", "colonne montante": "riser",
+    "distribution d'eau chaude": "hot water distribution", "pulvérisation": "spray nozzles", "corps d'échange": "fill",
+    "montée dans la tour": "rising through the tower", "panache": "plume"}
+PLACE = {  # label shown for each segment of each molecule (English, see PLACE_EN)
+    k: {i: PLACE_EN.get(s["label_fr"], s["label_fr"]) for i, s in enumerate(v.segments)} for k, v in TR.items()}
 KEY_STILLS = {   # name -> video seconds: the key moments rendered as stills before the full render
     "street": 1.6, "reveal": 11.4, "fuel": 20.8, "fission": 24.2, "m1_hot_leg": 36.1, "relay1": 46.6, "separator": 54.0,
     "hp_turbine": 60.8, "after_cut": 71.1, "relay2": 73.7, "fill_evaporation": 85.6, "plume": 91.6, "end_card": 98.0}
@@ -509,7 +520,7 @@ def nice(x):
 
 
 def hud_frames(owner):
-    """Per-frame clock factor shown in the HUD: ('ralenti', n) / ('accéléré', n) / None, with hold."""
+    """Per-frame clock factor shown in the HUD: ('slow motion', n) / ('sped up', n) / None, with hold."""
     out, last = [], None
     for f in range(N_FRAMES):
         t = f / FPS
@@ -521,9 +532,9 @@ def hud_frames(owner):
         r = rate_of_video(name, t)
         want = None
         if r >= 1.8:
-            want = ("ralenti", nice(r))
+            want = ("slow motion", nice(r))
         elif r <= 0.55:
-            want = ("accéléré", nice(1.0 / r))
+            want = ("sped up", nice(1.0 / r))
         if want is None or last is None or want[0] != last[0] or abs(math.log(want[1] / last[1])) > 0.45:
             last = want
         out.append(last if want is not None else None)

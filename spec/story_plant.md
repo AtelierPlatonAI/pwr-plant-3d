@@ -16,6 +16,7 @@ thumbnail 1080x1350.
                 "columns": ["t_s", "x", "y", "z", "temp_c", "p_pa", "speed_ms", "segment_index", "phase"],
                 "samples": [[...]]}, ...]}
 ```
+- On-screen texts are in ENGLISH (Thomas, 2026-12-01): video_plan.py and compose.py hold the translations, numbers in English format.
 - m1: `data/primary/molecule_path.json` from the core inlet to `handoff_1`, snapped smoothly onto `core_subchannel` around `fuel_insert`
   (blend over about 0.5 m, as `tools/molecule_path.py` does for the pipe ends). m2: from `m2_start` to `handoff_2`, positions from
   `out/paths_nuclear.json` + `out/paths_turbine.json`, timing (s_frac(t), temperature, pressure, quality) from `out/secondary1d.json`.
