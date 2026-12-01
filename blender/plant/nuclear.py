@@ -199,6 +199,7 @@ def own_materials(mats):
     mx.inputs["B"].default_value = (*[c * 0.55 for c in hex_lin(base)], 1)
     ln.new(mx.outputs["Result"], bsdf.inputs["Base Color"])
     m["concrete"] = cc
+    m["floor"] = C.concrete("nuc_floor", "#45494F", scale=0.05)
     m["liner"] = principled("nuc_liner", C.P("steel_clad"), 0.8, 0.4)
     m["paint_red"] = principled("nuc_red", "#9A2B25", 0.0, 0.5)
     m["rubber"] = principled("nuc_dark", "#14181D", 0.0, 0.85)
@@ -207,6 +208,7 @@ def own_materials(mats):
     m["pipe_paint"] = principled("nuc_pipe", "#4A525C", 0.7, 0.45)
     m["insul"] = principled("nuc_insul", "#9AA1A8", 0.6, 0.4)
     m["plate"] = principled("nuc_plate", "#262B32", 0.5, 0.55)
+    m["frame"] = principled("nuc_frame", "#6A727D", 0.7, 0.5)
     m["insul"] = principled("nuc_insul", "#8A9199", 0.7, 0.42)
     m["bundle_black"] = principled("nuc_bundle_black", "#090B0F", 0.0, 0.8)
     m["bundle_black"].node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = 0.0
@@ -288,7 +290,7 @@ def build_containment(mats, om):
         put(ob, MOD, "exterior_kept")
         put(rem, MOD, "exterior_removable")
 
-    bm = Mesh("basemat", [om["concrete"]])
+    bm = Mesh("basemat", [om["floor"]])
     bm.revolve([(0, BASE_TOP - BASE_T), (CONT_RO + 4.0, BASE_TOP - BASE_T), (CONT_RO + 4.0, BASE_TOP), (0, BASE_TOP)], 128)
     bm.finish("exterior_kept")
 
@@ -1329,6 +1331,158 @@ def build_lines(mats, om):
 
 
 # ---------------------------------------------------------------------------
+# Other buildings of the nuclear island (auxiliary, control, fuel, diesel)
+# ---------------------------------------------------------------------------
+def cladding_material():
+    """Painted metal cladding: vertical panel joints every 1.5 m, horizontal bands every 4 m, subtle tone variation."""
+    m = principled("nuc_cladding", C.P("plant")["exterior"]["cladding"], 0.55, 0.5)
+    nt = m.node_tree
+    N, Lk = nt.nodes, nt.links
+    b = N["Principled BSDF"]
+    base = hex_lin(C.P("plant")["exterior"]["cladding"])
+    tc = N.new("ShaderNodeTexCoord")
+    sep = N.new("ShaderNodeSeparateXYZ")
+    Lk.new(tc.outputs["Object"], sep.inputs[0])
+
+    def stripe(src, period, width):
+        dv = N.new("ShaderNodeMath"); dv.operation = "DIVIDE"; dv.inputs[1].default_value = period
+        Lk.new(src, dv.inputs[0])
+        fr = N.new("ShaderNodeMath"); fr.operation = "FRACT"
+        Lk.new(dv.outputs[0], fr.inputs[0])
+        lt = N.new("ShaderNodeMath"); lt.operation = "LESS_THAN"; lt.inputs[1].default_value = width
+        Lk.new(fr.outputs[0], lt.inputs[0])
+        return lt
+    add = N.new("ShaderNodeMath"); add.operation = "ADD"
+    Lk.new(sep.outputs["X"], add.inputs[0]); Lk.new(sep.outputs["Y"], add.inputs[1])
+    v = stripe(add.outputs[0], 1.5, 0.012)
+    h = stripe(sep.outputs["Z"], 4.0, 0.01)
+    both = N.new("ShaderNodeMath"); both.operation = "MAXIMUM"
+    Lk.new(v.outputs[0], both.inputs[0]); Lk.new(h.outputs[0], both.inputs[1])
+    noise = N.new("ShaderNodeTexNoise"); noise.inputs["Scale"].default_value = 0.4
+    Lk.new(tc.outputs["Object"], noise.inputs["Vector"])
+    mx = N.new("ShaderNodeMix"); mx.data_type = "RGBA"
+    mx.inputs["A"].default_value = (*[c * 0.9 for c in base], 1)
+    mx.inputs["B"].default_value = (*[c * 1.12 for c in base], 1)
+    Lk.new(noise.outputs["Fac"], mx.inputs["Factor"])
+    mx2 = N.new("ShaderNodeMix"); mx2.data_type = "RGBA"
+    mx2.inputs["B"].default_value = (*[c * 0.45 for c in base], 1)
+    Lk.new(both.outputs[0], mx2.inputs["Factor"])
+    Lk.new(mx.outputs["Result"], mx2.inputs["A"])
+    Lk.new(mx2.outputs["Result"], b.inputs["Base Color"])
+    return m
+
+
+def building_list():
+    return PL("site.other_buildings")
+
+
+def build_building(b, mats, om, cm, rng):
+    """Industrial building: plinth, cladding, parapet, louvres, doors, lit windows, roof equipment. Returns (kept Mesh, removable Mesh)."""
+    name = b["name"]
+    x0, x1, y0, y1, h = b["x0"], b["x1"], b["y0"], b["y1"], b["h"]
+    z0, z1 = GRADE_Z, GRADE_Z + h
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    wx, wy = x1 - x0, y1 - y0
+    # materials: 0 cladding, 1 concrete, 2 roof, 3 steel, 4 dark (louvres, doors), 5 warm window, 6 dark glass, 7 red
+    ms = [cm, om["concrete"], mats["roof"], om["frame"], om["plate"], mats["window_warm"], om["glass_dark"], om["paint_red"]]
+    keep, rem = Mesh(f"{name}_kept", ms), Mesh(f"{name}_removable", ms)
+    opened = (name == "auxiliary")  # the steam and feedwater lines run through it: south wall and roof lift off with the cutaway
+    t = 0.7
+    plinth = 1.1
+    # plinth and walls
+    keep.box_xyz(x0 - 0.15, x1 + 0.15, y0 - 0.15, y1 + 0.15, z0 - 0.5, z0 + plinth, 1)
+    if opened:
+        keep.box_xyz(x0, x1, y1 - t, y1, z0 + plinth, z1, 0)            # north wall
+        keep.box_xyz(x0, x0 + t, y0, y1, z0 + plinth, z1, 0)           # west wall
+        keep.box_xyz(x1 - t, x1, y0, y1, z0 + plinth, z1, 0)           # east wall
+        rem.box_xyz(x0 + t, x1 - t, y0, y0 + t, z0 + plinth, z1, 0)    # south wall
+        rem.box_xyz(x0, x1, y0, y1, z1 - 0.6, z1, 2)                   # roof slab
+        # steel frame inside: columns and beams, so the opened building is not an empty box
+        for xi in range(1, 4):
+            for yi in range(1, 6):
+                xx, yy = x0 + wx * xi / 4, y0 + wy * yi / 6
+                keep.box_xyz(xx - 0.18, xx + 0.18, yy - 0.18, yy + 0.18, z0 + plinth, z1 - 0.6, 3)
+        for zz in (z0 + 11.0, z0 + 21.0):
+            for xi in range(1, 4):
+                xx = x0 + wx * xi / 4
+                keep.box_xyz(xx - 0.12, xx + 0.12, y0 + t, y1 - t, zz, zz + 0.4, 3)
+            for yi in range(1, 6):
+                yy = y0 + wy * yi / 6
+                keep.box_xyz(x0 + t, x1 - t, yy - 0.1, yy + 0.1, zz, zz + 0.35, 3)
+    else:
+        keep.box_xyz(x0, x1, y0, y1, z0 + plinth, z1 - 0.6, 0)
+        keep.box_xyz(x0, x1, y0, y1, z1 - 0.6, z1, 2)
+    roof = rem if opened else keep
+    # parapet and coping
+    for (a0, a1, b0, b1) in ((x0, x1, y0, y0 + 0.45), (x0, x1, y1 - 0.45, y1), (x0, x0 + 0.45, y0, y1), (x1 - 0.45, x1, y0, y1)):
+        roof.box_xyz(a0, a1, b0, b1, z1, z1 + 1.1, 0)
+    roof.box_xyz(x0 - 0.1, x1 + 0.1, y0 - 0.1, y0 + 0.55, z1 + 1.1, z1 + 1.2, 1)
+    # south face (toward the film cameras): louvre panels, doors, windows. Facade items sit on the wall plane y0
+    wall = rem if opened else keep
+    n_lv = max(2, int(wx // 9))
+    lv_z = z0 + plinth + 0.8
+    for i in range(n_lv):
+        px = x0 + wx * (i + 0.5) / n_lv
+        if name == "control":
+            continue
+        wall.box((px, y0 - 0.06, lv_z + 2.0), (3.2, 0.14, 4.0), 4)
+        for k in range(14):
+            wall.box((px, y0 - 0.2, lv_z + 0.25 + k * 0.27), (3.0, 0.26, 0.05), 3, 0)
+    # personnel doors with frames
+    for i in range(2 if wx > 20 else 1):
+        px = x0 + (3.5 if i == 0 else wx - 3.5)
+        wall.box((px, y0 - 0.05, z0 + plinth + 1.2), (1.5, 0.12, 2.4), 3)
+        wall.box((px, y0 - 0.1, z0 + plinth + 1.1), (1.2, 0.1, 2.2), 4)
+        wall.box((px, y0 - 0.5, z0 + plinth + 0.05), (2.4, 1.2, 0.15), 1)   # step
+    if name == "diesel":
+        for i in range(4):  # roll-up doors
+            px = x0 + wx * (i + 0.5) / 4
+            wall.box((px, y0 - 0.08, z0 + plinth + 2.2), (4.6, 0.14, 4.4), 3)
+            for k in range(11):
+                wall.box((px, y0 - 0.16, z0 + plinth + 0.4 + k * 0.38), (4.4, 0.06, 0.12), 4)
+    if name in ("control", "fuel", "auxiliary") and h > 20:
+        # ribbon windows: long dark glass bands with some warm lit sections
+        for zr in (z0 + 4.2, z0 + 9.0, z0 + 13.8) if name == "control" else (z0 + 6.0,):
+            n_w = int(wx // 3.0)
+            for i in range(n_w):
+                px = x0 + 1.5 + i * 3.0
+                if px > x1 - 1.5:
+                    break
+                lit = rng.random() < 0.28
+                wall.box((px, y0 - 0.06, zr), (2.4, 0.1, 1.5), 5 if lit else 6)
+    # rooftop equipment
+    ntop = {"auxiliary": 5, "control": 4, "fuel": 3, "diesel": 3}.get(name, 3)
+    for i in range(ntop):
+        rx = x0 + 3 + rng.random() * (wx - 6)
+        ry = y0 + 3 + rng.random() * (wy - 6)
+        roof.box((rx, ry, z1 + 1.1 + 0.9), (rng.uniform(2.5, 5.0), rng.uniform(2.0, 3.5), 1.8), 3, rng.choice([0, 90]))
+        roof.box((rx, ry, z1 + 1.1 + 1.9), (1.2, 1.2, 0.3), 4)
+    if name in ("diesel", "auxiliary"):
+        for i in range(2 if name == "diesel" else 1):
+            sx = x0 + wx * (0.3 + 0.4 * i)
+            sy = y1 - 5
+            roof.cyl((sx, sy, z1 + 1.1), 0.7 if name == "diesel" else 1.3, 9.0 if name == "diesel" else 14.0, 24, 3)
+            roof.cyl((sx, sy, z1 + 1.1 + (9.0 if name == "diesel" else 14.0)), 0.8 if name == "diesel" else 1.45, 0.25, 24, 4)
+    # roof railing along the south edge (inside the parapet) and a stair tower stub on the east side
+    railing(roof, [Vector((x0 + 1.5, y0 + 1.2, z1 + 1.2)), Vector((x1 - 1.5, y0 + 1.2, z1 + 1.2))], 3, h=1.0, post_step=2.0)
+    keep.box_xyz(x1, x1 + 3.2, cy - 2.2, cy + 2.2, z0 + plinth, z0 + plinth + 6.0, 0)  # stair/lock annex
+    keep.box_xyz(x1, x1 + 3.3, cy - 2.3, cy + 2.3, z0 + plinth + 6.0, z0 + plinth + 6.2, 2)
+    return keep, rem
+
+
+def build_buildings(mats, om):
+    cm = cladding_material()
+    rng = random.Random(Q("buildings.seed", 3, "seed of the roof equipment and lit windows"))
+    for b in building_list():
+        keep, rem = build_building(b, mats, om, cm, rng)
+        keep.finish("exterior_kept", bevel=0.04, sharp=40)
+        if len(rem.bm.faces):
+            rem.finish("exterior_removable", bevel=0.04, sharp=40)
+        else:
+            rem.bm.free()
+
+
+# ---------------------------------------------------------------------------
 # Stage (stills only): sky, ground, cameras, lights
 # ---------------------------------------------------------------------------
 def sky_world(sun_az=-150.0, sun_el=6.0, strength=1.0):
@@ -1372,14 +1526,42 @@ def sky_world(sun_az=-150.0, sun_el=6.0, strength=1.0):
     sob = bpy.data.objects.new("sun", sun)
     bpy.context.scene.collection.objects.link(sob)
     sob.rotation_euler = (-sd).to_track_quat("-Z", "Y").to_euler()
+    fill = bpy.data.lights.new("moon_fill", "SUN")  # cool sky fill from the camera side, so shaded faces keep their shape
+    fill.energy, fill.angle, fill.color = 0.55, math.radians(25), (0.55, 0.68, 1.0)
+    fob = bpy.data.objects.new("moon_fill", fill)
+    bpy.context.scene.collection.objects.link(fob)
+    fd = Vector((math.cos(math.radians(-80)) * 0.8, math.sin(math.radians(-80)) * 0.8, 0.6))
+    fob.rotation_euler = (-fd).to_track_quat("-Z", "Y").to_euler()
     return w
 
 
 def stage_ground(mats):
     """Ground ring around the reactor building with a vertical excavation wall (seen where the shell sector is removed)."""
-    m = Mesh("stage_ground", [mats["ground"], mats["cut"]])
+    gm = C.concrete("stage_ground", "#2A323A", scale=0.02, rough=0.95, variation=0.25)
+    m = Mesh("stage_ground", [gm, mats["cut"]])
     m.revolve([(CONT_RO + 4.0, BASE_TOP), (CONT_RO + 4.0, GRADE_Z), (2500.0, GRADE_Z), (2500.0, BASE_TOP)], 192, (0, 0, 0), 0)
     m.finish("stage", smooth=False)
+
+
+def stage_street(mats, cam_xy):
+    """Road in front of the camera with a dashed center line and a row of lamp posts (stills only)."""
+    y = cam_xy[1] - 3.0
+    road = principled("stage_road", "#2B323A", 0.0, 0.8)
+    line = principled("stage_line", C.PLANT["exterior"]["road_line"], 0.0, 0.7)
+    m = Mesh("stage_road", [road, mats["window_warm"], om_cache["steel"], line])
+    m.box((cam_xy[0], y, GRADE_Z + 0.02), (500.0, 8.0, 0.04), 0)
+    for k in range(-24, 25):
+        m.box((cam_xy[0] + k * 8.0, y, GRADE_Z + 0.05), (3.0, 0.15, 0.02), 3)
+    for k in range(-6, 7):
+        if k == 0:
+            continue
+        x = cam_xy[0] + k * 30.0 + 11.0
+        m.cyl((x, y + 7.0, GRADE_Z), 0.1, 9.0, 8, 2)
+        m.box((x, y + 6.2, GRADE_Z + 9.0), (1.6, 0.35, 0.18), 1)
+    m.finish("stage", smooth=False)
+
+
+om_cache = {}
 
 
 def make_camera(loc, target, lens, name="cam"):
@@ -1576,6 +1758,11 @@ def _s_lines(mats, om):
     return build_lines(mats, om)
 
 
+@step("buildings")
+def _s_buildings(mats, om):
+    build_buildings(mats, om)
+
+
 @step("loops")
 def _s_loops(mats, om):
     build_other_loops(mats, om)
@@ -1592,7 +1779,7 @@ OTHER_LOOP_PARTS = ["sg_loop", "pump_loop", "pipes_loop", "supports_loop", "pres
 def still_views():
     return {
         "exterior": dict(world="sky", target=(8, -20, 20), az=-80.0, el=1.7 / 250.0, dist=250.0, lens=50.0, hide=[], sun=True, rig=None,
-                         street=True),
+                         street=True, shift_y=0.04),
         "sg_secondary": dict(world="studio", target=(11.0, 0.0, 16.2), az=-135.0, el=16.0, dist=13.0, lens=50.0,
                              hide=["nuclear_exterior_kept", "nuclear_exterior_removable"], hide_obj=OTHER_LOOP_PARTS,
                              rig=dict(scale=0.55, gain=1.8)),
@@ -1600,8 +1787,9 @@ def still_views():
                      only=["nuclear_detail"], rig=dict(scale=0.012, gain=1.0)),
         "handoff1": dict(world="studio", target=(HANDOFF.x - ELL.x * 0.045, HANDOFF.y - ELL.y * 0.045, HANDOFF.z), az=-135.0, el=6.0, dist=0.34, lens=100.0,
                          hide_obj=OTHER_LOOP_PARTS, rig=dict(scale=0.012, gain=1.0), hide=["nuclear_exterior_kept", "nuclear_exterior_removable"]),
-        "cutaway": dict(world="sky", target=(5.0, -3.0, 12.0), az=-80.0, el=38.0, dist=105.0, lens=60.0, hide=["nuclear_exterior_removable"], sun=True,
-                        rig=dict(scale=3.2, gain=1.0)),
+        "cutaway": dict(world="sky", target=(4.0, -1.0, 15.0), az=-80.0, el=36.0, dist=175.0, lens=62.0, hide=["nuclear_exterior_removable"], sun=True,
+                        rig=dict(scale=4.0, gain=1.0)),
+        "steam_line": dict(world="sky", target=(30.0, -3.0, 14.0), az=-70.0, el=30.0, dist=100.0, lens=50.0, hide=["nuclear_exterior_removable"], rig=dict(scale=2.6, gain=1.0)),
     }
 
 
@@ -1626,6 +1814,8 @@ def finish_scene(still, mats):
     if cfg["world"] == "sky":
         sky_world()
         stage_ground(mats)
+        if cfg.get("street"):
+            stage_street(mats, (cfg["target"][0] + 250 * math.cos(math.radians(cfg["az"])), cfg["target"][1] + 250 * math.sin(math.radians(cfg["az"]))))
     if "--debug-objs" in C.ARGS:
         for ob in bpy.data.objects:
             if ob.type == "MESH" and not ob.hide_render and not any(c.hide_render for c in ob.users_collection):
@@ -1637,12 +1827,24 @@ def finish_scene(still, mats):
         loc = orbit(tgt, cfg["az"], cfg["el"], cfg["dist"])
     cfg["loc"] = loc
     cam = make_camera(loc, tgt, cfg["lens"])
+    cam.data.shift_y = cfg.get("shift_y", 0.0)
     if cfg.get("rig"):
         L3.light_rig(tgt, cfg["az"], cfg["rig"]["scale"], loc, cfg["rig"]["gain"])
     for ob in bpy.data.objects:
         if ob.type == "LIGHT":
             ob.visible_camera = False  # softboxes light the scene but never show in the image
     return cam
+
+
+def show_paths(res, radius=0.012):
+    """Debug: draw the exported centerlines as emissive tubes (--show-paths)."""
+    em = C.emission("dbg_path", "#00FFB0", 12.0)
+    for name, pts in res["paths"].items():
+        if name.startswith("_"):
+            continue
+        m = Mesh("dbg_" + name, [em])
+        m.tube(resample_uniform([Vector(p) for p in pts], 0.03), radius if name != "core_subchannel" else 0.0004, 8)
+        m.finish("detail", smooth=False)
 
 
 def main():
@@ -1652,15 +1854,17 @@ def main():
     BL.build_scene()
     mats = C.materials()
     om = own_materials(mats)
+    om_cache["steel"] = mats["steel_structure"]
     res = build(mats, om)
     write_outputs(res)
     if "--dump-params" in C.ARGS:
         Q.dump()
-        BL.Q.dump()
     print(f"[nuclear] scene built in {time.time() - t0:.1f} s")
     if "--no-render" in C.ARGS and "--debug-objs" not in C.ARGS:
         return
     finish_scene(still, mats)
+    if "--show-paths" in C.ARGS:
+        show_paths(res, float(arg("--path-radius", 0.012)))
     if "--no-render" in C.ARGS:
         return
     out = os.path.join(C.ROOT, "out", "stills", f"nuclear_{still}.png")
