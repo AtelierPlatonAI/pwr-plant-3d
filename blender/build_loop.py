@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from lib3d import *  # noqa: E402,F401,F403
 import lib3d as L3  # noqa: E402
-from pwr.geom import G, P  # noqa: E402
+from pwr.geom import G, P, PL  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 
@@ -136,10 +136,19 @@ STILLS = {
                    dist=Q("cam.vessel_dist", 24.0, "camera"), lens=50.0, face_az=-52.0, stream_r=0.016, light_scale=0.9, gain=1.3,
                    vessel_only=True, stub_len=Q("cam.vessel_stub_length", 3.2, "length of the hot and cold leg stubs shown in the vessel still")),
 }
-CFG = dict(STILLS[STILL])
+CFG = dict(STILLS.get(STILL, STILLS["overview"]))
 if arg("--cam"):  # debug override: tx,ty,tz,az,el,dist,lens
     _v = [float(x) for x in arg("--cam").split(",")]
     CFG.update(target=tuple(_v[:3]), az=_v[3], el=_v[4], dist=_v[5], lens=_v[6])
+
+
+# Options set by blender/plant/nuclear.py before build_scene() (defaults reproduce the primary film scene).
+OPTS = dict(
+    streams=None,            # None: follow the --no-streams flag; False: no fake streamlines (the plant film uses real molecules)
+    detailed_secondary=False,  # True: no simplified separators, deck and dryer (nuclear.py builds the real ones) + steam outlet nozzle neck
+    front_row=False,         # True: tube lattice aligned on the loop 1 mean tube (front row), all tubes drawn
+    hi_res_zone=None,        # (x, y, plan radius): tubes whose inlet leg is inside are built as smooth meshes in "u_tubes_hi"
+)
 
 
 def in_wedge(x, y, margin=0.0):
@@ -474,14 +483,44 @@ def build_sg(mats):
 
     # Lower shell, cone, upper shell, top head (one closed profile of the half section: outer then inner)
     z_cyl = SG_Z_TOP - SG_R_UP
-    outer = [(SG_R_LOW, SG_Z_TS1), (SG_R_LOW, SG_Z_CONE0), (SG_R_UP, SG_Z_CONE1), (SG_R_UP, z_cyl)] \
-        + arc(z_cyl, SG_R_UP, 0, 90, 48)[1:]
-    inner = arc(z_cyl, r_up_in, 90, 0, 48)[:-1] + [(r_up_in, SG_Z_CONE1), (r_low_in, SG_Z_CONE0), (r_low_in, SG_Z_TS1)]
+    detailed = OPTS["detailed_secondary"]
+    z_fw = PL("sg_secondary.feedring_z")
+    r_fw = PL("sg_secondary.feedwater_nozzle_id") / 2
+    if detailed:  # steam outlet: neck forged on the top head, bored through (cut lengthwise by the plane through the axis)
+        r_noz_i = PL("sg_secondary.steam_outlet_nozzle_id") / 2
+        r_neck = r_noz_i + Q("sg.steam_nozzle_wall", 0.16, "steam outlet nozzle neck wall thickness")
+        neck_h = Q("sg.steam_nozzle_height", 0.55, "steam outlet nozzle neck height above the top head")
+        a_o = math.degrees(math.asin(r_neck / SG_R_UP))
+        a_i = math.degrees(math.asin(r_noz_i / r_up_in))
+        outer = [(SG_R_LOW, SG_Z_TS1), (SG_R_LOW, SG_Z_CONE0), (SG_R_UP, SG_Z_CONE1), (SG_R_UP, z_cyl)] \
+            + arc(z_cyl, SG_R_UP, 0, 90 - a_o, 48)[1:] + [(r_neck, SG_Z_TOP + neck_h), (r_noz_i, SG_Z_TOP + neck_h)]
+        inner = arc(z_cyl, r_up_in, 90 - a_i, 0, 48)[:-1] + [(r_up_in, SG_Z_CONE1), (r_low_in, SG_Z_CONE0), (r_low_in, SG_Z_TS1)]
+    else:
+        outer = [(SG_R_LOW, SG_Z_TS1), (SG_R_LOW, SG_Z_CONE0), (SG_R_UP, SG_Z_CONE1), (SG_R_UP, z_cyl)] \
+            + arc(z_cyl, SG_R_UP, 0, 90, 48)[1:]
+        inner = arc(z_cyl, r_up_in, 90, 0, 48)[:-1] + [(r_up_in, SG_Z_CONE1), (r_low_in, SG_Z_CONE0), (r_low_in, SG_Z_TS1)]
     shell = revolve("sg_shell", outer + inner, 192, **sg_frame())
+    if detailed:  # feedwater nozzle: forged boss on the upper shell, bored through (axis along NRM, so the half cut keeps it lengthwise)
+        z_fw = PL("sg_secondary.feedring_z")
+        r_fw = PL("sg_secondary.feedwater_nozzle_id") / 2
+        fw_o = Vector((SG_C.x, SG_C.y, z_fw))
+        boss = revolve("fw_boss", [(0, 0), (r_fw + 0.13, 0), (r_fw + 0.13, 1.3), (0, 1.3)], 96, **axis_frame(fw_o + NRM * (SG_R_UP - 0.4), NRM))
+        bore = revolve("fw_bore", [(0, 0), (r_fw, 0), (r_fw, 3.0), (0, 3.0)], 96, **axis_frame(fw_o + NRM * 1.2, NRM))
+        apply_bool(shell, [boss], "UNION")
+        apply_bool(shell, [bore])
+        for o in (boss, bore):
+            bpy.data.objects.remove(o)
     apply_bool(shell, body_cuts)
 
     def shell_inner(c):
         r = math.hypot(c.x - SG_C.x, c.y - SG_C.y)
+        if detailed and r < r_noz_i + 0.01 and c.z > z_cyl + 0.9 * SG_R_UP:
+            return True
+        if detailed:
+            rel = c - Vector((SG_C.x, SG_C.y, z_fw))
+            along = rel.dot(NRM)
+            if along > 1.3 and math.hypot(rel.dot(ELL), rel.z) < r_fw + 0.012:
+                return True
         if c.z > z_cyl:
             return (c - Vector((SG_C.x, SG_C.y, z_cyl))).length < r_up_in + 0.02
         if c.z > SG_Z_CONE1:
@@ -489,6 +528,8 @@ def build_sg(mats):
         if c.z > SG_Z_CONE0:
             return r < (r_low_in + (r_up_in - r_low_in) * (c.z - SG_Z_CONE0) / (SG_Z_CONE1 - SG_Z_CONE0)) + 0.02
         return r < r_low_in + 0.02
+    if detailed:  # darker inside so the internals read against it
+        m_clad = principled("sg_inner", "#3C434B", 0.55, 0.5)
     finish_mesh(shell, [m_out, m_cut, m_clad], body_cuts, shell_inner, bevel=0.012)
 
     # Tube bundle: dark wrapper volume, with a trench in front of a few rows of real U-tubes
@@ -496,6 +537,9 @@ def build_sg(mats):
     row_dm = pitch * 0.866
     n_rows = int(Q("sg.shown_rows", 4, "number of U-tube rows drawn, parallel to the cut plane"))
     m0 = Q("sg.first_row_offset", 0.024, "distance of the first drawn row behind the cut plane")
+    m_mean = m0 + 1.5 * row_dm  # lane coordinate of the loop 1 mean tube (frozen in data/primary/loop_paths.json)
+    if OPTS["front_row"]:  # the mean tube is the front row, so the camera sees it entirely
+        m0 = m_mean
     m_trench = m0 + (n_rows - 1) * row_dm + 0.03
     r_wrap = Q("sg.bundle_radius", 1.52, "tube bundle radius (wrapper)")
     wrap_low = revolve("wrapper_low", [(0, SG_Z_TS1), (r_wrap, SG_Z_TS1), (r_wrap, z_c), (0, z_c)], 160, **sg_frame())
@@ -513,50 +557,51 @@ def build_sg(mats):
         w.data.materials.append(mats["bundle"])
         smooth_sharp(w)
 
-    # Steam separators and dryer (simplified), only where they are not cut
-    bm = bmesh.new()
-    deck_z = Q("sg.separator_deck_z", 15.6, "primary separator deck height")
-    sep_r = Q("sg.separator_radius", 0.17, "swirl vane separator barrel radius")
-    ring_pitch = 2.0 * sep_r + 0.12
-    count = 0
-    for ring, n in ((0, 1), (1, 6), (2, 12), (3, 18)):
-        for k in range(n):
-            ang = 2 * math.pi * k / max(n, 1) + 0.3 * ring
-            p = SG_C + Vector((math.cos(ang), math.sin(ang), 0)) * (ring * ring_pitch)
-            if (p - SG_C).dot(ELL) < 0.05:
+    if not detailed:
+        # Steam separators and dryer (simplified), only where they are not cut
+        bm = bmesh.new()
+        deck_z = Q("sg.separator_deck_z", 15.6, "primary separator deck height")
+        sep_r = Q("sg.separator_radius", 0.17, "swirl vane separator barrel radius")
+        ring_pitch = 2.0 * sep_r + 0.12
+        count = 0
+        for ring, n in ((0, 1), (1, 6), (2, 12), (3, 18)):
+            for k in range(n):
+                ang = 2 * math.pi * k / max(n, 1) + 0.3 * ring
+                p = SG_C + Vector((math.cos(ang), math.sin(ang), 0)) * (ring * ring_pitch)
+                if (p - SG_C).dot(ELL) < 0.05:
+                    continue
+                revolve_bm(bm, [(0, deck_z), (sep_r, deck_z), (sep_r, deck_z + 1.7), (sep_r + 0.07, deck_z + 1.7),
+                                (sep_r + 0.07, deck_z + 1.86), (0, deck_z + 1.86)], 40, origin=Vector((p.x, p.y, 0)))
+                count += 1
+        seps = obj_from_bm("separators", bm)
+        seps.data.materials.append(m_int)
+        smooth_sharp(seps)
+        deck = revolve("deck", [(0, deck_z - 0.1), (r_up_in + 0.02, deck_z - 0.1), (r_up_in + 0.02, deck_z), (0, deck_z)], 160, **sg_frame())
+        apply_bool(deck, body_cuts)
+        finish_mesh(deck, [m_int, m_cut], body_cuts, None, bevel=0.01)
+        dz0 = Q("sg.dryer_z", 18.15, "dryer bank bottom")
+        bm = bmesh.new()
+        for k in range(-9, 10):
+            off = NRM * (k * 0.22)
+            if abs(k * 0.22) > r_up_in - 0.1:
                 continue
-            revolve_bm(bm, [(0, deck_z), (sep_r, deck_z), (sep_r, deck_z + 1.7), (sep_r + 0.07, deck_z + 1.7),
-                            (sep_r + 0.07, deck_z + 1.86), (0, deck_z + 1.86)], 40, origin=Vector((p.x, p.y, 0)))
-            count += 1
-    seps = obj_from_bm("separators", bm)
-    seps.data.materials.append(m_int)
-    smooth_sharp(seps)
-    deck = revolve("deck", [(0, deck_z - 0.1), (r_up_in + 0.02, deck_z - 0.1), (r_up_in + 0.02, deck_z), (0, deck_z)], 160, **sg_frame())
-    apply_bool(deck, body_cuts)
-    finish_mesh(deck, [m_int, m_cut], body_cuts, None, bevel=0.01)
-    dz0 = Q("sg.dryer_z", 18.15, "dryer bank bottom")
-    bm = bmesh.new()
-    for k in range(-9, 10):
-        off = NRM * (k * 0.22)
-        if abs(k * 0.22) > r_up_in - 0.1:
-            continue
-        half_len = math.sqrt(max(r_up_in ** 2 - (k * 0.22) ** 2, 0.01)) - 0.05
-        c0 = SG_C + off
-        verts = [c0 + ELL * (-half_len) + Vector((0, 0, dz0)), c0 + ELL * half_len + Vector((0, 0, dz0)),
-                 c0 + ELL * half_len + Vector((0, 0, dz0 + 0.55)), c0 + ELL * (-half_len) + Vector((0, 0, dz0 + 0.55))]
-        bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation(c0 + Vector((0, 0, dz0 + 0.275)))
-                              @ Matrix.Rotation(math.radians(PLATE_AZ), 4, "Z")
-                              @ Matrix.Diagonal((2 * half_len, 0.035, 0.55, 1)))
-    dry = obj_from_bm("dryer", bm)
-    dry.data.materials.append(m_int)
-    # remove the part of the separators / dryer in the cut half by a boolean with the same cutter
-    apply_bool(seps, body_cuts)
-    apply_bool(dry, body_cuts)
-    for o in (seps, dry):
-        o.modifiers.clear()
-        smooth_sharp(o)
-        o.data.materials.clear()
-        o.data.materials.append(m_int)
+            half_len = math.sqrt(max(r_up_in ** 2 - (k * 0.22) ** 2, 0.01)) - 0.05
+            c0 = SG_C + off
+            verts = [c0 + ELL * (-half_len) + Vector((0, 0, dz0)), c0 + ELL * half_len + Vector((0, 0, dz0)),
+                     c0 + ELL * half_len + Vector((0, 0, dz0 + 0.55)), c0 + ELL * (-half_len) + Vector((0, 0, dz0 + 0.55))]
+            bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation(c0 + Vector((0, 0, dz0 + 0.275)))
+                                  @ Matrix.Rotation(math.radians(PLATE_AZ), 4, "Z")
+                                  @ Matrix.Diagonal((2 * half_len, 0.035, 0.55, 1)))
+        dry = obj_from_bm("dryer", bm)
+        dry.data.materials.append(m_int)
+        # remove the part of the separators / dryer in the cut half by a boolean with the same cutter
+        apply_bool(seps, body_cuts)
+        apply_bool(dry, body_cuts)
+        for o in (seps, dry):
+            o.modifiers.clear()
+            smooth_sharp(o)
+            o.data.materials.clear()
+            o.data.materials.append(m_int)
 
     # Real U-tubes of the shown rows (steel), the chosen ones glow with the stream material
     tube_info = build_tubes(mats, z_c, a_max, pitch, row_dm, n_rows, m0)
@@ -565,8 +610,9 @@ def build_sg(mats):
         bpy.data.objects.remove(c.obj)
     for o in bores + necks + [hcyl]:
         bpy.data.objects.remove(o)
-    return dict(z_c=z_c, a_max=a_max, pitch=pitch, row_dm=row_dm, n_rows=n_rows, m0=m0, a_in=a_in, a_out=a_out,
-                e_in=e_in, e_out=e_out, c_head=c_head, r_head_in=SG_R_HEAD_IN, tubes=tube_info)
+    return dict(z_c=z_c, a_max=a_max, pitch=pitch, row_dm=row_dm, n_rows=n_rows, m0=m0, m_mean=m_mean, a_in=a_in, a_out=a_out,
+                e_in=e_in, e_out=e_out, c_head=c_head, r_head_in=SG_R_HEAD_IN, tubes=tube_info, z_cyl=z_cyl,
+                r_up_in=r_up_in, r_low_in=r_low_in, r_wrap=r_wrap, m_trench=m_trench)
 
 
 def u_tube_points(a, m, z_c, z_base, step=0.2):
@@ -587,11 +633,18 @@ def build_tubes(mats, z_c, a_max, pitch, row_dm, n_rows, m0):
     lane = Q("sg.tube_lane_half_width", 0.12, "half width of the central tube lane (smallest U-bend radius)")
     z_base = SG_Z_TS1 - 0.04
     bm = bmesh.new()
+    bm_hi = bmesh.new()
+    zone = OPTS["hi_res_zone"]
     lattice = []
+    if OPTS["front_row"]:  # lattice nodes include a = SG_UBEND_MEAN on row 0 (the mean tube)
+        a_ref = SG_UBEND_MEAN
+        a_first = a_ref - math.floor((a_ref - lane) / pitch) * pitch
     for j in range(n_rows):
         m = m0 + j * row_dm
-        off = (pitch / 2) if j % 2 else 0.0
-        a = lane + off
+        if OPTS["front_row"]:
+            a = a_first + (pitch / 2 if j % 2 else 0.0)
+        else:
+            a = lane + ((pitch / 2) if j % 2 else 0.0)
         while math.hypot(a, m) < a_max + 0.02 and a < a_max:
             lattice.append((a, m, j))
             a += pitch
@@ -602,16 +655,40 @@ def build_tubes(mats, z_c, a_max, pitch, row_dm, n_rows, m0):
         row = [1, 2, 0, 3, 2, 1, 3, 0, 2][k % 9] % n_rows
         best = min((t for t in lattice if t[2] == row and t[:2] not in chosen.values()), key=lambda t: abs(t[0] - ta))
         chosen[k] = best[:2]
-    chosen_set = set(chosen.values())
+    streams_on = OPTS["streams"] if OPTS["streams"] is not None else ("--no-streams" not in ARGS)
+    chosen_set = set(chosen.values()) if streams_on else set()
     for a, m, j in lattice:
         if (a, m) in chosen_set:
+            continue
+        p_in = SG_C + NRM * a + ELL * m
+        if zone is not None and math.hypot(p_in.x - zone[0], p_in.y - zone[1]) < zone[2]:
+            pts = resample_uniform(u_tube_points(a, m, z_c, z_base), 0.03)  # smooth tubes, seen at a few centimeters
+            tube_bm(bm_hi, thin_straight(pts), TUBE_OD / 2, 40)
             continue
         pts = resample_uniform(u_tube_points(a, m, z_c, z_base), 0.12)
         tube_bm(bm, pts, TUBE_OD / 2, 8)
     ob = obj_from_bm("u_tubes", bm)
     ob.data.materials.append(mats["tube"])
     smooth_sharp(ob)
+    if zone is not None:
+        hi = obj_from_bm("u_tubes_hi", bm_hi)
+        hi.data.materials.append(mats["tube"])
+        smooth_sharp(hi)
+    else:
+        bm_hi.free()
     return chosen
+
+
+def thin_straight(pts, tol=1e-6):
+    """Drop interior points of straight runs (keeps corners): smooth tubes with few rings."""
+    out = [pts[0]]
+    for i in range(1, len(pts) - 1):
+        d0 = (pts[i] - pts[i - 1]).normalized()
+        d1 = (pts[i + 1] - pts[i]).normalized()
+        if (d1 - d0).length > 1e-4:
+            out.append(pts[i])
+    out.append(pts[-1])
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -887,7 +964,7 @@ def build_scene():
         pump = build_pump(mats, face_h, disch)
     disch = (Vector(COLD[0]) - Vector((PUMP_C.x, PUMP_C.y, COLD[0][2]))).normalized()
 
-    if "--no-streams" not in ARGS:
+    if (OPTS["streams"] if OPTS["streams"] is not None else "--no-streams" not in ARGS):
         build_streams(mats, hot, cross, cold, sg, pump, disch)
     return sc, hot, cross, cold, sg, pump
 
@@ -980,7 +1057,7 @@ def centerline_paths(hot, cross, cold, sg, pump_info):
     a_t = SG_UBEND_MEAN
     leg = 0.5 * (SG_TUBE_LEN - math.pi * a_t)
     z_c_mean = SG_Z_TS1 + leg
-    m_t = sg["m0"] + sg["row_dm"] * 1.5
+    m_t = sg["m_mean"]
     p_in = SG_C + NRM * a_t + ELL * m_t
     p_out = SG_C - NRM * a_t + ELL * m_t
     h_end = hot.pts[-1]
