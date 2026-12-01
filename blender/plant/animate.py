@@ -1,0 +1,705 @@
+"""Whole plant film scene: build_plant() + molecules, trails, relay pulse, module rigs, driven per frame by out/video/plan.json.
+
+Run (see render_video.sh):
+  blender -b --factory-startup -P blender/plant/animate.py -- --frames 100,200 --raw out/video/test [--percent 40] [--samples 16]
+  blender -b --factory-startup -P blender/plant/animate.py -- --range A B [--step K] --raw out/video/raw [--skip-existing]
+  blender -b --factory-startup -P blender/plant/animate.py -- --check          molecule hidden by a wall? (out/video/occlusion.json)
+  blender -b --factory-startup -P blender/plant/animate.py -- --poster out/video/poster_raw.png
+Everything is driven per frame from Python (no keyframes): a frame never depends on the previous one, so any range can be rendered
+by any instance. Code and comments in English.
+"""
+import json
+import math
+import os
+import sys
+import time
+
+os.environ["PLANT_NO_MAIN"] = "1"    # build_plant.py must not run its own main()
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import bpy  # noqa: E402
+from mathutils import Vector  # noqa: E402
+
+import build_plant as BP  # noqa: E402
+import common as C  # noqa: E402
+import lib3d as L3  # noqa: E402
+from tracks import load_tracks  # noqa: E402
+
+ROOT = C.ROOT
+ARGV = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+
+
+def opt(name, default=None):
+    return ARGV[ARGV.index(name) + 1] if name in ARGV else default
+
+
+W, H = 2160, 2700
+SENSOR_H = 36.0
+PLAN_PATH = os.path.join(ROOT, "out", "video", "plan.json")
+TRACKS = load_tracks()
+SLOT = {"m1": 0, "m2": 1, "m3": 2}
+MOL_FRAC = 0.015            # diameter of the molecule point, as a fraction of the frame height
+RIM_VAPOR, RIM_DROP = 2.3, 1.8
+TRAIL_PX = 230.0            # length of the comet trail on screen (px of the 2700 px frame)
+OTHER_LOOP = ["sg_loop", "pump_loop", "pipes_loop", "supports_loop", "pressurizer", "surge_line", "deck", "compartment_walls"]
+OTHER_LOOP_FADE = (16.2, 17.9)   # loops 2 to 4 dissolve while the dive enters the containment
+NO_INTERIORS = ("nuclear_interior", "nuclear_detail", "turbine_interior", "turbine_detail", "turbine_rotor", "loop1")
+PROFILE_HIDE = {
+    "ext": NO_INTERIORS,
+    "all": (),
+    "inner": ("nuclear_exterior", "turbine_exterior", "site_plume"),
+    "tower": ("nuclear_", "turbine_exterior", "site_plume"),
+}
+ST = {}      # handles
+
+
+def log(*a):
+    print(f"[animate {time.time() - ST.get('t0', time.time()):7.1f}s]", *a, flush=True)
+
+
+# ---------------------------------------------------------------------------
+# Scene
+# ---------------------------------------------------------------------------
+def emission_mat(name, hexc, strength):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    em = nt.nodes.new("ShaderNodeEmission")
+    em.inputs["Color"].default_value = (*L3.hex_lin(hexc), 1.0)
+    em.inputs["Strength"].default_value = strength
+    nt.links.new(em.outputs[0], out.inputs["Surface"])
+    return m, em
+
+
+def ico(name, subdiv, col):
+    import bmesh
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=subdiv, radius=1.0)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
+    ob = bpy.data.objects.new(name, me)
+    col.objects.link(ob)
+    ob.visible_shadow = False
+    return ob
+
+
+def make_module_rigs():
+    """Light linking sets: nuclear, turbine and site interiors each get their own copy of the studio rig, so that the reveal can
+    light the circuits one after the other. After the reveal the original rig lights everything (BP receivers) and the copies are off."""
+    recv = {}
+    for mod in ("nuclear", "turbine", "site"):
+        col = bpy.data.collections.new(f"recv_{mod}")
+        recv[mod] = col
+    for ob in bpy.data.objects:
+        if ob.type != "MESH":
+            continue
+        names = [c.name for c in ob.users_collection]
+        base = not any(n.split("_")[0] in BP.MODULES for n in names)
+        for mod in recv:
+            if any(n.startswith(mod + "_") and n.endswith(("_interior", "_detail", "_rotor")) for n in names) or (mod == "nuclear" and base):
+                recv[mod].objects.link(ob)
+    BP.link_rig_to_interiors(True)
+    ST["recv"] = recv
+    ST["recv_all"] = bpy.data.collections["plant_interior_receivers"]
+    sets = {"nuclear": [bpy.data.objects[n] for n in BP.RIG_NAMES]}
+    col = BP.STATE["rig_collection"]
+    for mod in ("turbine", "site"):
+        obs = []
+        for n in BP.RIG_NAMES:
+            src = bpy.data.objects[n]
+            ld = src.data.copy()
+            ld.name = f"{n}_{mod}"
+            ob = bpy.data.objects.new(ld.name, ld)
+            col.objects.link(ob)
+            ob.visible_camera = False
+            ob.light_linking.receiver_collection = recv[mod]
+            obs.append(ob)
+        sets[mod] = obs
+    ST["rig_sets"] = sets
+
+
+def make_molecules():
+    mols = [BP.STATE["molecules"][0], BP.STATE["molecules"][1], BP.Molecule(tag="_c")]
+    tm = L3.stream_material()
+    ST["trails"] = []
+    col = bpy.data.collections.new("plant_trails")
+    bpy.context.scene.collection.children.link(col)
+    for i in range(3):
+        me = bpy.data.meshes.new(f"trail{i}")
+        ob = bpy.data.objects.new(f"trail{i}", me)
+        col.objects.link(ob)
+        me.materials.append(tm)
+        ob.visible_shadow = False
+        ST["trails"].append(ob)
+    pm, pem = emission_mat("pulse", C.PLANT["heat_relay"], 22.0)
+    ST["pulse"] = ico("pulse", 3, col)
+    ST["pulse"].data.materials.append(pm)
+    ST["pulse"].hide_render = True
+    ST["pulse_em"] = pem
+    ST["mols"] = mols
+    for m in mols:
+        m.hide(True)
+
+
+def build():
+    ST["t0"] = time.time()
+    samples = int(opt("--samples", 64))
+    R = BP.build_plant("exterior", samples=samples, res=(W, H))
+    sc = bpy.context.scene
+    sc.render.resolution_percentage = int(opt("--percent", 100))
+    sc.render.image_settings.color_depth = "8"
+    sc.render.image_settings.compression = 15
+    sc.render.dither_intensity = 1.0
+    ST["sc"], ST["cam"] = sc, BP.STATE["cam"]
+    make_molecules()
+    make_module_rigs()
+    prepare_fades()
+    ST["rotors"] = [(ob, ob.rotation_euler.copy()) for ob in bpy.data.collections["turbine_rotor"].objects]
+    ST["cur_prof"] = None
+    ST["cur_cher"] = None
+    ST["cur_rt"] = None
+    ST["cur_shadows"] = None
+    ST["cur_recv"] = None
+    log("scene ready")
+    return R
+
+
+def prepare_fades():
+    """Reveal objects (module shells) and the other loops get the dithered fade material and a 'fade' property."""
+    BP.prepare_reveal()
+    ST["shells"] = {}
+    for mod in ("nuclear", "turbine", "site"):
+        col = bpy.data.collections.get(f"{mod}_exterior_removable")
+        ST["shells"][mod] = [o for o in col.all_objects if o.type == "MESH"] if col else []
+    others = [o for o in bpy.data.objects if o.type == "MESH" and o.name.startswith(tuple(OTHER_LOOP))]
+    for ob in others:
+        if "fade" not in ob:
+            ob["fade"] = 0.0
+            for slot in ob.material_slots:
+                if slot.material is not None:
+                    slot.material = BP._fade_material(slot.material)
+    ST["others"] = others
+    log(f"shells {sum(len(v) for v in ST['shells'].values())}, other loop objects {len(others)}")
+
+
+# ---------------------------------------------------------------------------
+# Per frame
+# ---------------------------------------------------------------------------
+def set_fades(rec):
+    t = rec["t"]
+    for mod, objs in ST["shells"].items():
+        f = rec["reveal"][mod]
+        for ob in objs:
+            if ob.get("fade") != f:
+                ob["fade"] = f
+            gone = f >= 1.0
+            if ob.hide_render != gone:
+                ob.hide_render = gone
+    a, b = OTHER_LOOP_FADE
+    f = min(max((t - a) / (b - a), 0.0), 1.0)
+    for ob in ST["others"]:
+        ob["fade"] = f
+        ob.hide_render = f >= 1.0 or rec["prof"] == "ext"
+
+
+def set_profile(rec):
+    prof = rec["prof"]
+    if prof != ST["cur_prof"]:
+        BP.set_visibility(None, PROFILE_HIDE[prof])
+        ST["cur_prof"] = prof
+        log("profile", prof)
+
+
+def set_lights(rec):
+    r = rec["rig"]
+    cam = Vector(rec["cam"])
+    tgt = Vector(rec["tgt"])
+    d = cam - tgt
+    az = math.degrees(math.atan2(d.y, d.x))
+    layout = BP.rig_layout(tgt, az, r["scale"], cam)
+    sets = ST["rig_sets"]
+    mods = dict(zip(("nuclear", "turbine", "site"), r["mods"]))
+    linked_all = r["linked_all"]
+    recv = ST["recv_all"] if linked_all else ST["recv"]["nuclear"]
+    for name, ob in zip(BP.RIG_NAMES, sets["nuclear"]):
+        loc, aim, size, size_y, power = layout[name]
+        ob.location = loc
+        ob.rotation_euler = (Vector(aim) - loc).to_track_quat("-Z", "Y").to_euler("XYZ", ob.rotation_euler)
+        ob.data.size, ob.data.size_y = size, size_y
+        ob.data.energy = power * r["scale"] ** 2 * r["gain"] * mods["nuclear"] * r["on"]
+        if ST["cur_recv"] != linked_all:
+            ob.light_linking.receiver_collection = recv
+    ST["cur_recv"] = linked_all
+    for mod in ("turbine", "site"):
+        for name, ob in zip(BP.RIG_NAMES, sets[mod]):
+            on = (not linked_all) and mods[mod] > 0.0
+            ob.hide_render = not on
+            if not on:
+                continue
+            loc, aim, size, size_y, power = layout[name]
+            ob.location = loc
+            ob.rotation_euler = (Vector(aim) - loc).to_track_quat("-Z", "Y").to_euler("XYZ", ob.rotation_euler)
+            ob.data.size, ob.data.size_y = size, size_y
+            ob.data.energy = power * r["scale"] ** 2 * r["gain"] * mods[mod] * r["on"]
+
+
+def set_camera(rec):
+    cam = ST["cam"]
+    cam.location = Vector(rec["cam"])
+    L3.look_at(cam, Vector(rec["tgt"]))
+    cam.data.lens = rec["lens"]
+    cam.data.shift_y = rec["shift"]
+    c0, c1 = BP.clip_for(rec["dist"])
+    cam.data.clip_start, cam.data.clip_end = min(c0, 0.5), c1     # never clip the road under the street camera
+
+
+def track_trail(ob, name, sim, length_m, radius, cam, lift_fn):
+    """Tapered comet tube behind the molecule along its path (by arclength), colored by temperature, fading to nothing at the tail."""
+    tr = TRACKS[name]
+    s_head = tr.s_at(sim)
+    length_m = min(length_m, s_head)
+    if length_m < 1e-6:
+        ob.hide_render = True
+        return
+    ob.hide_render = False
+    n = 28
+    pts, tmps = [], []
+    for i in range(n + 1):
+        s = s_head - length_m * (i / n) ** 1.3
+        pts.append(Vector(tr.pos_at_s(s)))
+        tmps.append(tr.temp_at(tr.t_at_s(s)))
+    pts = [p + (cam - p).normalized() * lift_fn(p) for p in pts]
+    sides = 8
+    verts, faces, cols, fades = [], [], [], []
+    cum = [0.0]
+    for a, b in zip(pts, pts[1:]):
+        cum.append(cum[-1] + (b - a).length)
+    total = max(cum[-1], 1e-9)
+    nrm = None
+    for i in range(n + 1):
+        a, b = pts[max(i - 1, 0)], pts[min(i + 1, n)]
+        tg = b - a
+        tg = tg.normalized() if tg.length > 1e-12 else Vector((1, 0, 0))
+        if nrm is None:
+            ref = Vector((0, 0, 1)) if abs(tg.z) < 0.9 else Vector((1, 0, 0))
+            nrm = tg.cross(ref).normalized()
+        nrm = (nrm - tg * nrm.dot(tg))
+        nrm = nrm.normalized() if nrm.length > 1e-9 else tg.orthogonal().normalized()
+        bi = tg.cross(nrm)
+        k = cum[i] / total
+        r = radius * (1.0 - k) ** 0.8 * 0.55
+        c = C.temp_color_lin(tmps[i])
+        for j in range(sides):
+            ang = 2 * math.pi * j / sides
+            verts.append(pts[i] + (nrm * math.cos(ang) + bi * math.sin(ang)) * r)
+            cols.extend((*c, 1.0))
+            fades.append((1.0 - k) ** 1.4)
+    for i in range(n):
+        for j in range(sides):
+            j2 = (j + 1) % sides
+            faces.append((i * sides + j, i * sides + j2, (i + 1) * sides + j2, (i + 1) * sides + j))
+    me = ob.data
+    me.clear_geometry()
+    me.from_pydata([tuple(v) for v in verts], [], faces)
+    me.update()
+    for nm in ("temp_col", "fade", "glow"):
+        if nm in me.attributes:
+            me.attributes.remove(me.attributes[nm])
+    a = me.attributes.new("temp_col", "FLOAT_COLOR", "POINT")
+    a.data.foreach_set("color", cols)
+    a = me.attributes.new("fade", "FLOAT", "POINT")
+    a.data.foreach_set("value", fades)
+    a = me.attributes.new("glow", "FLOAT", "POINT")
+    a.data.foreach_set("value", [2.4] * len(verts))
+    me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
+
+
+def set_molecules(rec):
+    cam = Vector(rec["cam"])
+    lens = rec["lens"]
+    tv = (SENSOR_H / 2.0) / lens
+    drawn = set()
+    for m in rec["mols"]:
+        name = m["id"]
+        i = SLOT[name]
+        tr = TRACKS[name]
+        sim = m["sim"]
+        pos = Vector(tr.pos(sim))
+        phase = tr.phase_at(sim)
+        d = max((pos - cam).length, 1e-6)
+        frac = MOL_FRAC * (0.8 if d > 300 else 1.0) * m["vis"]
+        mol = ST["mols"][i]
+        mol.hide(False)
+        k = min(0.6, 0.12 * d)                      # drawn a little closer to the camera at the same screen size
+        p = pos + (cam - pos).normalized() * k
+        r = frac * d * tv * (d - k) / d
+        mol.core.location = p
+        mol.core.scale = (r, r, r)
+        rim = 0.0
+        if phase == 1:
+            rim = RIM_VAPOR
+        elif phase == 2:
+            rim = RIM_DROP
+        if m.get("drop") is not None and phase in (1, 2):
+            rim = RIM_VAPOR + (RIM_DROP - RIM_VAPOR) * m["drop"]
+        rim *= m.get("born", 1.0)
+        mol.rim.location = p
+        mol.rim.scale = (max(r * rim, 1e-7),) * 3
+        mol.rim.hide_render = rim <= 0.05
+        # trail
+        wpp = d * tv / (H / 2.0)                     # world meters per frame pixel at the molecule
+
+        def lift_fn(q, cam=cam):
+            dd = (cam - q).length
+            return min(0.6, 0.12 * dd)
+        track_trail(ST["trails"][i], name, sim, TRAIL_PX * wpp * m["vis"] * (0.6 if m.get("lap") else 1.0), r, cam, lift_fn)
+        drawn.add(i)
+    for i in range(3):
+        if i not in drawn:
+            ST["mols"][i].hide(True)
+            ST["trails"][i].hide_render = True
+    # relay pulse: one warm point crossing the wall from the old molecule to the new one
+    pu = rec.get("pulse")
+    ob = ST["pulse"]
+    if pu:
+        a = Vector(TRACKS[pu["src"]].pos(pu["src_sim"]))
+        b = Vector(TRACKS[pu["dst"]].pos(pu["dst_sim"]))
+        u = pu["u"]
+        e = u * u * (3 - 2 * u)
+        q = a + (b - a) * e
+        d = max((q - cam).length, 1e-6)
+        k = min(0.6, 0.12 * d)
+        q = q + (cam - q).normalized() * (k + 0.004)
+        env = math.sin(math.pi * u) ** 0.7
+        r = 0.011 * d * tv * env * (d - k) / d
+        ob.hide_render = r < 1e-7
+        ob.location = q
+        ob.scale = (max(r, 1e-7),) * 3
+    else:
+        ob.hide_render = True
+
+
+def set_rotors(rec):
+    for ob, base in ST["rotors"]:
+        ob.rotation_euler = (base.x + rec["rotor"], base.y, base.z)
+
+
+def set_frame(rec):
+    sc = ST["sc"]
+    set_profile(rec)
+    set_fades(rec)
+    BP.set_look(dict(exterior=rec["look"], glare=1.2, plume_drift=rec["drift"]))
+    if ST["cur_cher"] != rec["cher"]:
+        BP.set_cherenkov(rec["cher"])
+        ST["cur_cher"] = rec["cher"]
+    if ST["cur_rt"] != rec["rt"]:
+        BP.set_raytracing(bool(rec["rt"]))
+        ST["cur_rt"] = rec["rt"]
+    sh = rec["shadows"]
+    if ST["cur_shadows"] != (sh > 0):
+        BP.set_lamp_shadows(True if sh > 0 else False)
+        ST["cur_shadows"] = sh > 0
+    if sh > 0:
+        BP.set_lamp_shadows(sh, Vector(rec["cam"]))
+    set_camera(rec)
+    set_lights(rec)
+    set_molecules(rec)
+    set_rotors(rec)
+    sc.frame_set(1)
+
+
+def render_frames(plan, frames, raw, skip):
+    sc = ST["sc"]
+    os.makedirs(raw, exist_ok=True)
+    t_all = time.time()
+    n = 0
+    for f in frames:
+        path = os.path.join(raw, f"raw_{f:04d}.png")
+        if skip and os.path.exists(path):
+            continue
+        set_frame(plan["frames"][f])
+        sc.render.filepath = path
+        t0 = time.time()
+        bpy.ops.render.render(write_still=True)
+        n += 1
+        print(f"[animate] frame {f} ({f / plan['meta']['fps']:.2f}s) {time.time() - t0:.2f}s", flush=True)
+    if n:
+        print(f"[animate] {n} frames, {(time.time() - t_all) / n:.2f}s per frame", flush=True)
+
+
+# ---------------------------------------------------------------------------
+# Visibility check (ray cast from the camera to the molecule)
+# ---------------------------------------------------------------------------
+IGNORE_PREFIX = ("molecule", "trail", "pulse")
+IGNORE_PARTS = ("cherenkov", "bubble", "droplet", "water", "film", "plume")   # volumes and thin transparent details
+
+
+def mirror_viewport():
+    """Ray casts use the viewport visibility: copy the render visibility (collections and objects)."""
+    for c in bpy.data.collections:
+        c.hide_viewport = c.hide_render
+    for ob in bpy.data.objects:
+        ob.hide_viewport = ob.hide_render
+
+
+def check_occlusion(plan):
+    sc = ST["sc"]
+    meta = plan["meta"]
+    fr = plan["frames"]
+    res = {}
+    stats = {}
+    last_state = None
+    counts = {}
+    for t0, t1, name in meta["follow"]:
+        a, b = int(round(t0 * meta["fps"])), int(round(t1 * meta["fps"]))
+        n = bad = 0
+        who = {}
+        for f in range(a, min(b, len(fr) - 1) + 1):
+            rec = fr[f]
+            ms = [m for m in rec["mols"] if m["id"] == name and not m.get("lap")]
+            if not ms or ms[0]["vis"] < 0.5:
+                continue
+            state = (rec["prof"], tuple(sorted(rec["reveal"].items())), round(min(max((rec["t"] - OTHER_LOOP_FADE[0]) / (OTHER_LOOP_FADE[1] - OTHER_LOOP_FADE[0]), 0), 1), 1))
+            set_profile(rec)
+            set_fades(rec)
+            if state != last_state:
+                mirror_viewport()
+                for nm in list(bpy.data.objects.keys()):
+                    if nm.startswith(IGNORE_PREFIX):
+                        bpy.data.objects[nm].hide_viewport = True
+                last_state = state
+                bpy.context.view_layer.update()
+            dg = bpy.context.evaluated_depsgraph_get()
+            cam = Vector(rec["cam"])
+            m = ms[0]
+            tr = TRACKS[name]
+            pos = Vector(tr.pos(m["sim"]))
+            pos = pos + (cam - pos).normalized() * min(0.6, 0.12 * (cam - pos).length)   # the molecule is drawn lifted toward the camera
+            dirv = pos - cam
+            dist = dirv.length
+            if dist < 1e-4:
+                continue
+            dirn = dirv.normalized()
+            o = cam.copy()
+            remaining = dist - 1e-3 - 0.01 * dist
+            hit = None
+            for _ in range(6):
+                ok, loc, nrm, idx, ob, mat = sc.ray_cast(dg, o, dirn, distance=remaining)
+                if not ok:
+                    break
+                if ob.name.startswith(IGNORE_PREFIX) or any(k in ob.name for k in IGNORE_PARTS):
+                    step = (loc - o).length + 1e-4
+                    o = loc + dirn * 1e-4
+                    remaining -= step
+                    if remaining <= 0:
+                        break
+                    continue
+                hit = ob.name
+                break
+            n += 1
+            res[f] = hit
+            if hit:
+                bad += 1
+                who[hit] = who.get(hit, 0) + 1
+            if f % 100 == 0:
+                print("[check]", name, f, hit, flush=True)
+        stats[name] = dict(frames=n, hidden=bad, who=who)
+        print(f"[check] {name}: {n} frames, wall between camera and molecule {bad} ({100 * bad / max(n, 1):.1f} %), blockers {who}", flush=True)
+    json.dump(dict(stats=stats, frames=res), open(os.path.join(ROOT, "out", "video", "occlusion.json"), "w"))
+
+
+# ---------------------------------------------------------------------------
+# Camera optimizer: per follow frame, candidate orbit offsets (azimuth, elevation, distance scale) tested by ray casts, then a
+# Viterbi pass picks a smooth sequence that keeps the molecule visible and stays close to the keyed camera.
+# ---------------------------------------------------------------------------
+DAZ = list(range(-90, 91, 6))
+DEL = [-10.0, 0.0, 10.0, 20.0, 30.0]
+DSC = [1.0, 0.7, 0.5, 0.35]
+
+
+def sph(az_deg, el_deg):
+    a, e = math.radians(az_deg), math.radians(el_deg)
+    return Vector((math.cos(e) * math.cos(a), math.cos(e) * math.sin(a), math.sin(e)))
+
+
+def blocked(sc, dg, cam, pos):
+    dirv = pos - cam
+    dist = dirv.length
+    if dist < 1e-4:
+        return False
+    dirn = dirv.normalized()
+    o = cam.copy()
+    remaining = dist - 1e-3 - 0.01 * dist
+    for _ in range(6):
+        ok, loc, nrm, idx, ob, mat = sc.ray_cast(dg, o, dirn, distance=remaining)
+        if not ok:
+            return False
+        if ob.name.startswith(IGNORE_PREFIX) or any(k in ob.name for k in IGNORE_PARTS):
+            step = (loc - o).length + 1e-4
+            o = loc + dirn * 1e-4
+            remaining -= step
+            if remaining <= 0:
+                return False
+            continue
+        return True
+    return False
+
+
+def optimize(plan, only=None, stride=2):
+    import numpy as np
+    sc = ST["sc"]
+    meta, fr = plan["meta"], plan["frames"]
+    na, ne, nd = len(DAZ), len(DEL), len(DSC)
+    out = {}
+    last_state = None
+    for t0, t1, name in meta["follow"]:
+        if only and name != only:
+            continue
+        a, b = int(round(t0 * meta["fps"])), int(round(t1 * meta["fps"]))
+        fs_all = []
+        for f in range(a, min(b, len(fr) - 1) + 1):
+            ms = [m for m in fr[f]["mols"] if m["id"] == name and not m.get("lap")]
+            if ms and ms[0]["vis"] > 0.05:
+                fs_all.append(f)
+        if not fs_all:
+            continue
+        fs = fs_all[::stride]
+        if fs[-1] != fs_all[-1]:
+            fs.append(fs_all[-1])
+        unary = np.zeros((len(fs), na, ne, nd))
+        for k, f in enumerate(fs):
+            rec = fr[f]
+            state = (rec["prof"], tuple(sorted(rec["reveal"].items())))
+            set_profile(rec)
+            set_fades(rec)
+            if state != last_state:
+                mirror_viewport()
+                for nm in list(bpy.data.objects.keys()):
+                    if nm.startswith(IGNORE_PREFIX):
+                        bpy.data.objects[nm].hide_viewport = True
+                last_state = state
+                bpy.context.view_layer.update()
+            dg = bpy.context.evaluated_depsgraph_get()
+            m = [m for m in rec["mols"] if m["id"] == name][0]
+            pos0 = Vector(TRACKS[name].pos(m["sim"]))
+            cam0 = Vector(rec["cam"])
+            pos_t = Vector(rec["pos_t"])
+            az0, el0, dist0 = rec["az"], rec["el"], rec["kdist"]
+            for i, da in enumerate(DAZ):
+                for j, de in enumerate(DEL):
+                    e1 = min(max(el0 + de, -5.0), 80.0)
+                    for l, ds in enumerate(DSC):
+                        cam = pos_t + sph(az0 + da, e1) * (dist0 * ds)
+                        dd = (cam - pos0).length
+                        pos = pos0 + (cam - pos0).normalized() * min(0.6, 0.12 * dd)
+                        if blocked(sc, dg, cam, pos):
+                            unary[k, i, j, l] = 40.0
+            if k % 100 == 0:
+                print(f"[opt] {name} frame {f} clear candidates {int((unary[k] == 0).sum())}/{na * ne * nd}", flush=True)
+        # deviation from the keyed camera and the Viterbi pass
+        ia, ie, il = np.meshgrid(np.arange(na), np.arange(ne), np.arange(nd), indexing="ij")
+        daz = np.array(DAZ)[ia]
+        dev = (daz / 40.0) ** 2 + ((np.array(DEL)[ie]) / 25.0) ** 2 + (np.log(np.array(DSC)[il]) / 0.7) ** 2
+        cost = unary[0] + dev
+        back = []
+        offs = [(x, y, z) for x in (-1, 0, 1) for y in (-1, 0, 1) for z in (-1, 0, 1)]
+        for k in range(1, len(fs)):
+            best = np.full((na, ne, nd), 1e9)
+            arg = np.zeros((na, ne, nd), dtype=np.int8)
+            for oi, (dx, dy, dz) in enumerate(offs):
+                shifted = np.full((na, ne, nd), 1e9)
+                src = cost[max(0, -dx):na - max(0, dx), max(0, -dy):ne - max(0, dy), max(0, -dz):nd - max(0, dz)]
+                shifted[max(0, dx):na - max(0, -dx), max(0, dy):ne - max(0, -dy), max(0, dz):nd - max(0, -dz)] = src
+                c = shifted + 0.35 * (abs(dx) + abs(dy) + abs(dz))
+                better = c < best
+                best[better] = c[better]
+                arg[better] = oi
+            back.append(arg)
+            cost = best + unary[k] + dev * 0.3
+        # force the nominal camera at both ends of the follow (continuity with the keyed camera)
+        ends = np.full((na, ne, nd), 1e6)
+        i0, j0, l0 = DAZ.index(0), DEL.index(0.0), 0
+        ends[i0, j0, l0] = 0.0
+        idx = np.unravel_index(np.argmin(cost + ends), cost.shape)
+        seq = [idx]
+        for k in range(len(fs) - 2, -1, -1):
+            dx, dy, dz = offs[int(back[k][idx])]
+            idx = (idx[0] - dx, idx[1] - dy, idx[2] - dz)
+            seq.append(idx)
+        seq = seq[::-1]
+        ok = sum(1 for k, s in enumerate(seq) if unary[k][s] == 0)
+        print(f"[opt] {name}: {len(fs)} frames, clear after optimization {ok} ({100 * ok / len(fs):.1f} %)", flush=True)
+        vals = np.array([[DAZ[q[0]], DEL[q[1]], math.log(DSC[q[2]])] for q in seq])
+        for f in fs_all:       # linear interpolation for the frames that were skipped
+            v = [float(np.interp(f, fs, vals[:, c])) for c in range(3)]
+            out[f] = [v[0], v[1], math.exp(v[2])]
+    name_out = "cam_adjust.json" if not only else f"cam_adjust_{only}.json"
+    json.dump(out, open(os.path.join(ROOT, "out", "video", name_out), "w"))
+
+
+def free_stills(plan):
+    sc = ST["sc"]
+    rec0 = plan["frames"][int(float(opt("--t", 80.0)) * 30)]
+    raw = opt("--raw", os.path.join(ROOT, "out", "video", "test"))
+    os.makedirs(raw, exist_ok=True)
+    for i, spec in enumerate(opt("--free").split(";")):
+        v = [float(x) for x in spec.split(",")]
+        rec = json.loads(json.dumps(rec0))
+        tgt = Vector(v[:3])
+        az, el, dist, lens = math.radians(v[3]), math.radians(v[4]), v[5], v[6]
+        cam = tgt + Vector((math.cos(az) * math.cos(el), math.sin(az) * math.cos(el), math.sin(el))) * dist
+        rec.update(cam=list(cam), tgt=list(tgt), lens=lens, shift=0.0, dist=dist, prof=opt("--prof", "tower"), look=float(opt("--look", 0.0)),
+                   mols=[], pulse=None)
+        rec["rig"].update(scale=dist * 0.07, gain=float(opt("--gain", 1.6)))
+        rec["rig"].update(mods=[1, 1, 1], linked_all=1)
+        set_frame(rec)
+        sc.render.filepath = os.path.join(raw, f"free_{i}.png")
+        bpy.ops.render.render(write_still=True)
+        log("free still", i)
+
+
+def poster(path):
+    """Landscape overview for the poster (the texts are added by compose.py): reveal done, three molecules, plume."""
+    sc = ST["sc"]
+    sc.render.resolution_x, sc.render.resolution_y = 2400, 1256
+    sc.render.resolution_percentage = 100
+    plan = json.load(open(PLAN_PATH))
+    rec = json.loads(json.dumps(plan["frames"][int(opt("--poster-frame", 2950))]))
+    tgt = Vector((250.0, 100.0, C.GRADE_Z + 70.0))
+    cam = tgt + Vector((math.cos(math.radians(-84)) * 640.0, math.sin(math.radians(-84)) * 640.0, 190.0))
+    rec["cam"], rec["tgt"], rec["lens"], rec["shift"], rec["dist"] = list(cam), list(tgt), 30.0, 0.0, (cam - tgt).length
+    set_frame(rec)
+    sc.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+    log("poster", path)
+
+
+def main():
+    build()
+    plan = json.load(open(PLAN_PATH))
+    if "--poster" in ARGV:
+        poster(opt("--poster"))
+        return
+    if "--free" in ARGV:      # free camera stills: --free tx,ty,tz,az,el,dist,lens[;next] --prof P --look L --t T --raw DIR
+        free_stills(plan)
+        return
+    if "--check" in ARGV:
+        check_occlusion(plan)
+        return
+    if "--optimize" in ARGV:
+        optimize(plan, opt("--only"))
+        return
+    if opt("--frames"):
+        frames = [int(x) for x in opt("--frames").split(",")]
+    else:
+        a, b = (int(opt("--range")), int(ARGV[ARGV.index("--range") + 2])) if opt("--range") else (0, plan["meta"]["n"] - 1)
+        frames = list(range(a, b + 1, int(opt("--step", 1))))
+    render_frames(plan, frames, opt("--raw", os.path.join(ROOT, "out", "video", "raw")), "--skip-existing" in ARGV)
+
+
+main()

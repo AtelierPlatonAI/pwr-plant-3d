@@ -1,0 +1,61 @@
+#!/bin/bash
+# One command: plan -> camera optimizer -> plan -> frames (2 Blender instances, Eevee) -> composition + encode -> poster and thumbnail.
+#
+#   blender/plant/render_video.sh            everything
+#   SAMPLES=64 JOBS=2 blender/plant/render_video.sh
+#   blender/plant/render_video.sh plan       only the camera plan (uses out/video/cam_adjust.json when it exists)
+#   blender/plant/render_video.sh optimize   candidate cameras tested by ray casts, writes out/video/cam_adjust.json, then re-plans
+#   blender/plant/render_video.sh check      molecule hidden by a wall? (writes out/video/occlusion.json)
+#   blender/plant/render_video.sh frames     only the raw frames (skips the existing ones)
+#   blender/plant/render_video.sh encode     composition + mp4 (needs the raw frames)
+#   blender/plant/render_video.sh stills     poster and thumbnail
+# Every wait checks that the Blender processes are alive (wait on the pids, never on a word in a log).
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+BLENDER="${BLENDER:-$HOME/opt/blender-5.2.5-linux-x64/blender}"
+SAMPLES="${SAMPLES:-64}"
+JOBS="${JOBS:-2}"
+RAW="$ROOT/out/video/raw"
+MODE="${1:-all}"
+PLANT="$ROOT/blender/plant"
+
+plan() { python3 "$PLANT/video_plan.py" "$@"; }
+
+frames() {
+  mkdir -p "$RAW"
+  N="$(python3 -c "import json; print(json.load(open('$ROOT/out/video/plan.json'))['meta']['n'])")"
+  pids=()
+  for ((j = 0; j < JOBS; j++)); do
+    # interleaved chunks of 100 frames so that the slow parts are shared between the instances
+    list=""
+    for ((a = j * 100; a < N; a += JOBS * 100)); do
+      b=$((a + 99)); [ "$b" -ge "$N" ] && b=$((N - 1))
+      list="$list $a:$b"
+    done
+    ( for r in $list; do
+        "$BLENDER" -b --factory-startup -P "$PLANT/animate.py" -- --range "${r%%:*}" "${r##*:}" --raw "$RAW" --samples "$SAMPLES" --skip-existing
+      done ) > "$ROOT/out/video/render_$j.log" 2>&1 &
+    pids+=($!)
+  done
+  rc=0
+  for p in "${pids[@]}"; do wait "$p" || rc=1; done
+  [ "$rc" = 0 ] || { echo "a Blender instance failed, see out/video/render_*.log"; exit 1; }
+  [ "$(ls "$RAW" | grep -c '^raw_')" -ge "$N" ] || { echo "missing frames"; exit 1; }
+}
+
+case "$MODE" in
+  plan) plan ;;
+  optimize)
+    plan --quiet --no-adjust
+    "$BLENDER" -b --factory-startup -P "$PLANT/animate.py" -- --optimize
+    plan ;;
+  check) plan --quiet; "$BLENDER" -b --factory-startup -P "$PLANT/animate.py" -- --check ;;
+  frames) frames ;;
+  encode) python3 "$PLANT/compose.py" --encode ;;
+  stills)
+    "$BLENDER" -b --factory-startup -P "$PLANT/animate.py" -- --poster "$ROOT/out/video/poster_raw.png" --samples 96
+    python3 "$PLANT/compose.py" --stills ;;
+  all) plan --quiet --no-adjust; "$BLENDER" -b --factory-startup -P "$PLANT/animate.py" -- --optimize; plan; frames
+       python3 "$PLANT/compose.py" --encode; "$0" stills ;;
+  *) echo "usage: render_video.sh [all|plan|optimize|check|frames|encode|stills]"; exit 1 ;;
+esac
