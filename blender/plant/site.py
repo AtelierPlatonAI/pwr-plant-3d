@@ -354,7 +354,7 @@ def mat_road(name, hexc, rough=0.62):
 def mat_basin_water():
     m, nt, n, l = _new_mat("site_basin_water")
     b = n["Principled BSDF"]
-    b.inputs["Base Color"].default_value = (*L3.hex_lin("#0C2027"), 1)
+    b.inputs["Base Color"].default_value = (*L3.hex_lin("#17404D"), 1)
     b.inputs["Roughness"].default_value = 0.07
     b.inputs["Specular IOR Level"].default_value = 0.7
     b.inputs["IOR"].default_value = 1.33
@@ -517,7 +517,7 @@ def site_materials():
     mats["fence_post"] = L3.principled("site_fence_post", "#5C6268", 0.8, 0.45)
     mats["fence_mesh"] = mat_fence_mesh()
     mats["rain"] = mat_alpha("site_rain", "#CFE3F2", 0.22, 0.2)
-    mats["spray"] = mat_alpha("site_spray", "#E6F0F8", 0.12, 0.3)
+    mats["spray"] = mat_alpha("site_spray", "#E6F0F8", 0.06, 0.3)
     mats["foam"] = mat_alpha("site_foam", "#D8E4EA", 0.35, 0.6)
     mats["film"] = mat_water_film()
     mats["droplet"] = mat_droplet()
@@ -1082,7 +1082,7 @@ class TowerInterior(Tower):
                         q = p_in + b * (sg * s)
                         nozzle_mb.cyl(V(q.x, q.y, zax - self.lat_r), V(q.x, q.y, self.z_nozzle + 0.12), 0.05, 0.05, sides=6, mat="nozzle", caps=False)
                         nozzle_mb.cyl(V(q.x, q.y, self.z_nozzle + 0.12), V(q.x, q.y, self.z_nozzle), 0.07, 0.11, sides=8, mat="nozzle")
-                        spray_mb.cyl(V(q.x, q.y, self.z_nozzle), V(q.x, q.y, self.z_fill_top + 0.15), 0.03, 0.75, sides=8, mat="spray", caps=False)
+                        spray_mb.cyl(V(q.x, q.y, self.z_nozzle), V(q.x, q.y, self.z_fill_top + 0.15), 0.03, 0.55, sides=8, mat="spray", caps=False)
                         s += self.nozzle_pitch
                 d += self.lat_pitch
             if k == 0:  # spray cones and drops are only drawn where nozzles exist
@@ -1322,6 +1322,11 @@ def render_still(name, preview, res):
     else:
         setup_world_exterior(sc)
         sc.cycles.volume_bounces = 3
+    for cn in ("site_exterior_removable", "site_plume"):  # each still starts from the full scene
+        if cn in bpy.data.collections:
+            bpy.data.collections[cn].hide_render = False
+    if "tower_fill_insert_neighbors" in bpy.data.objects:
+        bpy.data.objects["tower_fill_insert_neighbors"].hide_render = False
     cam = parse_still_camera(T, circ, name)
     add_still_lights(name, T, cam)
     if name != "fill_detail":
