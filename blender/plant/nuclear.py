@@ -459,8 +459,8 @@ def build_other_loops(mats, om):
 
 
 def pressurizer_pos():
-    az = Q("pzr.azimuth", 292.0, "pressurizer azimuth (between loop 4 and loop 1)")
-    r = Q("pzr.radius", 12.0, "pressurizer axis distance from the vessel axis")
+    az = Q("pzr.azimuth", 222.0, "pressurizer azimuth (beyond the loop 4 pump, off the south view of loop 1)")
+    r = Q("pzr.radius", 15.0, "pressurizer axis distance from the vessel axis")
     return Vector((r * math.cos(math.radians(az)), r * math.sin(math.radians(az)), 0))
 
 
@@ -492,7 +492,7 @@ def build_pressurizer(mats, om):
     az4 = 270.0
     hl = Vector(BL.HOT[0]).lerp(Vector(BL.HOT[1]), 0.62)
     tee = rotated(hl, az4) + Vector((0, 0, BL.HOT_RO))
-    p1 = Vector((tee.x, tee.y, tee.z + 1.6))
+    p1 = Vector((tee.x, tee.y, Q("pzr.surge_line_height", 8.6, "height of the surge line horizontal run, above the loop 4 pump")))
     p2 = Vector((c.x, c.y, p1.z + 0.2))
     p3 = Vector((c.x, c.y, z0 - 0.9))
     pts, _ = fillet_polyline([tee - Vector((0, 0, 0.3)), p1, Vector((c.x, tee.y, p1.z)), Vector((c.x, c.y, p1.z)), p3], 0.9, 0.08)
@@ -527,7 +527,7 @@ def build_deck_and_walls(mats, om):
     bpy.data.objects.remove(w.obj)
     put(ring, MOD, "interior")
     mw = Mesh("compartment_walls", [om["concrete"]])
-    for az in Q("walls.azimuths", [30.0, 120.0, 210.0, 300.0], "secondary shield walls between the loops"):
+    for az in Q("walls.azimuths", [30.0, 120.0, 210.0], "secondary shield walls between the loops"):
         u, tt = L3.radial(az), L3.tangential(az)
         poly = [(u * r + tt * s * 0.6) for r, s in ((4.2, -1), (CONT_RI - 0.05, -1), (CONT_RI - 0.05, 1), (4.2, 1))]
         mw.poly_prism([(p.x, p.y) for p in poly], BASE_TOP + 0.01, Q("walls.top_z", 2.6, "top of the low compartment walls"))
@@ -1108,10 +1108,6 @@ def build_fuel_insert(mats, om):
         cxy = ((x0 + x1) / 2, (y0 + y1) / 2)
         ang = math.degrees(math.atan2(y1 - y0, x1 - x0))
         gm.box((cxy[0], cxy[1], z_g), (P_ + t_g, t_g, h_g), 0, ang)
-        for sgn in (-1, 1):  # dimples toward the rods
-            nx, ny = -math.sin(math.radians(ang)) * sgn, math.cos(math.radians(ang)) * sgn
-            gm.revolve([(0, -0.0009), (0.0008, -0.0005), (0.0008, 0.0005), (0, 0.0009)], 16,
-                       (cxy[0] + nx * (t_g / 2 + 0.0004), cxy[1] + ny * (t_g / 2 + 0.0004), z_g), 0)
     for k in range(-1, 5):                         # mixing vanes: small tilted flaps at the strap crossings
         for l in range(-1, 5):
             if k + l < 0:
@@ -1397,6 +1393,7 @@ def build_building(b, mats, om, cm, rng):
         keep.box_xyz(x1 - t, x1, y0, y1, z0 + plinth, z1, 0)           # east wall
         rem.box_xyz(x0 + t, x1 - t, y0, y0 + t, z0 + plinth, z1, 0)    # south wall
         rem.box_xyz(x0, x1, y0, y1, z1 - 0.6, z1, 2)                   # roof slab
+        keep.box_xyz(x0 + t, x1 - t, y0 + t, y1 - t, z0 + plinth, z0 + plinth + 0.08, 4)   # dark floor slab
         # steel frame inside: columns and beams, so the opened building is not an empty box
         for xi in range(1, 4):
             for yi in range(1, 6):
@@ -1780,16 +1777,16 @@ def still_views():
     return {
         "exterior": dict(world="sky", target=(8, -20, 20), az=-80.0, el=1.7 / 250.0, dist=250.0, lens=50.0, hide=[], sun=True, rig=None,
                          street=True, shift_y=0.04),
-        "sg_secondary": dict(world="studio", target=(11.0, 0.0, 16.2), az=-135.0, el=16.0, dist=13.0, lens=50.0,
+        "sg_secondary": dict(world="studio", target=(11.0, 0.0, 16.6), az=-135.0, el=9.0, dist=17.5, lens=50.0,
                              hide=["nuclear_exterior_kept", "nuclear_exterior_removable"], hide_obj=OTHER_LOOP_PARTS,
-                             rig=dict(scale=0.55, gain=1.8)),
+                             rig=dict(scale=0.6, gain=1.8)),
         "fuel": dict(world="studio", target=(FUEL_INSERT.x, FUEL_INSERT.y, FUEL_INSERT.z + 0.004), az=-80.0, el=12.0, dist=0.21, lens=120.0,
                      only=["nuclear_detail"], rig=dict(scale=0.012, gain=1.0)),
         "handoff1": dict(world="studio", target=(HANDOFF.x - ELL.x * 0.045, HANDOFF.y - ELL.y * 0.045, HANDOFF.z), az=-135.0, el=6.0, dist=0.34, lens=100.0,
                          hide_obj=OTHER_LOOP_PARTS, rig=dict(scale=0.012, gain=1.0), hide=["nuclear_exterior_kept", "nuclear_exterior_removable"]),
-        "cutaway": dict(world="sky", target=(4.0, -1.0, 15.0), az=-80.0, el=36.0, dist=175.0, lens=62.0, hide=["nuclear_exterior_removable"], sun=True,
+        "cutaway": dict(world="sky", target=(4.0, -1.0, 13.0), az=-80.0, el=36.0, dist=160.0, lens=62.0, hide=["nuclear_exterior_removable"], sun=True,
                         rig=dict(scale=4.0, gain=1.0)),
-        "steam_line": dict(world="sky", target=(30.0, -3.0, 14.0), az=-70.0, el=30.0, dist=100.0, lens=50.0, hide=["nuclear_exterior_removable"], rig=dict(scale=2.6, gain=1.0)),
+        "steam_line": dict(world="sky", target=(33.0, -6.0, 15.0), az=-95.0, el=30.0, dist=115.0, lens=55.0, hide=["nuclear_exterior_removable"], rig=dict(scale=2.6, gain=1.9)),
     }
 
 
@@ -1860,6 +1857,20 @@ def main():
     if "--dump-params" in C.ARGS:
         Q.dump()
     print(f"[nuclear] scene built in {time.time() - t0:.1f} s")
+    if "--stats" in C.ARGS:
+        dg = bpy.context.evaluated_depsgraph_get()
+        tot = {"nuclear": 0, "loop1 base": 0}
+        for ob in bpy.data.objects:
+            if ob.type != "MESH":
+                continue
+            ev = ob.evaluated_get(dg)
+            me = ev.to_mesh()
+            me.calc_loop_triangles()
+            n = len(me.loop_triangles)
+            ev.to_mesh_clear()
+            key = "nuclear" if any(c.name.startswith("nuclear_") for c in ob.users_collection) else "loop1 base"
+            tot[key] += n
+        print("[nuclear] evaluated triangles:", tot)
     if "--no-render" in C.ARGS and "--debug-objs" not in C.ARGS:
         return
     finish_scene(still, mats)
