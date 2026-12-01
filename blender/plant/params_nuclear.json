@@ -1,0 +1,249 @@
+{
+ "airlock.azimuth": {
+  "v": -122.0,
+  "st": "estimated",
+  "src": "personnel airlock azimuth, inside the removable sector"
+ },
+ "buildings.seed": {
+  "v": 3,
+  "st": "estimated",
+  "src": "seed of the roof equipment and lit windows"
+ },
+ "buttress.azimuths": {
+  "v": [
+   -100.0,
+   20.0,
+   140.0
+  ],
+  "st": "estimated",
+  "src": "tendon buttress azimuths (3, 120 deg apart)"
+ },
+ "buttress.half_width": {
+  "v": 1.9,
+  "st": "estimated",
+  "src": "buttress half width"
+ },
+ "concrete.joint_spacing": {
+  "v": 3.3,
+  "st": "estimated",
+  "src": "horizontal construction joint spacing (m)"
+ },
+ "containment.liner_visual_thickness": {
+  "v": 0.04,
+  "st": "estimated",
+  "src": "steel liner drawn thicker than the real 6 mm so it reads in the cut faces"
+ },
+ "cut.containment_az0": {
+  "v": -140.0,
+  "st": "estimated",
+  "src": "removable sector of the shell, 120 deg around the south overview azimuth -80"
+ },
+ "cut.containment_az1": {
+  "v": -20.0,
+  "st": "estimated",
+  "src": "removable sector of the shell"
+ },
+ "deck.feedwater_hole_radius": {
+  "v": 0.8,
+  "st": "estimated",
+  "src": "hole for the loop 1 feedwater riser"
+ },
+ "deck.inner_radius": {
+  "v": 4.8,
+  "st": "estimated",
+  "src": "reactor cavity opening radius"
+ },
+ "deck.thickness": {
+  "v": 0.8,
+  "st": "estimated",
+  "src": "operating deck slab thickness"
+ },
+ "fuel.dish_depth": {
+  "v": 0.00035,
+  "st": "estimated",
+  "src": "pellet end dish depth"
+ },
+ "fuel.dish_radius": {
+  "v": 0.0028,
+  "st": "estimated",
+  "src": "pellet end dish radius"
+ },
+ "fuel.grid_z_offset": {
+  "v": 0.027,
+  "st": "estimated",
+  "src": "spacer grid center above fuel_insert"
+ },
+ "fuel.insert_half_height": {
+  "v": 0.6,
+  "st": "estimated",
+  "src": "half length of the rods and of the subchannel path around fuel_insert"
+ },
+ "fuel.insert_rotation_deg": {
+  "v": 55.0,
+  "st": "estimated",
+  "src": "rotation about z so that the cut faces the south cameras (az -80)"
+ },
+ "fuel.pellet_chamfer": {
+  "v": 0.0004,
+  "st": "estimated",
+  "src": "pellet chamfer"
+ },
+ "fuel.pellet_height": {
+  "v": 0.0098,
+  "st": "estimated",
+  "src": "pellet height (UO2 pellet, 9.8 mm)"
+ },
+ "handoff.bubble_count": {
+  "v": 150,
+  "st": "estimated",
+  "src": "number of static bubbles on the tubes of the cluster"
+ },
+ "handoff.hi_res_radius": {
+  "v": 0.085,
+  "st": "estimated",
+  "src": ""
+ },
+ "handoff.seed": {
+  "v": 7,
+  "st": "estimated",
+  "src": "seed of the bubble layout"
+ },
+ "hatch.azimuth": {
+  "v": -62.0,
+  "st": "estimated",
+  "src": "equipment hatch azimuth, inside the removable sector"
+ },
+ "hatch.center_z": {
+  "v": 6.0,
+  "st": "estimated",
+  "src": "equipment hatch axis height (operating deck level)"
+ },
+ "lines.feedwater_drop_x": {
+  "v": 23.8,
+  "st": "estimated",
+  "src": "x of the vertical drop of the feedwater lines 2-4, between the buildings"
+ },
+ "lines.feedwater_y_others": {
+  "v": [
+   8.0,
+   12.0,
+   -10.0
+  ],
+  "st": "estimated",
+  "src": "y of the feedwater lines of loops 2, 3, 4 at the turbine building"
+ },
+ "lines.steam_drop_x": {
+  "v": 36.0,
+  "st": "estimated",
+  "src": "x of the vertical drop to the isolation valve"
+ },
+ "lines.steam_lane_z": {
+  "v": 22.5,
+  "st": "estimated",
+  "src": "height of the first main steam run (others 1 m higher each)"
+ },
+ "lines.steam_y_step": {
+  "v": 4.0,
+  "st": "estimated",
+  "src": "y spacing of the main steam entries"
+ },
+ "pzr.azimuth": {
+  "v": 222.0,
+  "st": "estimated",
+  "src": "pressurizer azimuth (beyond the loop 4 pump, off the south view of loop 1)"
+ },
+ "pzr.bottom_z": {
+  "v": 2.3,
+  "st": "estimated",
+  "src": "bottom of the lower head (skirt top)"
+ },
+ "pzr.cylinder_height": {
+  "v": 13.2,
+  "st": "estimated",
+  "src": "pressurizer straight shell height"
+ },
+ "pzr.outer_radius": {
+  "v": 1.25,
+  "st": "estimated",
+  "src": "pressurizer outer radius"
+ },
+ "pzr.radius": {
+  "v": 15.0,
+  "st": "estimated",
+  "src": "pressurizer axis distance from the vessel axis"
+ },
+ "pzr.surge_line_height": {
+  "v": 8.6,
+  "st": "estimated",
+  "src": "height of the surge line horizontal run, above the loop 4 pump"
+ },
+ "pzr.surge_line_outer_radius": {
+  "v": 0.22,
+  "st": "estimated",
+  "src": "surge line outer radius"
+ },
+ "sg.chevron_amplitude": {
+  "v": 0.028,
+  "st": "estimated",
+  "src": ""
+ },
+ "sg.chevron_period": {
+  "v": 0.22,
+  "st": "estimated",
+  "src": "chevron plate period along the flow"
+ },
+ "sg.chevron_pitch": {
+  "v": 0.085,
+  "st": "estimated",
+  "src": "distance between chevron plates"
+ },
+ "sg.dryer_passage_n": {
+  "v": 0.5,
+  "st": "estimated",
+  "src": ""
+ },
+ "sg.fw_nozzle_end_s": {
+  "v": 3.13,
+  "st": "estimated",
+  "src": "outer end of the feedwater nozzle forging, distance from the SG axis"
+ },
+ "sg.hero_bubble_radius": {
+  "v": 0.0035,
+  "st": "estimated",
+  "src": ""
+ },
+ "sg.jtube_count": {
+  "v": 20,
+  "st": "estimated",
+  "src": "J-tubes on the kept half of the feedring"
+ },
+ "sg.separator_ring1_radius": {
+  "v": 0.55,
+  "st": "estimated",
+  "src": ""
+ },
+ "sg.separator_ring2_radius": {
+  "v": 1.12,
+  "st": "estimated",
+  "src": "radius of the outer ring"
+ },
+ "sg.swirl_turns": {
+  "v": 4.0,
+  "st": "estimated",
+  "src": "swirl turns of the primary separator path"
+ },
+ "walls.azimuths": {
+  "v": [
+   30.0,
+   120.0,
+   210.0
+  ],
+  "st": "estimated",
+  "src": "secondary shield walls between the loops"
+ },
+ "walls.top_z": {
+  "v": 2.6,
+  "st": "estimated",
+  "src": "top of the low compartment walls"
+ }
+}
