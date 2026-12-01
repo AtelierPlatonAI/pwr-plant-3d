@@ -2426,5 +2426,5 @@ def build_placeholders(mats):
             oth.finish("ph_other", "placeholder", mats, smooth=False)]
 
 
-if __name__ == "__main__" or "-P" in sys.argv:
+if (__name__ == "__main__" or "-P" in sys.argv) and not os.environ.get("PWR_NO_MAIN"):
     main()
