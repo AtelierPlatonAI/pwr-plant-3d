@@ -144,6 +144,16 @@
   "st": "estimated",
   "src": "number of rain streaks"
  },
+ "stills.glare_threshold": {
+  "v": 3.0,
+  "st": "estimated",
+  "src": "compositor bloom threshold of the exterior stills"
+ },
+ "stills.tower_cut_fill_w": {
+  "v": 250000.0,
+  "st": "estimated",
+  "src": "extra soft fill for the tower cut still (W)"
+ },
  "tower.apron_width": {
   "v": 14.0,
   "st": "estimated",
@@ -218,5 +228,20 @@
   "v": 2.4,
   "st": "estimated",
   "src": "stiffening ring height at the shell top (m)"
+ },
+ "world.ambient_strength": {
+  "v": 30.0,
+  "st": "estimated",
+  "src": "sky light on the scene (the visible sky uses world.strength)"
+ },
+ "world.strength": {
+  "v": 3.0,
+  "st": "estimated",
+  "src": "sky emission multiplier"
+ },
+ "world.sun_strength": {
+  "v": 1.25,
+  "st": "estimated",
+  "src": "sun lamp strength (W/m2)"
  }
 }
