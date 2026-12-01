@@ -186,7 +186,7 @@ def draw_fission(img, u, alpha):
     layer = Image.new("RGBA", (pw * S, ph * S), (0, 0, 0, 0))
     glow = Image.new("RGBA", (pw * S, ph * S), (0, 0, 0, 0))
     d, g = ImageDraw.Draw(layer), ImageDraw.Draw(glow)
-    d.rounded_rectangle((0, 0, pw * S - 1, ph * S - 1), radius=26 * K * S, fill=(6, 9, 14, 150))
+    d.rounded_rectangle((0, 0, pw * S - 1, ph * S - 1), radius=26 * K * S, fill=(5, 8, 12, 215))
     cx, cy = pw * S * 0.5, ph * S * 0.50
     u = min(max(u, 0.0), 1.0)
     a_split = 0.34
@@ -198,7 +198,7 @@ def draw_fission(img, u, alpha):
 
     # lattice of the pellet: faint dots, warmed where the fragments passed
     sp = 38 * K * S
-    frag_d = 0.0 if u < a_split else 190 * K * S * (1 - math.exp(-(u - a_split) / 0.20))
+    frag_d = 0.0 if u < a_split else 215 * K * S * (1 - math.exp(-(u - a_split) / 0.20))
     heat = 0.0 if u < a_split else min((u - a_split) / 0.5, 1.0)
     nx, ny = int(pw * S / sp) + 1, int(ph * S / sp) + 1
     for i in range(nx):
@@ -211,11 +211,11 @@ def draw_fission(img, u, alpha):
                 perp = abs(-rx * uy + ry * ux)
                 if abs(along) <= frag_d + 20 * K * S:
                     w = math.exp(-(perp / (34 * K * S)) ** 2) * heat
-            col = tuple(int(c0 * (1 - w) + c1 * w) for c0, c1 in ((70, 82, 100), WARM))
+            col = tuple(int(c0 * (1 - w) + c1 * w) for c0, c1 in zip((70, 82, 100), WARM))
             disc(d, x, y, 3.2 * K * S + 3.0 * K * S * w, col, int(110 + 140 * w))
             if w > 0.2:
                 disc(g, x, y, 9 * K * S, WARM, int(120 * w))
-    nuc_r = 34 * K * S
+    nuc_r = 46 * K * S
     if u < a_split:
         # neutron comes from the left and hits the nucleus
         x_n = (cx - 330 * K * S) + (330 * K * S - nuc_r - 16 * K * S) * (u / a_split) ** 1.1
@@ -223,7 +223,7 @@ def draw_fission(img, u, alpha):
         for k in range(7):
             a = k * 2 * math.pi / 7
             disc(d, cx + math.cos(a) * nuc_r * 0.5, cy + math.sin(a) * nuc_r * 0.5, nuc_r * 0.34, (150, 175, 215))
-        disc(d, x_n, cy, 9 * K * S, (255, 255, 255))
+        disc(d, x_n, cy, 12 * K * S, (255, 255, 255))
         disc(g, x_n, cy, 24 * K * S, (170, 205, 255), 150)
     else:
         w = (u - a_split)
@@ -237,7 +237,7 @@ def draw_fission(img, u, alpha):
             for k in range(1, 7):
                 kk = k / 7.0
                 disc(g, fx - sgn * ux * kk * 46 * K * S, fy - sgn * uy * kk * 46 * K * S, (22 - 12 * kk) * K * S, WARM, int(70 * (1 - kk)))
-            disc(d, fx, fy, 23 * K * S, hot)
+            disc(d, fx, fy, 30 * K * S, hot)
             disc(g, fx, fy, (40 + 38 * heat) * K * S, WARM, int(150 + 80 * heat))
     glow = glow.filter(ImageFilter.GaussianBlur(14 * K * S))
     layer = Image.alpha_composite(layer, glow)
@@ -252,12 +252,12 @@ def draw_fission(img, u, alpha):
         layer.putalpha(layer.getchannel("A").point(lambda v: int(v * alpha)))
     img.paste(layer, (int(px0), int(py0)), layer)
     # texts on top at final resolution
-    put_text(img, "schéma, pas à l'échelle", (px0 + pw / 2, py1 - 48 * K), font(19), GREY, alpha, anchor="ma", shadow=0.3)
+    put_text(img, "schéma, pas à l'échelle", (px0 + pw / 2, py1 - 52 * K), font(21), GREY, alpha, anchor="ma", shadow=0.3)
     if u < a_split + 0.1:
-        put_text(img, "neutron", (px0 + pw * 0.5 - 330 * K, py0 + ph * 0.5 + 34 * K), font(18), GREY, alpha, anchor="la", shadow=0.3)
-        put_text(img, "noyau d'uranium 235", (px0 + pw * 0.5, py0 + ph * 0.5 - 92 * K), font(18), GREY, alpha, anchor="ma", shadow=0.3)
+        put_text(img, "neutron", (px0 + pw * 0.5 - 330 * K, py0 + ph * 0.5 + 34 * K), font(22), GREY, alpha, anchor="la", shadow=0.3)
+        put_text(img, "noyau d'uranium 235", (px0 + pw * 0.5, py0 + ph * 0.5 - 92 * K), font(22), GREY, alpha, anchor="ma", shadow=0.3)
     else:
-        put_text(img, "fragments : ils chauffent la pastille", (px0 + pw * 0.5, py0 + ph * 0.5 - 130 * K), font(18), (255, 208, 160), alpha, anchor="ma", shadow=0.3)
+        put_text(img, "fragments : ils chauffent la pastille", (px0 + pw * 0.5, py0 + ph * 0.5 - 130 * K), font(22), (255, 208, 160), alpha, anchor="ma", shadow=0.3)
 
 
 # ---------------------------------------------------------------------------

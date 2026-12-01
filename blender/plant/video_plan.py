@@ -156,11 +156,12 @@ ROWS = [
     R(72.0, None, -57.0, 41.0, 0.36, 80, gain=1.0),
     R(74.8, None, -57.0, 41.0, 0.36, 80, gain=1.0),
     R(76.2, None, -60.0, 35.0, 1.2, 60, lead=0.5, gain=1.0),
-    R(77.2, None, -75.0, 25.0, 5.0, 45, lead=1.5, gain=1.4),
-    # buried pipe, riser, distribution, spray and fill
-    R(78.6, None, -80, 25.0, 22.0, 40, lead=4.0, gain=1.6),
-    R(80.6, None, -75, 28.0, 25.0, 40, lead=4.0, gain=1.6),
-    R(82.0, None, -80, 25.0, 12.0, 40, lead=2.0, gain=1.6),
+    R(77.2, None, -75.0, 45.0, 6.0, 45, lead=1.5, gain=1.4),
+    # buried pipe (seen from above, blue hour back on), riser, distribution, spray and fill
+    R(78.2, None, -80, 55.0, 28.0, 40, lead=4.0, gain=1.6),
+    R(79.6, None, -75, 50.0, 45.0, 40, lead=8.0, gain=1.6),
+    R(81.0, None, -75, 42.0, 40.0, 40, lead=6.0, gain=1.6),
+    R(82.2, None, -80, 35.0, 12.0, 40, lead=2.0, gain=1.6),
     R(83.7, None, -60, 20.0, 4.0, 50, lead=0.5, gain=1.8),
     R(85.8, None, -50, 15.0, 0.6, 85, lead=0.0, gain=1.8),
     # air in the tower, plume
@@ -182,7 +183,7 @@ PROFILES = [(0.0, "ext"), (7.0, "all"), (18.2, "inner"), (77.4, "tower"), (88.4,
 REVEAL = {"nuclear": (7.0, 8.8), "turbine": (9.3, 11.0), "site": (11.2, 12.8)}     # shells leave
 LIGHT_UP = {"nuclear": (8.2, 9.5), "turbine": (10.4, 11.5), "site": (12.2, 13.2)}  # rig gain of the module interiors 0 -> 1
 LINK_ALL_AT = 15.0                      # before: each module lit by its own rig copy
-LOOK_KEYS = [(0.0, 1.0), (15.4, 1.0), (18.0, 0.0), (88.4, 0.0), (91.0, 1.0), (100.0, 1.0)]
+LOOK_KEYS = [(0.0, 1.0), (15.4, 1.0), (18.0, 0.0), (76.8, 0.0), (78.2, 1.0), (81.4, 1.0), (83.2, 0.15), (86.8, 0.3), (88.2, 0.3), (91.0, 1.0), (100.0, 1.0)]
 RT_OFF = {"inner", "tower"}              # screen space ray tracing off in the studio close-ups with the molecule
 
 
@@ -406,7 +407,7 @@ CAPTIONS = [  # (key, text, t0, t1, size): sequential, one at a time, each at le
     ("k4", "Le panache blanc, c'est cette vapeur qui redevient gouttelettes. Pas de fumée.", 90.2, 93.4, 36),
 ]
 LABELS = [  # circuit labels of the reveal: key, text, t0, t1, world anchor (base of the unit), radius m
-    ("primary", "Circuit primaire", 8.3, 10.5, (0.0, -12.0, G0), 22.0),
+    ("primary", "Circuit primaire", 8.3, 10.5, (22.0, -14.0, G0), 22.0),
     ("secondary", "Circuit secondaire", 10.7, 12.9, (115.0, -24.0, G0), 25.0),
     ("tertiary", "Circuit de refroidissement", 13.1, 15.3, (330.0, 120.0, G0), 45.0),
 ]

@@ -347,6 +347,8 @@ def set_molecules(rec):
             rim = RIM_DROP
         if m.get("drop") is not None and phase in (1, 2):
             rim = RIM_VAPOR + (RIM_DROP - RIM_VAPOR) * m["drop"]
+        if d > 200:
+            rim = min(rim, 1.7)                      # a thin rim only, the point is tiny in the overviews
         rim *= m.get("born", 1.0)
         mol.rim.location = p
         mol.rim.scale = (max(r * rim, 1e-7),) * 3
@@ -376,7 +378,7 @@ def set_molecules(rec):
         k = min(0.6, 0.12 * d)
         q = q + (cam - q).normalized() * (k + 0.004)
         env = math.sin(math.pi * u) ** 0.7
-        r = 0.011 * d * tv * env * (d - k) / d
+        r = 0.018 * d * tv * env * (d - k) / d
         ob.hide_render = r < 1e-7
         ob.location = q
         ob.scale = (max(r, 1e-7),) * 3
@@ -517,8 +519,8 @@ def check_occlusion(plan):
 # Camera optimizer: per follow frame, candidate orbit offsets (azimuth, elevation, distance scale) tested by ray casts, then a
 # Viterbi pass picks a smooth sequence that keeps the molecule visible and stays close to the keyed camera.
 # ---------------------------------------------------------------------------
-DAZ = list(range(-90, 91, 6))
-DEL = [-10.0, 0.0, 10.0, 20.0, 30.0]
+DAZ = list(range(-88, 89, 8))
+DEL = [-10.0, 0.0, 10.0, 25.0]
 DSC = [1.0, 0.7, 0.5, 0.35]
 
 
@@ -550,7 +552,7 @@ def blocked(sc, dg, cam, pos):
     return False
 
 
-def optimize(plan, only=None, stride=2):
+def optimize(plan, only=None, stride=4):
     import numpy as np
     sc = ST["sc"]
     meta, fr = plan["meta"], plan["frames"]
