@@ -3,6 +3,8 @@
 A whole pressurized water reactor plant rebuilt in 3D from public documents (NRC) and simulated, then rendered with Blender:
 three water molecules, one per circuit, followed from the fuel rod to the cooling tower plume.
 
+Film and key numbers: https://atelierplatonai.github.io/pwr-plant-3d/
+
 - Reference plant: SNUPPS design. Primary and secondary circuits: Wolf Creek (Westinghouse 4-loop, 3565 MWt). Cooling tower:
   Callaway Unit 1, the SNUPPS twin of Wolf Creek (Wolf Creek itself is cooled by a lake).
 - Simulation: 1D where it is enough (fuel rod, primary loop, steam generator secondary side, turbines stage by stage, condenser,

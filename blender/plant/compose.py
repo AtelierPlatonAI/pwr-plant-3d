@@ -368,19 +368,23 @@ def make_stills():
     """plant-poster-1200x628.jpg (landscape render + title) and plant-thumbnail-1080x1350.jpg (a frame of the film)."""
     raw = Image.open(os.path.join(VID, "poster_raw.png")).convert("RGB")
     a = vignette(np.asarray(raw).astype(np.float32) / 255.0)
+    # left scrim so the subtitle stays readable over the lit turbine hall
+    u = np.linspace(0.0, 1.0, a.shape[1], dtype=np.float32)
+    s = np.clip((0.62 - u) / 0.62, 0.0, 1.0)
+    a = a * (1.0 - 0.6 * s * s * (3.0 - 2.0 * s))[None, :, None]
     im = Image.fromarray(np.clip(a * 255 + 0.5, 0, 255).astype(np.uint8))
     pw, ph = im.size
     kk = pw / 1200.0
     ft, fs = ImageFont.truetype(FONT_B, int(round(40 * kk))), ImageFont.truetype(FONT, int(round(18 * kk)))
     title = META["captions"][0][1]
     sub = META["captions"][1][1]
-    lines = wrap(title, ft, 520 * kk)
+    lines = wrap(title, ft, 600 * kk)
     global K
     old_k = K
     K = kk  # put_text pads with K
-    put_text(im, "\n".join(lines), (60 * kk, 190 * kk), ft, INK, 1.0, anchor="la", spacing=1.2)
-    y2 = 190 * kk + len(lines) * ft.size * 1.2 + 30 * kk
-    put_text(im, "\n".join(wrap(sub, fs, 480 * kk)), (60 * kk, y2), fs, GREY, 1.0, anchor="la", spacing=1.35)
+    put_text(im, "\n".join(lines), (60 * kk, 80 * kk), ft, INK, 1.0, anchor="la", spacing=1.2)
+    y2 = 80 * kk + len(lines) * ft.size * 1.2 + 24 * kk
+    put_text(im, "\n".join(wrap(sub, fs, 640 * kk)), (60 * kk, y2), fs, GREY, 1.0, anchor="la", spacing=1.35)
     K = old_k
     im.resize((1200, 628), Image.LANCZOS).save(os.path.join(VID, "plant-poster-1200x628.jpg"), quality=93, subsampling=0)
     f = int(round(float(os.environ.get("THUMB_T", 13.6)) * 30))

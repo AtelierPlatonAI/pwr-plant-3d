@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0A0E14">
+<meta name="color-scheme" content="dark">
+<title>The journey of water through a nuclear power plant</title>
+<meta name="description" content="Three water molecules, one per circuit, followed through a whole pressurized water reactor plant: fuel, primary loop, steam generator, turbines, condenser, cooling tower. Rebuilt in 3D from public NRC documents, simulated in 1D and with OpenFOAM CFD.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="The journey of water through a nuclear power plant">
+<meta property="og:description" content="A whole PWR plant (Wolf Creek and its twin Callaway, public NRC data) in 3D and in simulation, followed by three water molecules.">
+<meta property="og:url" content="https://atelierplatonai.github.io/pwr-plant-3d/">
+<meta property="og:image" content="https://atelierplatonai.github.io/pwr-plant-3d/poster.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://atelierplatonai.github.io/pwr-plant-3d/poster.jpg">
+<link rel="icon" href="data:,">
+<style>
+@font-face { font-family: Inter; src: url(fonts/Inter-Medium.ttf) format("truetype"); font-weight: 500; font-display: swap; }
+@font-face { font-family: Inter; src: url(fonts/Inter-SemiBold.ttf) format("truetype"); font-weight: 600; font-display: swap; }
+:root {
+  --bg: #0A0E14; --panel: #111823; --line: #1E2835; --ink: #E8EDF3; --grey: #9AA7B6; --dim: #6B7889;
+  --primary: #F08A4B; --secondary: #E9C46A; --cooling: #5BC0C8;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 500 16px/1.55 Inter, system-ui, sans-serif; }
+a { color: var(--ink); text-underline-offset: 3px; text-decoration-color: var(--dim); }
+a:hover { text-decoration-color: var(--ink); }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 40px 16px 64px; }
+header h1 { font-weight: 600; font-size: clamp(28px, 4.4vw, 44px); line-height: 1.12; letter-spacing: -0.01em; margin: 0 0 10px; }
+header p { color: var(--grey); margin: 0; max-width: 62ch; }
+.hero { display: grid; grid-template-columns: minmax(0, 440px) minmax(0, 1fr); gap: 40px; margin-top: 32px; align-items: start; }
+video { width: 100%; height: auto; aspect-ratio: 4 / 5; display: block; border-radius: 12px; background: #000; border: 1px solid var(--line); }
+.cards { display: grid; gap: 14px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+.card h2 { font-size: 15px; font-weight: 600; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
+.card h2 i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.card ul { margin: 0; padding-left: 18px; color: var(--grey); }
+.card li { margin: 2px 0; }
+.card b { color: var(--ink); font-weight: 600; }
+.punch { font-size: 19px; font-weight: 600; margin: 6px 0 0; }
+section.more { margin-top: 48px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; }
+section.more h3 { font-size: 15px; font-weight: 600; margin: 0 0 8px; }
+section.more p, section.more li { color: var(--grey); }
+section.more ul { padding-left: 18px; margin: 0; }
+footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--dim); font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px 24px; }
+footer a { color: var(--grey); }
+@media (max-width: 820px) {
+  .wrap { padding-top: 28px; }
+  .hero, section.more { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .hero video { max-width: 440px; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>The journey of water through a nuclear power plant</h1>
+    <p>Three water molecules, one per circuit, from the fuel rod to the cooling tower plume. Wolf Creek plant (Kansas) and its twin Callaway, rebuilt in 3D from public NRC documents and simulated.</p>
+  </header>
+
+  <div class="hero">
+    <video src="plant-1080x1350.mp4" poster="thumbnail.jpg" controls playsinline preload="metadata" width="1080" height="1350"></video>
+
+    <div class="cards">
+      <div class="card">
+        <h2><i style="background:var(--primary)"></i>Fuel and primary circuit</h2>
+        <ul>
+          <li><b>51,000</b> fuel rods of uranium oxide pellets, <b>1.1 × 10<sup>20</sup></b> fissions per second in the core</li>
+          <li><b>1,253 °C</b> at the center of the pellet, <b>339 °C</b> at the surface of the rod</li>
+          <li><b>155 bar</b>: the water never boils, <b>291 → 327 °C</b></li>
+          <li>One loop in <b>10 s</b></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h2><i style="background:var(--secondary)"></i>Secondary circuit</h2>
+        <ul>
+          <li>Boils at <b>283 °C</b> in the steam generator, <b>502 kg/s</b> of steam each</li>
+          <li><b>46 m/s</b> in the main steam line</li>
+          <li>High-pressure turbine crossed in <b>0.062 s</b>, low-pressure in <b>0.088 s</b></li>
+          <li><b>1,258 MW</b> of electricity, efficiency <b>35.3 %</b>; one loop in <b>4.6 min</b></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h2><i style="background:var(--cooling)"></i>Cooling circuit and tower</h2>
+        <ul>
+          <li><b>33.4 m³/s</b> of water, heated from <b>26.7</b> to <b>43.4 °C</b> in the condenser</li>
+          <li><b>2.2 %</b> evaporates at each pass: about <b>46 passes</b> (≈ 10 h) before a molecule leaves</li>
+          <li>Natural draft, no fans: <b>32 t/s</b> of air, exit at <b>5.9 m/s</b> and 30 °C</li>
+          <li>Visible plume about <b>640 m</b> long and <b>360 m</b> high: water droplets, not smoke</li>
+        </ul>
+      </div>
+      <p class="punch">Out of 3 units of heat, 1 becomes electricity.</p>
+    </div>
+  </div>
+
+  <section class="more">
+    <div>
+      <h3>How it was made</h3>
+      <p>1D models where they are enough: fuel rod, primary loop, steam generator, turbines stage by stage, condenser, feedwater, circulating water. 3D CFD with OpenFOAM where the flow is really 3D: the reactor vessel and the cooling tower with its plume (1.66 million cells, 55 min on 24 cores). Rendered with Blender.</p>
+      <p>Every number lives in <code>data/plant.json</code> with its status (table, figure, derived, estimated) and its source.</p>
+    </div>
+    <div>
+      <h3>What is estimated</h3>
+      <ul>
+        <li>The site layout, the containment size and the tower dimensions are reconstructed.</li>
+        <li>Wolf Creek is cooled by a lake: the tower is the one of Callaway, its twin plant.</li>
+        <li>The 1D Merkel tower model gives 22.5 t/s of air, the CFD 32.1 t/s. The gap is left as is.</li>
+        <li>The fission schematic is not to scale.</li>
+      </ul>
+      <h3 style="margin-top:20px">Sources</h3>
+      <ul>
+        <li>Wolf Creek USAR, chapters 5 and 10 (NRC ML21168A117, ML21168A100)</li>
+        <li>Callaway FSAR, chapter 10 (ML21193A193); Callaway 2 COLA (ML082520831)</li>
+        <li>BEAVRS benchmark for the fuel rod</li>
+      </ul>
+    </div>
+  </section>
+
+  <footer>
+    <a href="https://github.com/AtelierPlatonAI/pwr-plant-3d">Source code on GitHub</a>
+    <a href="https://atelierplatonai.github.io/pwr-loop-3d/">Previous project: the primary loop in 3D</a>
+    <a href="https://atelier-platon.ai">atelier-platon.ai</a>
+    <span>MIT license</span>
+  </footer>
+</div>
+</body>
+</html>
