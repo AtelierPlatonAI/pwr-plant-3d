@@ -135,10 +135,10 @@ SHOTS = [
         R(0.0, None, -100, 25.0, 46.0, 35, lead=3.0, gain=1.4, rk=0.06), R(6.0, None, -88, 24.0, 46.0, 35, lead=3.0, gain=1.4, rk=0.06)]),
     dict(name="generator", dur=2.2, scale="B", prof="turb", look=0.0, cut=False, hero="m2", sim=(12.0, 12.0), hud=True,
          fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="turb"), rows=[
-        R(0.0, None, -88, 24.0, 40.0, 35, lead=3.0, gain=1.5, rk=0.06), R(2.2, None, -86, 14.0, 42.0, 35, gain=1.8, rk=0.06, off=(16.0, 0.0, 0.0))]),
+        R(0.0, None, -88, 48.0, 40.0, 35, lead=3.0, gain=1.5, rk=0.06), R(2.2, None, -86, 38.0, 42.0, 35, gain=1.8, rk=0.06, off=(16.0, 0.0, 0.0))]),
     dict(name="condenser", dur=3.8, scale="B", prof="turb", look=0.0, cut=True, hero="m2", sim=(12.0, 12.3480), hud=True,
          fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="cond"), rows=[
-        R(0.0, None, -60, 26.0, 18.0, 35, gain=1.8, rk=0.07), R(3.8, None, -57, 30.0, 14.0, 38, gain=1.8, rk=0.07)]),
+        R(0.0, None, -88, 42.0, 18.0, 35, gain=1.8, rk=0.07), R(3.8, None, -85, 46.0, 14.0, 38, gain=1.8, rk=0.07)]),
     dict(name="relay2", dur=5.2, scale="C", prof="relay2", look=0.0, cut=True, hero="m2", sim=(12.3480, 12.3488), hud=True, handbuilt=True,
          fx=dict(kind="relay", which=2), rows=[R(0.0, R2_T, -14.0, RELAY2_EL, 0.17, 62, gain=0.8, rk=0.07),
                                                R(5.2, R2_T, -10.0, RELAY2_EL, 0.165, 62, gain=0.8, rk=0.07)]),
@@ -146,11 +146,11 @@ SHOTS = [
         R(0.0, AER, A_AZ + 0, 28.0, A_DIST, A_LENS), R(3.6, AER, A_AZ + 3, 29.0, A_DIST * 0.96, A_LENS)]),
     dict(name="cool_b1", dur=9.2, scale="B", prof="tower", look=0.3, cut=True, hero="m3", sim=(0.0, 160.526), hud=True, gfade=True,
          fx=dict(kind="crowd", hero="m3", dens=1.0, pipe="cw"), rows=[
-        R(0.0, None, -60, 26.0, 60.0, 35, gain=1.8, rk=0.07), R(5.0, None, -75, 40.0, 230.0, 35, lead=20.0, gain=1.6, rk=0.07),
+        R(0.0, None, -32, 42.0, 72.0, 35, gain=1.8, rk=0.07), R(5.0, None, -75, 40.0, 230.0, 35, lead=20.0, gain=1.6, rk=0.07),
         R(9.2, None, -75, 40.0, 260.0, 35, lead=25.0, gain=1.6, rk=0.07)]),
     dict(name="fill", dur=6.0, scale="C", prof="fill", look=0.17, cut=True, hero="m3", sim=(160.526, 169.805), hud=True, ffade=True,
          fx=dict(kind="crowd", hero="m3", dens=1.0, pipe="fill"), rows=[
-        R(0.0, (338.09, 133.3, 9.0), -55, 12.0, 3.9, 50, gain=5.0, rk=0.07), R(6.0, (338.09, 133.3, 8.7), -50, 8.0, 3.7, 50, gain=7.0, rk=0.07)]),
+        R(0.0, (338.09, 133.3, 9.0), -83, 20.0, 3.9, 50, gain=5.0, rk=0.07), R(6.0, (338.09, 133.3, 8.7), -78, 16.0, 3.7, 50, gain=7.0, rk=0.07)]),
     dict(name="cfd_tower", dur=7.6, scale="C", prof="tower", look=1.0, cut=True, hero="m3", sim=(169.805, 204.196), hud=True, fx=dict(kind="cfd", zone="tower"), rows=[
         R(0.0, TOWER_CENTER, -85.0, 3.0, 560.0, 35, rk=0.07), R(7.6, TOWER_CENTER, -115.0, 6.0, 560.0, 35, rk=0.07)]),
     dict(name="cool_b2", dur=5.0, scale="B", prof="tower", look=1.0, cut=True, hero="m3", sim=(204.196, 290.0), hud=True,
