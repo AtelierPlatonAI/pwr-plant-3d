@@ -233,12 +233,17 @@ class FilmFX:
                            "msr_chevron_plates", "msr_reheater_tubes", "heater_shells", "feedwater_piping", "feedwater_equipment"):
                     if D.get(nm) is not None:
                         self.hide(D[nm])
-                for nm in ("tower_columns_kept", "tower_columns_removable", "tower_basin_concrete"):
+                for nm in ("tower_columns_kept", "tower_columns_removable", "tower_basin_concrete", "tower_shell_kept", "tower_shell_removable",
+                           "tower_eliminators", "tower_fill_modules", "tower_fill_insert_neighbors", "tower_supports", "tower_nozzles"):
                     if D.get(nm) is not None:
                         self.ghostify(D[nm], weak=True)
                 for nm in ("condenser_shells", "lp_outer_casing", "lp_outer_casing.001", "lp_outer_casing.002"):
                     if D.get(nm) is not None:
                         self.ghostify(D[nm], weak=True)
+        elif mode == "fillz":
+            for nm in ("tower_fill_insert_neighbors", "fill_insert_plates", "fill_insert_sheet_18", "fill_insert_sheet_19", "fill_insert_sheet_20"):
+                if D.get(nm) is not None:
+                    self.ghostify(D[nm], weak=True)
         elif mode == "cfd_vessel":
             for ob in self.base_objects():
                 if ob.name in VESSEL_PARTS:

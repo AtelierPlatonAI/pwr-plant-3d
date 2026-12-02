@@ -150,7 +150,7 @@ SHOTS = [
         R(0.0, None, -32, 42.0, 72.0, 35, gain=1.8, rk=0.07), R(5.0, None, -75, 40.0, 230.0, 35, lead=20.0, gain=1.6, rk=0.07),
         R(9.2, None, -75, 40.0, 260.0, 35, lead=25.0, gain=1.6, rk=0.07)]),
     dict(name="fill", dur=6.0, scale="C", prof="fill", look=0.17, cut=True, hero="m3", sim=(160.526, 169.805), hud=True, ffade=True,
-         fx=dict(kind="crowd", hero="m3", dens=1.0, pipe="fill"), rows=[
+         fx=dict(kind="crowd", hero="m3", dens=1.0, pipe="fill", world="fillz"), rows=[
         R(0.0, (338.09, 133.3, 10.2), -62, 26.0, 3.9, 50, gain=5.0, rk=0.07), R(4.2, (338.09, 133.3, 9.1), -56, 14.0, 3.8, 50, gain=6.0, rk=0.07), R(6.0, (338.09, 133.3, 8.6), -50, 8.0, 3.7, 50, gain=7.0, rk=0.07)]),
     dict(name="cfd_tower", dur=7.6, scale="C", prof="tower", look=1.0, cut=True, hero="m3", sim=(169.805, 204.196), hud=True, fx=dict(kind="cfd", zone="tower"), rows=[
         R(0.0, TOWER_CENTER, -80.0, 24.0, 440.0, 35, rk=0.07), R(7.6, TOWER_CENTER, -112.0, 28.0, 440.0, 35, rk=0.07)]),

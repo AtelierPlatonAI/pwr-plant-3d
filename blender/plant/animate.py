@@ -535,7 +535,7 @@ def render_frames(plan, frames, raw, skip):
 # Visibility check (ray cast from the camera to the molecule)
 # ---------------------------------------------------------------------------
 IGNORE_PREFIX = ("molecule", "mol_outline", "trail", "pulse", "stages_")
-IGNORE_PARTS = ("cherenkov", "bubble", "droplet", "water", "film", "plume", "template")   # volumes and thin transparent details
+IGNORE_PARTS = ("cherenkov", "bubble", "droplet", "water", "film", "plume", "template", "spray_cones")   # volumes and thin transparent details
 CONTAINERS = ("steam_piping", "cw_pipes", "tower_risers", "tower_mains_laterals", "rotor_lp_a", "stator_vanes_lp_a", "steam_line_loop1", "rotor_hp", "stator_vanes_hp")   # pipes that hold the molecule: not walls in the report
 
 
@@ -795,16 +795,16 @@ def check_walls(plan):
         who = {}
         for f in range(a + 1, b):
             rec = fr[f]
-            state = (rec["prof"], tuple(sorted(rec["reveal"].items())), rec.get("gfade", 0) >= 1.0, rec.get("ffade", 0) >= 1.0)
-            set_profile(rec)
-            set_fades(rec)
-            if state != last_state:
+            state = (rec["prof"], tuple(sorted(rec["reveal"].items())), rec.get("gfade", 0) >= 1.0, rec.get("ffade", 0) >= 1.0, rec["fx"].get("world"), rec["fx"].get("kind"))
+            if state != last_state:                  # the film modes (cut-away hall, ghosts) change the visible objects: apply them as rendered
+                set_frame(rec)
                 mirror_viewport()
                 for nm in list(bpy.data.objects.keys()):
-                    if nm.startswith(IGNORE_PREFIX) or nm.startswith(("v2_", "plant_fx", "crowd_", "h2o_", "halo_", "ring_", "trail_", "loop_", "fx_")):
+                    if nm.startswith(FX_PREFIX) or nm.startswith(IGNORE_PREFIX):
                         bpy.data.objects[nm].hide_viewport = True
                 last_state = state
                 bpy.context.view_layer.update()
+            ghosts = {ob.name for ob, _ in ST["film"].swapped}
             dg = bpy.context.evaluated_depsgraph_get()
             c0, c1 = Vector(fr[f - 1]["cam"]), Vector(rec["cam"])
             d = c1 - c0
@@ -844,7 +844,7 @@ def check_walls(plan):
                             ok, loc, nrm, idx, ob, mat = sc.ray_cast(dg, o, dirn, distance=remaining)
                             if not ok:
                                 break
-                            if ob.name.startswith(IGNORE_PREFIX) or any(k in ob.name for k in IGNORE_PARTS + CONTAINERS):
+                            if ob.name in ghosts or ob.name.startswith(IGNORE_PREFIX) or any(k in ob.name for k in IGNORE_PARTS + CONTAINERS):
                                 step = (loc - o).length + 1e-4
                                 o = loc + dirn * 1e-4
                                 remaining -= step
