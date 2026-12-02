@@ -229,7 +229,8 @@ class FilmFX:
                 if D.get(nm) is not None:
                     self.hide(D[nm])
             if mode == "cond":
-                for nm in ("operating_deck", "hall_floor", "turbine_pedestal", "condenser_plates"):
+                for nm in ("operating_deck", "hall_floor", "turbine_pedestal", "condenser_plates", "steam_piping", "msr_shells", "msr_supports", "msr_nozzles",
+                           "msr_chevron_plates", "msr_reheater_tubes", "heater_shells", "feedwater_piping", "feedwater_equipment"):
                     if D.get(nm) is not None:
                         self.hide(D[nm])
                 for nm in ("tower_columns_kept", "tower_columns_removable", "tower_basin_concrete"):
@@ -299,7 +300,7 @@ class FilmFX:
         tr = self.TR[name]
         return RAD[name].get(tr.segments[tr.seg_at(sim)]["name"], 0.0)
 
-    def draw_heroes(self, rec, cam, only=None, scale_k=0.0108, ring_t=None, cap=True):
+    def draw_heroes(self, rec, cam, only=None, scale_k=0.0108, ring_t=None, cap=True, lift=0.0):
         fh = self.fh(rec)
         for m in rec["mols"]:
             if only and m["id"] not in only:
@@ -315,6 +316,9 @@ class FilmFX:
             rl = self.seg_radius(m["id"], sim) if cap and not m.get("lap") else 0.0
             if rl > 0.0:
                 R = min(R, 0.29 * rl)
+            if lift > 0.0:            # beacon floating toward the camera on the same view ray: stays visible above opaque pipes
+                pos = cam + (pos - cam) * (1.0 - lift)
+                R *= 1.0 - lift
             halo_r = max(3.0 * R, 0.02 * fh)
             ring = 0.0
             ring_r, ring_w = 4.0 * R, None
@@ -361,7 +365,7 @@ class FilmFX:
             R = min(R, 0.29 * rl)
         big = fx.get("world") in ("hall", "cond") or fh >= 100.0        # top views of the turbine hall: the hero is a beacon larger than the pipe, the circuit is drawn as a lit path
         self.draw_heroes(rec, cam, only=(hero,), ring_t=fx["tt"] if fx["u"] < 0.5 and fx["shot"] in ("prim_b1", "sec_b1", "cool_b1", "prim_b2") else None,
-                         scale_k=0.022 if big else 0.0108, cap=not big)
+                         scale_k=0.022 if big else 0.0108, cap=not big, lift=0.3 if big else 0.0)
         if fx.get("loop"):
             if self.loops is None:
                 self.loops = FX.Loops(FX.circuit_paths(self.A.ROOT, self.TR), strength=3.6)
@@ -535,7 +539,7 @@ class FilmFX:
         tgt = np.array(rec["tgt"])
         P_ = 0.0125984
         top_local = np.array(fm.inverted() @ Vector(tgt))[2]
-        self.fuel.update(fm, cells, g, n, top_local, 0.016, rec["t"], FX.wpp(tgt, cam, rec["lens"]), P_)
+        self.fuel.update(fm, cells, g, n, top_local, 0.008, rec["t"], FX.wpp(tgt, cam, rec["lens"]), P_)
 
     # --- HP turbine ---------------------------------------------------
     def k_hp1d(self, rec, fx, cam):
