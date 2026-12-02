@@ -10,6 +10,7 @@
 #   blender/plant/render_video.sh encode     composition + mp4 (needs the raw frames)
 #   blender/plant/render_video.sh keystills  key moments as stills (out/video/stills/); KEY_ONLY=street,fission renders only those
 #   blender/plant/render_video.sh stills     poster and thumbnail
+#   blender/plant/render_video.sh v2tests    film v2 phase 1: test images of the new visual elements (out/video/v2_tests/, contact.png)
 # Every wait checks that the Blender processes are alive (wait on the pids, never on a word in a log).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -58,6 +59,11 @@ case "$MODE" in
     FR="$(python3 -c "import json; m=json.load(open('$ROOT/out/video/plan.json'))['meta']; only=[x for x in '${KEY_ONLY:-}'.split(',') if x]; print(','.join(str(int(round(t*30))) for n,t in m['key_stills'].items() if not only or n in only))")"
     "$BLENDER" -b --factory-startup -P "$PLANT/animate.py" -- --frames "$FR" --raw "$ROOT/out/video/stills_raw" --samples "$SAMPLES" ${STILLS_ARGS:-}
     KEY_ONLY="${KEY_ONLY:-}" python3 "$PLANT/compose.py" --key-stills ;;
+  v2tests)   # H2O crowd, heat waves, circuit loops, 1D moments, CFD moments; every wait is on the Blender process itself
+    [ "$(nvidia-smi --query-gpu=power.limit --format=csv,noheader)" = "280.00 W" ] || { echo "GPU power limit is not 280 W: not rendering"; exit 1; }
+    plan --quiet
+    "$BLENDER" -b --factory-startup -P "$PLANT/animate.py" -- --v2 "${V2_ONLY:-subchannel,relay1,wide2,fuel1d,hp1d,vessel_mesh,vessel_field,tower_mesh,tower_field,follow}" --samples "$SAMPLES"
+    python3 "$PLANT/compose.py" --tests all ;;
   stills)
     "$BLENDER" -b --factory-startup -P "$PLANT/animate.py" -- --poster "$ROOT/out/video/poster_raw.png" --samples 96
     python3 "$PLANT/compose.py" --stills ;;

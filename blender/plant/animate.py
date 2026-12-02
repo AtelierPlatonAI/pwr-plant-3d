@@ -757,6 +757,11 @@ def main():
     if "--poster" in ARGV:
         poster(opt("--poster"))
         return
+    if "--v2" in ARGV:        # film v2 test images (blender/plant/v2_tests.py): --v2 name1,name2 | all
+        import types
+        import v2_tests
+        v2_tests.run(types.SimpleNamespace(**globals()), plan, opt("--v2"))
+        return
     if "--free" in ARGV:      # free camera stills: --free tx,ty,tz,az,el,dist,lens[;next] --prof P --look L --t T --raw DIR
         free_stills(plan)
         return
