@@ -649,7 +649,8 @@ class HalfBlock:
             vv = np.array([Mw(p) for p in vl])
             V.append(vv)
             F.append(np.array(fl, np.int32) + off)
-            Cc.append(np.tile(np.r_[col, 1.0], (len(vv), 1)))
+            ca = np.asarray(col, np.float32)
+            Cc.append(np.c_[ca, np.ones(len(vv))] if ca.ndim == 2 else np.tile(np.r_[ca, 1.0], (len(vv), 1)))
             off += len(vv)
 
         th = np.linspace(0.0, 2 * math.pi, segs + 1)      # transverse cut: full concentric rings on the cut face
@@ -688,6 +689,13 @@ class HalfBlock:
                 wf += [[a_, d_, b_], [a_, c_, d_]] if not flip else [[a_, b_, d_], [a_, d_, c_]]
             if r == g["clad_outer_radius"]:                     # the stub is seen from both sides while it appears: no black hole through the back faces
                 wf = wf + [[x[0], x[2], x[1]] for x in wf]
+            if r == g["clad_outer_radius"]:                     # soft zircaloy metal look: Lambert shading plus a broad soft highlight along the stub
+                Ld = np.array([-0.55, 0.65, 0.0]); Ld /= np.linalg.norm(Ld)
+                nrm = np.array([math.cos(q) * tvec + math.sin(q) * nvec for q in th])
+                lam = np.clip(nrm @ Ld, 0.0, 1.0)
+                spec = np.clip(nrm @ Ld, 0.0, 1.0) ** 12
+                shade = (0.45 + 0.75 * lam)[:, None] * colw[None, :] * 1.8 + 0.22 * spec[:, None]
+                colw = np.concatenate([shade, shade], axis=0)
             add(wv, wf, colw)
         if n_shown < len(cells) * 0.98:                         # opaque cap of the stub under the growing rings
             cv = [cut_c + np.array([0, 0, zt - 0.00004])] + [cut_c + g["clad_outer_radius"] * (math.cos(q) * tvec + math.sin(q) * nvec) + np.array([0, 0, zt - 0.00004]) for q in th]
