@@ -229,8 +229,11 @@ class FilmFX:
                 if D.get(nm) is not None:
                     self.hide(D[nm])
             if mode == "cond":
+                for nm in os.environ.get("HIDE_EXTRA", "").split(","):
+                    if nm and D.get(nm) is not None:
+                        self.hide(D[nm])
                 for nm in ("operating_deck", "hall_floor", "turbine_pedestal", "condenser_plates", "steam_piping", "msr_shells", "msr_supports", "msr_nozzles",
-                           "msr_chevron_plates", "msr_reheater_tubes", "heater_shells", "feedwater_piping", "feedwater_equipment", "cw_pipes", "condenser_hotwell_water"):
+                           "msr_chevron_plates", "msr_reheater_tubes", "heater_shells", "feedwater_piping", "feedwater_equipment", "cw_pipes", "condenser_hotwell_water", "heater_tubes_hp", "heater_tubes_lp"):
                     if D.get(nm) is not None:
                         self.hide(D[nm])
                 for nm in ("tower_columns_kept", "tower_columns_removable", "tower_basin_concrete", "tower_shell_kept", "tower_shell_removable",
@@ -683,7 +686,13 @@ class HalfBlock:
                 a_, b_ = j, j + 1
                 c_, d_ = segs + 1 + j, segs + 1 + j + 1
                 wf += [[a_, d_, b_], [a_, c_, d_]] if not flip else [[a_, b_, d_], [a_, d_, c_]]
+            if r == g["clad_outer_radius"]:                     # the stub is seen from both sides while it appears: no black hole through the back faces
+                wf = wf + [[x[0], x[2], x[1]] for x in wf]
             add(wv, wf, colw)
+        if n_shown < len(cells) * 0.98:                         # opaque cap of the stub under the growing rings
+            cv = [cut_c + np.array([0, 0, zt - 0.00004])] + [cut_c + g["clad_outer_radius"] * (math.cos(q) * tvec + math.sin(q) * nvec) + np.array([0, 0, zt - 0.00004]) for q in th]
+            cf = [[0, k + 1, k + 2] for k in range(segs)] + [[0, k + 2, k + 1] for k in range(segs)]
+            add(cv, cf, FX.lin(ZIRCALOY) * 0.5)
         # the dark gap between pellet and cladding, on the cut face
         if n_shown >= len(cells) * 0.98:
             gv, gf = [], []

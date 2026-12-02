@@ -140,11 +140,11 @@ SHOTS = [
          fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="cond", world="cond", loop="secondary"), rows=[
         R(0.0, None, -88, 58.0, 110.0, 35, gain=1.8, rk=0.07, off=(38.0, 0.0, 0.0)), R(3.4, None, -90, 28.0, 70.0, 35, gain=1.8, rk=0.07, off=(10.0, 0.0, -3.0)),
         R(6.8, None, -90, 10.0, 50.0, 38, gain=1.8, rk=0.07, off=(0.0, 0.0, -3.0))]),
-    dict(name="relay2", dur=5.2, scale="C", prof="relay2", look=0.0, cut=True, hero="m2", sim=(12.3480, 12.3488), hud=True, handbuilt=True,
+    dict(name="relay2", dur=4.6, scale="C", prof="relay2", look=0.0, cut=True, hero="m2", sim=(12.3480, 12.3488), hud=True, handbuilt=True,
          fx=dict(kind="relay", which=2, tags=[("Cooling water, inside", 36, 250, (110, 200, 215)), ("Steam, outside", 600, 250, (230, 232, 238))]), rows=[R(0.0, R2_T, -14.0, RELAY2_EL, 0.17, 62, gain=0.8, rk=0.07),
-                                               R(5.2, R2_T, -10.0, RELAY2_EL, 0.165, 62, gain=0.8, rk=0.07)]),
-    dict(name="wide3", dur=3.6, scale="A", prof="all", look=1.0, cut=True, hero="m3", sim=(0.0, 0.0), fx=dict(kind="loops", active="cooling"), rows=[
-        R(0.0, AER, A_AZ + 0, 28.0, A_DIST, A_LENS), R(3.6, AER, A_AZ + 3, 29.0, A_DIST * 0.96, A_LENS)]),
+                                               R(4.6, R2_T, -10.0, RELAY2_EL, 0.165, 62, gain=0.8, rk=0.07)]),
+    dict(name="wide3", dur=4.2, scale="A", prof="all", look=1.0, cut=True, hero="m3", sim=(0.0, 0.0), fx=dict(kind="loops", active="cooling"), rows=[
+        R(0.0, AER, A_AZ + 0, 28.0, A_DIST, A_LENS), R(4.2, AER, A_AZ + 3, 29.0, A_DIST * 0.96, A_LENS)]),
     dict(name="cool_b1", dur=9.2, scale="B", prof="tower", look=0.3, cut=True, hero="m3", sim=(0.0, 160.526), hud=True, gfade=True,
          fx=dict(kind="crowd", hero="m3", dens=1.0, pipe="cw", world="cond", loop="cooling"), rows=[
         R(0.0, None, -32, 42.0, 72.0, 35, gain=1.8, rk=0.07), R(5.0, None, -75, 40.0, 230.0, 35, lead=20.0, gain=1.6, rk=0.07),
