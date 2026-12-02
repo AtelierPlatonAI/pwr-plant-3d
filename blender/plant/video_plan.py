@@ -55,6 +55,9 @@ def R(t, tgt, az, el, dist, lens, shift=0.0, lead=0.0, dz=0.0, gain=1.4, cher=No
 AER = (176.0, 74.0, G0 + 42.0)           # scale A: the whole plant fills at least 75 % of the frame width (520 m, lens 30)
 A_DIST, A_LENS = 520.0, 30.0
 FI = TR["m1"].pos(TR["m1"].events["fuel_insert"])
+_RHO = math.radians(55.0)          # nuclear.py fuel.insert_rotation_deg
+_P = 0.0125984
+ROD_AXIS = np.asarray(FI) + np.array([math.cos(_RHO) * (-0.5 * _P) - math.sin(_RHO) * (-0.5 * _P), math.sin(_RHO) * (-0.5 * _P) + math.cos(_RHO) * (-0.5 * _P), 0.0])
 H1 = TR["m1"].pos(TR["m1"].events["handoff_1"])
 H2 = TR["m2"].pos(TR["m2"].events["handoff_2"])
 HP_CTR = (75.35, 0.0, 12.62)
@@ -94,8 +97,8 @@ SHOTS = [
         R(0.0, tuple(FI + np.array([0, 0, 0.004])), -56, 12.0, 0.50, 100, shift=-0.1, gain=1.0, cher=0.02),
         R(2.6, tuple(FI + np.array([0, 0, 0.004])), -54, 11.0, 0.44, 100, shift=-0.1, gain=1.0, cher=0.02)]),
     dict(name="fuel1d", dur=4.4, scale="C", prof="nuc", look=0.0, cut=True, fx=dict(kind="fuel1d"), rows=[
-        R(0.0, tuple(FI + np.array([0, 0, -0.0505])), -62, 52.0, 0.060, 100, shift=-0.1, gain=1.0, cher=0.0),
-        R(4.4, tuple(FI + np.array([0, 0, -0.0505])), -50, 50.0, 0.056, 100, shift=-0.1, gain=1.0, cher=0.0)]),
+        R(0.0, tuple(ROD_AXIS + np.array([0, 0, -0.0505])), -62, 52.0, 0.060, 100, shift=-0.1, gain=1.0, cher=0.0),
+        R(4.4, tuple(ROD_AXIS + np.array([0, 0, -0.0505])), -50, 50.0, 0.056, 100, shift=-0.1, gain=1.0, cher=0.0)]),
     dict(name="wide1", dur=3.6, scale="A", prof="all", look=1.0, cut=True, hero="m1", sim=(0.405, 0.405), fx=dict(kind="loops", active="primary"), rows=[
         R(0.0, AER, -80, 27.0, A_DIST, A_LENS), R(3.6, AER, -77, 28.0, A_DIST * 0.96, A_LENS)]),
     dict(name="prim_b1", dur=1.4, scale="B", prof="nuc", look=0.0, cut=True, hero="m1", sim=(0.405, 0.4103), hud=True,
@@ -651,6 +654,82 @@ def fx_state(t, s):
     return fx
 
 
+def build_strips():
+    """1D strips of the three circuits: the molecule track cut into its model segments (width ~ sqrt of the length), each split into cells
+    coloured by the computed temperature; the parts simulated in 3D (vessel, tower) are marked for hatching."""
+    cfd_names = {"m1": ("core", "upper_plenum", "outlet_nozzle"), "m3": ("tower_air", "plume"), "m2": ()}
+    out = {}
+    for name, tr in TR.items():
+        segs, cells, cfd = [], [], []
+        total = 0.0
+        for sg in tr.segments:
+            L = tr.s_at(sg["t_exit_s"]) - tr.s_at(sg["t_enter_s"])
+            w = max(L, 1.2) ** 0.5
+            n = max(2, int(round(w * 2.4)))
+            temps = [tr.temp_at(sg["t_enter_s"] + (k + 0.5) / n * (sg["t_exit_s"] - sg["t_enter_s"])) for k in range(n)]
+            segs.append(dict(name=sg["name"], w=w, t0=sg["t_enter_s"], t1=sg["t_exit_s"], s0=tr.s_at(sg["t_enter_s"]), L=L, n=n))
+            cells.append(temps)
+            total += w
+        acc = 0.0
+        flat, hatch = [], []
+        for sg, temps in zip(segs, cells):
+            sg["u0"], sg["u1"] = acc / total, (acc + sg["w"]) / total
+            if sg["name"] in cfd_names[name]:
+                if hatch and abs(hatch[-1][1] - sg["u0"]) < 1e-9:
+                    hatch[-1][1] = sg["u1"]
+                else:
+                    hatch.append([sg["u0"], sg["u1"]])
+            flat += temps
+            acc += sg["w"]
+        out[name] = dict(segs=segs, cells=[round(x, 1) for x in flat], cfd=hatch)
+    return out
+
+
+STRIPS = build_strips()
+
+
+def strip_u(name, sim):
+    tr = TR[name]
+    st = STRIPS[name]
+    i = tr.seg_at(sim)
+    sg = st["segs"][i]
+    f = (tr.s_at(sim) - sg["s0"]) / max(sg["L"], 1e-9)
+    return sg["u0"] + min(max(f, 0.0), 1.0) * (sg["u1"] - sg["u0"])
+
+
+def _vessel_u99():
+    try:
+        v = []
+        for nm in ("vessel_slice.json", "vessel_slice_b.json"):
+            v += json.load(open(os.path.join(ROOT, "out", "mesh", nm)))["fields"]["U_mag"]
+        return float(np.percentile(v, 99))
+    except OSError:
+        return 10.0
+
+
+U99 = _vessel_u99()
+_ZONE_TAG = {"vessel": "3D simulation · OpenFOAM · 2.80 M cells", "tower": "3D simulation · OpenFOAM · 1.66 M cells · 55 min on 24 cores"}
+
+
+def overlay_state(t, s, fx):
+    """Alpha and text of the 2D overlays of a shot (tags, chart, legends): computed here, drawn by compose.py."""
+    tt, dur = t - s["t0"], s["dur"]
+    k = fx["kind"]
+    if k == "cfd":
+        t8 = tt / (dur / 8.0)
+        g = 1.0 - smoothstep((t8 - 7.0) / 1.0)
+        fx["tag"] = _ZONE_TAG[fx["zone"]]
+        fx["tag_a"] = round(smoothstep((t8 - 1.2) / 0.6) * g, 4)
+        fx["legend"] = dict(title="Velocity" if fx["zone"] == "vessel" else "Air temperature", lo="0" if fx["zone"] == "vessel" else "12 °C",
+                            hi=f"{U99:.0f} m/s" if fx["zone"] == "vessel" else "34 °C", a=round(smoothstep((t8 - 3.4) / 0.8) * g, 4))
+    elif k == "fuel1d":
+        fx["tag"] = "1D physical model · heat conduction · 53 radial nodes"
+        fx["tag_a"] = round(smoothstep((tt - 0.2) / 0.5) * (1.0 - smoothstep((tt - (dur - 0.5)) / 0.5)), 4)
+    elif k == "hp1d":
+        fx["tag"] = "1D physical model · 9 stages · mass and energy balance"
+        fx["tag_a"] = round(smoothstep((tt - 0.2) / 0.5) * (1.0 - smoothstep((tt - (dur - 0.5)) / 0.5)), 4)
+
+
 KEEP_ALT = ("cam", "tgt", "lens", "shift", "dist", "prof", "look", "rig", "cher", "rt", "reveal", "gfade", "ffade", "exposure", "samples",
             "shadows", "mols", "fx", "hud", "shot", "scale", "drift", "rotor", "roll", "fission")
 
@@ -701,6 +780,20 @@ def make_rec(f, seg, shot, clock, owners):
         rec["hud"] = None
     rec["anchors"] = anchors_at(f, cam)
     rec["fx"] = fx_state(t, shot)
+    rec["fx"]["dur"] = shot["dur"]
+    overlay_state(t, shot, rec["fx"])
+    h = shot.get("hero")
+    if h and rec["fx"]["kind"] in ("crowd", "sub", "cfd"):
+        dt = 1.0 / 30.0
+        p1 = TR[h].pos(sim_of_video(h, min(t + dt, T_TOTAL)))
+        p0 = TR[h].pos(sim_of_video(h, max(t - dt, 0.0)))
+        rec["fx"]["vh"] = round(float(np.linalg.norm(p1 - p0)) / (2 * dt), 4)
+    if h and rec["fx"]["kind"] == "loops":
+        pr = project(pos, tgt, lens, shift, TR[h].pos(sim_of_video(h, t)))
+        if pr is not None:
+            rec["marker"] = [round((pr[0] * 0.5 + 0.5) * W, 1), round((0.5 - pr[1] * 0.5) * H, 1)]
+    if h and shot.get("hud") and rec["fx"]["kind"] != "cfd" and shot["scale"] != "A":
+        rec["strip"] = dict(hero=h, u=round(strip_u(h, sim_of_video(h, t)), 4))
     return rec
 
 
@@ -726,7 +819,7 @@ def plan():
                 numbers=NUM, clock_pts=CLOCK_PTS, follow=FOLLOW_RANGES, mol_windows=MOL_WINDOWS, key_stills=KEY_STILLS,
                 shots=[dict(name=s["name"], t0=s["t0"], t1=s["t1"], dur=s["dur"], scale=s["scale"], hero=s.get("hero"), cut=bool(s.get("cut", True)),
                             sim=s.get("sim"), seg=s["seg"], fx=s["fx"]["kind"]) for s in SHOTS],
-                xfade=XFADE)
+                xfade=XFADE, strips=STRIPS)
     return dict(meta=meta, frames=frames)
 
 

@@ -456,7 +456,7 @@ class Hero:
         self.q0 = rodrigues(random_axes(self.rng, 1), self.rng.uniform(0, 6.28, 1))[0]
         self.axis = random_axes(self.rng, 1)[0]
 
-    def update(self, pos, radius, temp_c, cam, t=0.0, ring=0.0, halo=1.0, lift=0.0, halo_scale=3.0, turn_rate=0.7, ring_lift=0.6):
+    def update(self, pos, radius, temp_c, cam, t=0.0, ring=0.0, halo=1.0, lift=0.0, halo_scale=3.0, turn_rate=0.7, ring_lift=0.6, ring_scale=4.0, ring_w=None):
         """pos: centre, radius: oxygen radius (m). ring 0..1 opacity of the highlight ring, halo 0..1 strength of the halo."""
         cam = np.asarray(cam, float)
         pos = np.asarray(pos, float)
@@ -483,7 +483,7 @@ class Hero:
         else:
             self.halo.hide()
         if ring > 0.004:
-            self.ring.fill(*ring_mesh(p - d * radius * ring_lift, cam, radius * 4.0, radius * 0.12, lin(H_COLOR), alpha=ring))
+            self.ring.fill(*ring_mesh(p - d * radius * ring_lift, cam, radius * ring_scale, ring_w if ring_w else radius * 0.12, lin(H_COLOR), alpha=ring))
         else:
             self.ring.hide()
 
@@ -676,7 +676,7 @@ class Loops:
         self.paths = paths
         self.layers = {k: Layer(f"loop_{k}", strength=strength) for k in paths}
 
-    def update(self, cam, lens, active, frac=None, px=5.0, dim=0.25, lift=0.012):
+    def update(self, cam, lens, active, frac=None, px=5.0, dim=0.25, lift=0.012, alpha=1.0):
         frac = frac or {}
         for k, P in self.paths.items():
             f = frac.get(k, 1.0)
@@ -690,9 +690,9 @@ class Loops:
             ctr = Q[len(Q) // 2]
             # constant screen width: the radius follows the distance to the camera along the loop
             d = np.linalg.norm(Q - np.asarray(cam, float), axis=1)
-            rad = 0.5 * px * d * (SENSOR_H / 2.0 / lens) / (FRAME_H / 2.0)
-            on = (k == active)
-            a = 1.0 if on else dim
+            rad = 0.5 * (px[k] if isinstance(px, dict) else px) * d * (SENSOR_H / 2.0 / lens) / (FRAME_H / 2.0)
+            on = (k == active) or active is None
+            a = alpha if on else dim
             self.layers[k].mat.node_tree.nodes["Emission"].inputs["Strength"].default_value = 5.0 if on else 2.4
             vd = np.asarray(cam, float) - Q
             vd /= np.linalg.norm(vd, axis=1, keepdims=True)
@@ -817,7 +817,7 @@ class StageBoxes:
         """(axial start, length, outer radius) of each stage box from turbine.stage_geometry (a = start from the flow origin xc)."""
         return [(xc + g["a"] + gap / 2, g["p"] - gap, g["r_tip"] + margin) for g in geom]
 
-    def update(self, stages, boxes, axis, cam, show, px_w, fill_alpha=0.16, ring_n=72, flash=None):
+    def update(self, stages, boxes, axis, cam, show, px_w, fill_alpha=0.16, ring_n=72, flash=None, mix_heat=0.45):
         """show: per stage 0..1 (how lit it is). axis (y, z) of the shaft; boxes from layout()."""
         cam = np.asarray(cam, float)
         ay, az = axis
@@ -828,7 +828,7 @@ class StageBoxes:
                 continue
             tm = 0.5 * (s["t_in_c"] + s["t_out_c"])
             col = np.array(C.temp_color_lin(tm), np.float32)
-            col = col * 0.55 + lin(HEAT) * 0.45          # a little white so that the cold stages still read as light
+            col = col * (1 - mix_heat) + lin(HEAT) * mix_heat          # optional white so that pale stages still read as light
             ang = np.linspace(0, 2 * np.pi, ring_n + 1)
             pls, als = [], []
             for x in (xs, xs + ln):

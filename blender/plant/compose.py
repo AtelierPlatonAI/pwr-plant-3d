@@ -30,7 +30,8 @@ RAW = os.path.join(VID, "raw")
 FONT = os.path.join(ROOT, "assets", "fonts", "Inter-Medium.ttf")
 FONT_B = os.path.join(ROOT, "assets", "fonts", "Inter-SemiBold.ttf")
 NB = " "
-W, H = 2160, 2700
+W = int(os.environ.get("COMPOSE_W", 2160))
+H = W * 5 // 4
 K = W / 1080.0   # layout values below are written for a 1080 px wide frame
 
 INK = (236, 240, 246)
@@ -244,7 +245,7 @@ def draw_fission(img, u, alpha):
     # label strip
     dd = ImageDraw.Draw(layer)
     f_small = font(18)
-    for txt, x, y, col in (("neutron", cx - 330 * K * S, cy + 48 * K * S, GREY), ("noyau d'uranium 235", cx, cy - 86 * K * S, GREY)):
+    for txt, x, y, col in (("neutron", cx - 330 * K * S, cy + 48 * K * S, GREY), ("uranium-235 nucleus", cx, cy - 86 * K * S, GREY)):
         if u < a_split + 0.05 or "noyau" not in txt:
             pass
     layer = layer.resize((pw, ph), Image.LANCZOS)
@@ -252,12 +253,12 @@ def draw_fission(img, u, alpha):
         layer.putalpha(layer.getchannel("A").point(lambda v: int(v * alpha)))
     img.paste(layer, (int(px0), int(py0)), layer)
     # texts on top at final resolution
-    put_text(img, "schematic, not to scale", (px0 + pw / 2, py1 - 52 * K), font(21), GREY, alpha, anchor="ma", shadow=0.3)
+    put_text(img, "schematic, not to scale", (px0 + pw / 2, py1 - 60 * K), font(30), GREY, alpha, anchor="ma", shadow=0.3)
     if u < a_split + 0.1:
-        put_text(img, "neutron", (px0 + pw * 0.5 - 330 * K, py0 + ph * 0.5 + 34 * K), font(22), GREY, alpha, anchor="la", shadow=0.3)
-        put_text(img, "noyau d'uranium 235", (px0 + pw * 0.5, py0 + ph * 0.5 - 92 * K), font(22), GREY, alpha, anchor="ma", shadow=0.3)
+        put_text(img, "neutron", (px0 + pw * 0.5 - 330 * K, py0 + ph * 0.5 + 34 * K), font(30), GREY, alpha, anchor="la", shadow=0.3)
+        put_text(img, "uranium-235 nucleus", (px0 + pw * 0.5, py0 + ph * 0.5 - 100 * K), font(30), GREY, alpha, anchor="ma", shadow=0.3)
     else:
-        put_text(img, "the fragments heat the pellet", (px0 + pw * 0.5, py0 + ph * 0.5 - 130 * K), font(22), (255, 208, 160), alpha, anchor="ma", shadow=0.3)
+        put_text(img, "the fragments heat the pellet", (px0 + pw * 0.5, py0 + ph * 0.5 - 140 * K), font(30), (255, 208, 160), alpha, anchor="ma", shadow=0.3)
 
 
 # ---------------------------------------------------------------------------
@@ -309,7 +310,8 @@ def compose_frame(f, raw_dir=RAW):
     for lab in LABS:
         al = smooth_alpha(t, lab["t0"], lab["t1"], fade=0.4)
         if al > 0 and lab["key"] in rec["anchors"]:
-            draw_label(im, lab["text"], rec["anchors"][lab["key"]], al)
+            ax_ = rec["anchors"][lab["key"]]
+            draw_label(im, lab["text"], [ax_[0] * W / 2160.0, ax_[1] * W / 2160.0, ax_[2] * W / 2160.0], al)
     # fission schematic
     if rec["fission"] >= -0.2:
         al = smooth_alpha(t, META["fission"][0] - 0.2, META["fission"][1] + 0.2, fade=0.35)
@@ -444,7 +446,7 @@ def hatch_rect(d, box, color, step=9, width=1.4, alpha=150):
         x += k
 
 
-def draw_strip(img, st, alpha=1.0):
+def draw_strip_old(img, st, alpha=1.0):
     """1D strip (spec section 7): the current circuit as a horizontal line split into the model cells, colored by the computed
     temperature, a dot for the hero, 'Model 1D' at the left, hatched and labelled where the 3D CFD takes over.
     st: dict(cells=[temp_c ...], hero=u in [0,1], cfd=[[u0,u1], ...], name='1D model')."""
@@ -537,7 +539,7 @@ def compose_test(name, raw=None):
     if side.get("tag"):
         draw_tag(img, side["tag"], (75 * K, side.get("tag_y", 1350 - 300) * K))
     if side.get("strip"):
-        draw_strip(img, side["strip"])
+        draw_strip_old(img, side["strip"])
     if side.get("hud"):
         h_ = side["hud"]
         draw_hud(img, dict(hud=h_), 1.0)
@@ -715,6 +717,359 @@ DRAWERS["stages"] = draw_stages
 DRAWERS["profile"] = draw_profile
 DRAWERS["marker"] = draw_marker
 DRAWERS["legend"] = draw_legend
+
+
+# ---------------------------------------------------------------------------
+# Film v2 overlays (all texts at least 30 px at 1080, except the HUD clock)
+# ---------------------------------------------------------------------------
+import importlib.util as _ilu  # noqa: E402
+
+sys.path.insert(0, HERE)
+from tracks import load_tracks  # noqa: E402
+
+TRK = load_tracks()
+FIELD_STOPS = ["#1E4E5C", "#2A9D8F", "#E9C46A", "#F4A261", "#F08A4B", "#FFF1D6"]
+PELLET_RAMP = [(1253.0, "#FFF6D8"), (1030.0, "#FFD27A"), (800.0, "#F4A261"), (640.0, "#E0602A"), (538.0, "#8A2A12")]
+STRIPS = META.get("strips", {})
+CIRC_RGB = {"primary": (240, 138, 75), "secondary": (233, 196, 106), "cooling": (91, 192, 200)}
+CIRC_NAME = {"primary": "Primary circuit", "secondary": "Secondary circuit", "cooling": "Cooling circuit"}
+
+
+def fuel_rgb(t_c):
+    ts = [p_[0] for p_ in PELLET_RAMP][::-1]
+    cs = [hex_rgb(p_[1]) for p_ in PELLET_RAMP][::-1]
+    t = min(max(t_c, ts[0]), ts[-1])
+    for i in range(len(ts) - 1):
+        if t <= ts[i + 1]:
+            w = (t - ts[i]) / (ts[i + 1] - ts[i])
+            return tuple(int(cs[i][k] * (1 - w) + cs[i + 1][k] * w) for k in range(3))
+    return cs[-1]
+
+
+def field_rgb(u):
+    u = min(max(u, 0.0), 1.0) * (len(FIELD_STOPS) - 1)
+    i = min(int(u), len(FIELD_STOPS) - 2)
+    w = u - i
+    a_, b_ = hex_rgb(FIELD_STOPS[i]), hex_rgb(FIELD_STOPS[i + 1])
+    return tuple(int(a_[k] * (1 - w) + b_[k] * w) for k in range(3))
+
+
+def backing(img, box, alpha=0.5, blur=6, radius=18):
+    """Soft dark backing plate for overlay texts."""
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    ImageDraw.Draw(layer).rounded_rectangle(box, radius=radius * K, fill=(4, 7, 11, int(255 * alpha)))
+    layer = layer.filter(ImageFilter.GaussianBlur(blur * K))
+    img.paste(layer, (0, 0), layer)
+
+
+def draw_hud(img, rec, alpha):
+    h = rec["hud"]
+    if h is None or alpha <= 0.004:
+        return
+    x0 = 75 * K
+    y = (1350 - 222) * K
+    put_text(img, h["circuit"], (x0, y), font(30, True), LIGHT, alpha, shadow=0.6)
+    place = h["place"]
+    put_text(img, place[:1].upper() + place[1:], (x0, y + 40 * K), font(30), GREY, alpha, shadow=0.6)
+    row_y = y + 84 * K
+    put_text(img, f"t = {fr_num(h['sim'], h['dec'])}{NB}s", (x0, row_y), font(30), INK, alpha, shadow=0.6)
+    xt = x0 + 235 * K
+    r = 8 * K
+    ImageDraw.Draw(img, "RGBA").ellipse((xt - r - 14 * K, row_y + 21 * K - r, xt + r - 14 * K, row_y + 21 * K + r), fill=(*temp_rgb(h["temp"]), int(255 * alpha)))
+    put_text(img, f"{h['temp']:.0f}{NB}°C", (xt + 6 * K, row_y), font(30), INK, alpha, shadow=0.6)
+    p = h["p"]
+    ptxt = f"{p:.0f}" if p >= 100 else (fr_num(p, 1) if p >= 1 else fr_num(p, 3))
+    put_text(img, f"{ptxt}{NB}bar", (x0 + 470 * K, row_y), font(30), INK, alpha, shadow=0.6)
+    if h.get("clock"):
+        kind, n = h["clock"]
+        put_text(img, f"{kind} ×{n}", (x0, row_y + 46 * K), font(22, True), (255, 208, 138), alpha, shadow=0.6)
+
+
+def draw_strip2(img, rec, alpha):
+    """1D strip above the HUD on a soft dark backing: the circuit as a line of cells coloured by the computed temperature, a dot for the hero,
+    hatched where the 3D CFD covers the circuit. Labels at least 30 px."""
+    st = rec.get("strip")
+    if not st or alpha <= 0.004:
+        return
+    S = STRIPS[st["hero"]]
+    x0, x1 = 75 * K, 1005 * K
+    y = (1350 - 318) * K
+    h = 24 * K
+    backing(img, (40 * K, y - 92 * K, 1040 * K, y + 40 * K), 0.55 * alpha)
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer, "RGBA")
+    cells = S["cells"]
+    n = len(cells)
+    cw = (x1 - x0) / n
+    gap = max(1.5 * K, 1.0)
+    # cells have equal width inside a segment: reuse the segment widths
+    xs = []
+    for sg in S["segs"]:
+        a, b = x0 + sg["u0"] * (x1 - x0), x0 + sg["u1"] * (x1 - x0)
+        for k in range(sg["n"]):
+            xs.append((a + (b - a) * k / sg["n"], a + (b - a) * (k + 1) / sg["n"]))
+    for (a, b), t in zip(xs, cells):
+        d.rectangle((a + gap / 2, y, b - gap / 2, y + h), fill=(*temp_rgb(t), 240))
+    for u0, u1 in S["cfd"]:
+        a, b = x0 + u0 * (x1 - x0), x0 + u1 * (x1 - x0)
+        d.rectangle((a, y - 3 * K, b, y + h + 3 * K), fill=(8, 11, 16, 255))
+        hatch_rect(d, (a, y - 3 * K, b, y + h + 3 * K), (176, 190, 206), step=7, alpha=215)
+        d.rectangle((a, y - 3 * K, b, y + h + 3 * K), outline=(176, 190, 206, 210), width=max(2, int(1.4 * K)))
+    hx = x0 + st["u"] * (x1 - x0)
+    r = 13 * K
+    d.ellipse((hx - r - 5 * K, y + h / 2 - r - 5 * K, hx + r + 5 * K, y + h / 2 + r + 5 * K), fill=(6, 9, 13, 255))
+    d.ellipse((hx - r, y + h / 2 - r, hx + r, y + h / 2 + r), fill=(255, 247, 235, 255))
+    if alpha < 1.0:
+        layer.putalpha(layer.getchannel("A").point(lambda v: int(v * alpha)))
+    img.paste(layer, (0, 0), layer)
+    put_text(img, "1D model", (75 * K, y - 62 * K), font(30, True), LIGHT, alpha, shadow=0.8)
+    for u0, u1 in S["cfd"]:
+        cx = max(x0 + (u0 + u1) / 2 * (x1 - x0), 300 * K)
+        put_text(img, "3D CFD", (cx, y - 62 * K), font(30, True), (214, 220, 228), alpha, anchor="ma", shadow=0.8)
+
+
+def draw_marker2(img, rec, alpha):
+    """'You are here': ring with a pulse, label offset by a thin leader line (never on the loop)."""
+    mk = rec.get("marker")
+    if not mk or alpha <= 0.004:
+        return
+    x, y = mk[0] * W / 2160.0, mk[1] * W / 2160.0
+    r = 34 * K
+    ph = (rec["t"] * 0.9) % 1.0
+    pad = int(r * 3.4)
+
+    def fn(d, S, org):
+        cx, cy = (x - org[0]) * S, (y - org[1]) * S
+        w = max(2.0, 2.4 * K) * S
+        col = (255, 247, 235)
+        d.ellipse((cx - r * S, cy - r * S, cx + r * S, cy + r * S), outline=(*col, int(255 * alpha)), width=int(w))
+        r2 = r * (1.0 + 1.6 * ph) * S
+        d.ellipse((cx - r2, cy - r2, cx + r2, cy + r2), outline=(*col, int(230 * (1 - ph) ** 1.5 * alpha)), width=int(w * (1 - 0.4 * ph)))
+        d.ellipse((cx - 5 * K * S, cy - 5 * K * S, cx + 5 * K * S, cy + 5 * K * S), fill=(*col, int(255 * alpha)))
+    aa_paste(img, (x - pad, y - pad, x + pad, y + pad), fn)
+    right = x < W * 0.62
+    ex, ey = (x + 130 * K, y - 150 * K) if right else (x - 130 * K, y - 150 * K)
+    d = ImageDraw.Draw(img, "RGBA")
+    ang = math.atan2(ey - y, ex - x)
+    d.line([(x + math.cos(ang) * (r + 8 * K), y + math.sin(ang) * (r + 8 * K)), (ex, ey)], fill=(255, 247, 235, int(210 * alpha)), width=max(2, int(1.6 * K)))
+    put_text(img, "you are here", (ex + (10 * K if right else -10 * K), ey - 18 * K), font(30, True), INK, alpha, anchor="la" if right else "ra", shadow=0.8)
+
+
+def draw_legend2(img, rec, alpha):
+    fx = rec["fx"]
+    if fx["kind"] != "loops" or alpha <= 0.004:
+        return
+    act = fx.get("active")
+    x, y = 75 * K, (1350 - 232) * K
+    for i, key in enumerate(("primary", "secondary", "cooling")):
+        on = (act is None) or key == act
+        a = alpha * (1.0 if on else 0.5)
+        yy = y + i * 50 * K
+        ImageDraw.Draw(img, "RGBA").rounded_rectangle((x, yy + 12 * K, x + 52 * K, yy + 20 * K), radius=4 * K, fill=(*CIRC_RGB[key], int(255 * a)))
+        put_text(img, CIRC_NAME[key], (x + 72 * K, yy - 4 * K), font(30, key == act), INK if on else GREY, a, shadow=0.7)
+
+
+def draw_tag2(img, rec):
+    fx = rec["fx"]
+    a = fx.get("tag_a", 0.0)
+    if not fx.get("tag") or a <= 0.004:
+        return
+    x, y = 75 * K, 236 * K
+    d = ImageDraw.Draw(img, "RGBA")
+    f = font(30, True)
+    w, hh = text_size(fx["tag"], f)
+    d.rounded_rectangle((x, y + 4 * K, x + 6 * K, y + hh - 10 * K), radius=3 * K, fill=(214, 220, 228, int(255 * a)))
+    put_text(img, fx["tag"], (x + 20 * K, y), f, LIGHT, a, shadow=0.7)
+
+
+def draw_profile2(img, rec):
+    fx = rec["fx"]
+    if fx["kind"] != "fuel1d":
+        return
+    a = fx.get("tag_a", 0.0)
+    if a <= 0.004:
+        return
+    f1 = json.load(open(os.path.join(ROOT, "out", "fuel1d.json")))
+    prof = f1["profile_avg"]
+    g = f1["geometry_m"]
+    n = int(math.floor(len(prof) * smooth_alpha_ss((fx["u"] - 0.10) / 0.62)))
+    x0, y0, x1, y1 = 75 * K, 884 * K, 1005 * K, 1300 * K
+    pad_l, pad_b, pad_t, pad_r = 110 * K, 70 * K, 62 * K, 36 * K
+    px0, px1, py0, py1 = x0 + pad_l, x1 - pad_r, y0 + pad_t, y1 - pad_b
+    rmax, tmin, tmax = g["clad_outer_radius"] * 1000, 60.0, 1330.0
+    X = lambda r: px0 + (r / rmax) * (px1 - px0)
+    Y = lambda t: py1 - (t - tmin) / (tmax - tmin) * (py1 - py0)
+    r_mm = [p_[0] * 1000 for p_ in prof]
+    T = [p_[1] for p_ in prof]
+
+    def fn(d, S, org):
+        P = lambda xx, yy: ((xx - org[0]) * S, (yy - org[1]) * S)
+        d.rounded_rectangle((*P(x0, y0), *P(x1, y1)), radius=22 * K * S, fill=(5, 8, 12, int(205 * a)))
+        for tv in (400, 800, 1200):
+            d.line([P(px0, Y(tv)), P(px1, Y(tv))], fill=(120, 132, 148, int(70 * a)), width=max(1, int(1.2 * K * S)))
+        d.line([P(px0, py1), P(px1, py1)], fill=(150, 160, 174, int(190 * a)), width=max(1, int(1.6 * K * S)))
+        d.rectangle((*P(X(g["clad_inner_radius"] * 1000), py0), *P(X(g["clad_outer_radius"] * 1000), py1)), fill=(154, 164, 175, int(46 * a)))
+        w = max(2, int(3.6 * K * S))
+        for i in range(1, min(n, len(r_mm))):
+            aa_, bb_ = (X(r_mm[i - 1]), Y(T[i - 1])), (X(r_mm[i]), Y(T[i]))
+            col = (*fuel_rgb(0.5 * (T[i] + T[i - 1])), int(255 * a)) if abs(r_mm[i] - r_mm[i - 1]) < 0.6 else (150, 160, 174, int(150 * a))
+            if abs(r_mm[i] - r_mm[i - 1]) >= 0.0006 * 1000 * 0.5:
+                for kk in range(0, 8, 2):
+                    p0 = (aa_[0] + (bb_[0] - aa_[0]) * kk / 8, aa_[1] + (bb_[1] - aa_[1]) * kk / 8)
+                    p1 = (aa_[0] + (bb_[0] - aa_[0]) * (kk + 1) / 8, aa_[1] + (bb_[1] - aa_[1]) * (kk + 1) / 8)
+                    d.line([P(*p0), P(*p1)], fill=(*fuel_rgb(T[i]), int(150 * a)), width=int(w * 0.7))
+                continue
+            d.line([P(*aa_), P(*bb_)], fill=col, width=w)
+        for i in range(min(n, len(r_mm))):
+            rr = 3.0 * K * S
+            cx, cy = P(X(r_mm[i]), Y(T[i]))
+            d.ellipse((cx - rr, cy - rr, cx + rr, cy + rr), fill=(*fuel_rgb(T[i]), int(255 * a)))
+    aa_paste(img, (x0, y0, x1, y1), fn)
+    put_text(img, "Temperature (°C)", (x0 + 28 * K, y0 + 16 * K), font(30, True), LIGHT, a, shadow=0.3)
+    for tv in (400, 800, 1200):
+        put_text(img, f"{tv:,}", (px0 - 14 * K, Y(tv) - 22 * K), font(30), GREY, a, anchor="ra", shadow=0.3)
+    for rv in (0, 2, 4):
+        put_text(img, f"{rv}", (X(rv), py1 + 12 * K), font(30), GREY, a, anchor="ma", shadow=0.3)
+    put_text(img, "radius (mm)", (px1, py1 + 12 * K), font(30), GREY, a, anchor="ra", shadow=0.3)
+    if n >= 1:
+        put_text(img, f"{T[0]:,.0f}{NB}°C at the centre", (X(r_mm[0]) + 230 * K, Y(T[0]) - 20 * K), font(30, True), (255, 226, 170), a, shadow=0.5)
+    if n >= len(r_mm):
+        put_text(img, f"{T[-1]:,.0f}{NB}°C at the rod surface", (px1 - 8 * K, Y(T[-1]) + 10 * K), font(30, True), (255, 226, 170), a, anchor="ra", shadow=0.5)
+
+
+def smooth_alpha_ss(x):
+    x = min(max(x, 0.0), 1.0)
+    return x * x * (3 - 2 * x)
+
+
+def draw_stage_labels(img, rec):
+    fx = rec["fx"]
+    if fx["kind"] != "hp1d":
+        return
+    path = os.path.join(VID, "hp_stages.json")
+    if not os.path.exists(path):
+        return
+    hp = json.load(open(path))
+    boxes = hp["boxes"]
+    sec = json.load(open(os.path.join(ROOT, "out", "secondary1d.json")))
+    stages = [s_ for s_ in sec["stages"] if s_["turbine"] == "hp"]
+    ms = [m for m in rec["mols"] if m["id"] == "m2"]
+    xh = TRK["m2"].pos(ms[0]["sim"])[0] if ms else 73.0
+    a_tag = fx.get("tag_a", 0.0)
+    for i in (0, 4, 8):
+        xs, ln, r_o = boxes[i]
+        a = smooth_alpha_ss((xh - xs + 0.1) / 0.35) * a_tag
+        if a <= 0.004:
+            continue
+        pr = project(rec["cam"], rec["tgt"], rec["lens"], rec["shift"], (xs + ln / 2, 0.0, hp["axis"][1] + r_o + 0.12))
+        if pr is None:
+            continue
+        x = (pr[0] * 0.5 + 0.5) * W
+        y = (0.5 - pr[1] * 0.5) * H
+        s_ = stages[i]
+        backing(img, (x - 100 * K, y - 128 * K, x + 100 * K, y - 18 * K), 0.6 * a, blur=4)
+        d = ImageDraw.Draw(img, "RGBA")
+        d.line([(x, y - 18 * K), (x, y + 6 * K)], fill=(214, 220, 228, int(200 * a)), width=max(2, int(1.8 * K)))
+        put_text(img, f"{i + 1} · {s_['p_in_pa'] / 1e5:.0f}{NB}bar", (x, y - 122 * K), font(30, True), INK, a, anchor="ma", shadow=0.5)
+        put_text(img, f"{s_['t_in_c']:.0f}{NB}°C", (x, y - 80 * K), font(30), (255, 214, 150), a, anchor="ma", shadow=0.5)
+
+
+def draw_field_legend2(img, rec):
+    lg = rec["fx"].get("legend")
+    if not lg or lg["a"] <= 0.004:
+        return
+    a = lg["a"]
+    x0, x1, y = 560 * K, 1005 * K, (1350 - 150) * K
+    h = 16 * K
+    bar = Image.new("RGBA", (int(x1 - x0), int(h)), (0, 0, 0, 0))
+    d = ImageDraw.Draw(bar)
+    n = 90
+    for i in range(n):
+        d.rectangle((i * bar.width / n, 0, (i + 1) * bar.width / n + 1, h), fill=(*field_rgb(i / (n - 1)), int(255 * a)))
+    backing(img, (x0 - 24 * K, y - 74 * K, x1 + 24 * K, y + 76 * K), 0.5 * a)
+    img.paste(bar, (int(x0), int(y)), bar)
+    put_text(img, lg["title"], (x0, y - 58 * K), font(30, True), LIGHT, a, shadow=0.6)
+    put_text(img, lg["lo"], (x0, y + 24 * K), font(30), GREY, a, shadow=0.6)
+    put_text(img, lg["hi"], (x1, y + 24 * K), font(30), GREY, a, anchor="ra", shadow=0.6)
+
+
+def read_raw(f, raw_dir, alt=False):
+    p = os.path.join(raw_dir, f"raw_{f:04d}{'_alt' if alt else ''}.png")
+    im = Image.open(p).convert("RGB")
+    if im.size != (W, H):
+        im = im.resize((W, H), Image.LANCZOS)
+    return im
+
+
+def compose_frame(f, raw_dir=RAW):
+    rec = FR[f]
+    t = rec["t"]
+    im = read_raw(f, raw_dir)
+    xf = rec.get("xfade", 0.0)
+    if xf > 0.004 and os.path.exists(os.path.join(raw_dir, f"raw_{f:04d}_alt.png")):
+        im = Image.blend(im, read_raw(f, raw_dir, True), xf)
+    a = np.asarray(im).astype(np.float32) / 255.0
+    a = vignette(a)
+    h = a.shape[0]
+    top_alpha = 0.0
+    for key, _tx, t0, t1, _sz in CAPS:
+        top_alpha = max(top_alpha, smooth_alpha(t, t0, t1))
+    top_alpha = max(top_alpha, smooth_alpha(t, END_T0 - 0.2, 1e9), rec["fx"].get("tag_a", 0.0) * 0.7)
+    if top_alpha > 0:
+        ramp_ = np.clip(1.0 - np.arange(h, dtype=np.float32) / (0.30 * h), 0, 1) ** 1.35
+        a *= (1.0 - 0.62 * top_alpha * ramp_)[:, None, None]
+    hud_a = smooth_alpha(t, rec["t"] - 1, rec["t"] + 1, fade=0.5) if rec["hud"] else 0.0
+    hud_a = 1.0 if rec["hud"] else 0.0
+    leg_a = rec["fx"].get("alpha", 1.0) if rec["fx"]["kind"] == "loops" and rec["shot"] != "reveal" and rec["shot"] != "final" else 0.0
+    bot = max(hud_a, leg_a, smooth_alpha(t, END_T0 - 0.2, 1e9))
+    if bot > 0:
+        rampb = np.clip((np.arange(h, dtype=np.float32) - 0.70 * h) / (0.30 * h), 0, 1) ** 1.2
+        a *= (1.0 - 0.60 * bot * rampb)[:, None, None]
+    rng = np.random.default_rng(f)
+    a = a * 255.0 + rng.random(a.shape[:2], dtype=np.float32)[..., None] - 0.5
+    im = Image.fromarray(np.clip(a + 0.5, 0, 255).astype(np.uint8))
+    for key, text, t0, t1, size in CAPS:
+        al = smooth_alpha(t, t0, t1)
+        if al <= 0:
+            continue
+        f_ = font(size, key == "title")
+        if key in ("title", "subtitle"):
+            lines = wrap(text, f_, 940 * K)
+            put_text(im, "\n".join(lines), (540 * K, 110 * K if key == "title" else 118 * K), f_, INK, al, anchor="ma", spacing=1.22)
+        else:
+            lines = wrap(text, f_, 930 * K)
+            put_text(im, "\n".join(lines), (75 * K, 105 * K), f_, INK, al, anchor="la", spacing=1.25)
+    for lab in LABS:
+        al = smooth_alpha(t, lab["t0"], lab["t1"], fade=0.4)
+        if al > 0 and lab["key"] in rec["anchors"]:
+            ax_ = rec["anchors"][lab["key"]]
+            draw_label(im, lab["text"], [ax_[0] * W / 2160.0, ax_[1] * W / 2160.0, ax_[2] * W / 2160.0], al)
+    if rec["fission"] >= -0.2:
+        al = smooth_alpha(t, META["fission"][0] - 0.2, META["fission"][1] + 0.2, fade=0.35)
+        draw_fission(im, rec["fission"], al)
+    if rec["fx"]["kind"] == "loops" and rec.get("marker") and rec["shot"] in ("wide1", "wide2", "wide3"):
+        draw_marker2(im, rec, rec["fx"].get("alpha", 1.0))
+    draw_legend2(im, rec, leg_a)
+    draw_strip2(im, rec, 1.0 if rec.get("strip") else 0.0)
+    draw_tag2(im, rec)
+    draw_profile2(im, rec)
+    draw_stage_labels(im, rec)
+    draw_field_legend2(im, rec)
+    ea = smooth_alpha(t, END_T0, 1e9, fade=0.6)
+    if ea > 0:
+        f1 = font(32)
+        put_text(im, "\n".join(wrap(META["end"][0], f1, 900 * K)), (75 * K, 105 * K), f1, INK, ea, anchor="la", spacing=1.3)
+        y2 = 105 * K + (len(wrap(META["end"][0], f1, 900 * K)) * f1.size * 1.3) + 26 * K
+        put_text(im, META["end"][1], (75 * K, y2), font(36, True), (255, 214, 150), ea, anchor="la")
+        fb = font(30)
+        sim_lines = wrap(META.get("simulated", ""), fb, 930 * K)
+        hon_lines = wrap(META["honesty"], fb, 930 * K)
+        yy = 1350 * K - 60 * K - (len(sim_lines) + len(hon_lines)) * 40 * K - 20 * K
+        put_text(im, "\n".join(sim_lines), (75 * K, yy), fb, LIGHT, ea, anchor="la", spacing=1.3)
+        put_text(im, "\n".join(hon_lines), (75 * K, yy + len(sim_lines) * 40 * K + 20 * K), fb, GREY, ea, anchor="la", spacing=1.3)
+    draw_hud(im, rec, hud_a)
+    return im
+
 
 
 def main():

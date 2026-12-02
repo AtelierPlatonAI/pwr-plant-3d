@@ -25,6 +25,8 @@ import build_plant as BP  # noqa: E402
 import common as C  # noqa: E402
 import lib3d as L3  # noqa: E402
 from tracks import load_tracks  # noqa: E402
+import film_fx as FF  # noqa: E402
+import types  # noqa: E402
 
 ROOT = C.ROOT
 ARGV = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -55,6 +57,7 @@ PROFILE_HIDE = {
     "fill": ("nuclear_", "turbine_", "site_plume", "loop1"),           # tower fill close-up: nothing else is rendered
     "turb": ("nuclear_", "turbine_exterior", "site_", "loop1"),        # turbine hall close-ups (HP turbine to the condenser)
     "tower": ("nuclear_", "turbine_exterior", "site_plume"),
+    "relay1": (), "relay2": (),                                          # hand-built scenes: everything else is hidden (set_profile)
 }
 ST = {}      # handles
 
@@ -193,6 +196,7 @@ def build():
     ST["cur_rt"] = None
     ST["cur_shadows"] = None
     ST["cur_recv"] = None
+    ST["film"] = FF.FilmFX(types.SimpleNamespace(**globals()))
     log("scene ready")
     return R
 
@@ -263,7 +267,10 @@ def set_fades(rec):
 def set_profile(rec):
     prof = rec["prof"]
     if prof != ST["cur_prof"]:
-        BP.set_visibility(None, PROFILE_HIDE[prof])
+        if prof in ("relay1", "relay2"):
+            BP.set_visibility(("zzz",), ())
+        else:
+            BP.set_visibility(None, PROFILE_HIDE[prof])
         ST["cur_prof"] = prof
         log("profile", prof)
 
@@ -447,6 +454,14 @@ def set_molecules(rec):
         ob.hide_render = True
 
 
+def hide_v1_molecules():
+    for i in range(3):
+        ST["mols"][i].hide(True)
+        ST["outline"][i].hide_render = True
+        ST["trails"][i].hide_render = True
+    ST["pulse"].hide_render = True
+
+
 def set_rotors(rec):
     for ob, base in ST["rotors"]:
         ob.rotation_euler = (base.x + rec["rotor"], base.y, base.z)
@@ -479,7 +494,11 @@ def set_frame(rec):
         ST["cur_samples"] = smp
     set_camera(rec)
     set_lights(rec)
-    set_molecules(rec)
+    if "fx" in rec:
+        hide_v1_molecules()
+        ST["film"].frame(rec)
+    else:
+        set_molecules(rec)
     set_rotors(rec)
     sc.frame_set(1)
 
@@ -493,10 +512,18 @@ def render_frames(plan, frames, raw, skip):
         path = os.path.join(raw, f"raw_{f:04d}.png")
         if skip and os.path.exists(path):
             continue
-        set_frame(plan["frames"][f])
+        rec = plan["frames"][f]
+        set_frame(rec)
         sc.render.filepath = path
         t0 = time.time()
         bpy.ops.render.render(write_still=True)
+        if rec.get("alt") and rec.get("xfade", 0.0) > 0.0:       # crossfade: the previous camera segment is rendered too and blended by compose.py
+            alt = dict(rec)
+            alt.update(rec["alt"])
+            alt.pop("alt", None)
+            set_frame(alt)
+            sc.render.filepath = path.replace(".png", "_alt.png")
+            bpy.ops.render.render(write_still=True)
         n += 1
         print(f"[animate] frame {f} ({f / plan['meta']['fps']:.2f}s) {time.time() - t0:.2f}s", flush=True)
     if n:
@@ -751,6 +778,90 @@ def poster(path):
     log("poster", path)
 
 
+def check_walls(plan):
+    """Camera report (spec round 2): per shot, the walls crossed by the camera path (ray casts between the camera positions of consecutive
+    frames of a camera segment) and the percentage of frames where the hero is not behind a wall. Writes out/video/cam_walls.json."""
+    sc = ST["sc"]
+    meta, fr = plan["meta"], plan["frames"]
+    out = {}
+    last_state = None
+    for sh in meta["shots"]:
+        a, b = int(round(sh["t0"] * meta["fps"])), min(int(round(sh["t1"] * meta["fps"])), len(fr) - 1)
+        if sh["fx"] in ("relay", "fuel1d", "hp1d", "cfd", "sub", "fuelctx", "none") and sh["scale"] != "A" and sh["name"] not in ("containment", "core_dolly"):
+            continue
+        crossed, step_max, who_hit = set(), 0, {}
+        hid = n_h = 0
+        who = {}
+        for f in range(a + 1, b):
+            rec = fr[f]
+            state = (rec["prof"], tuple(sorted(rec["reveal"].items())), rec.get("gfade", 0) >= 1.0, rec.get("ffade", 0) >= 1.0)
+            set_profile(rec)
+            set_fades(rec)
+            if state != last_state:
+                mirror_viewport()
+                for nm in list(bpy.data.objects.keys()):
+                    if nm.startswith(IGNORE_PREFIX) or nm.startswith(("v2_", "plant_fx", "crowd_", "h2o_", "halo_", "ring_", "trail_", "loop_", "fx_")):
+                        bpy.data.objects[nm].hide_viewport = True
+                last_state = state
+                bpy.context.view_layer.update()
+            dg = bpy.context.evaluated_depsgraph_get()
+            c0, c1 = Vector(fr[f - 1]["cam"]), Vector(rec["cam"])
+            d = c1 - c0
+            if d.length > 1e-6:
+                o = c0.copy()
+                rem = d.length
+                dirn = d.normalized()
+                hits = 0
+                for _ in range(8):
+                    ok, loc, nrm, idx, ob, mat = sc.ray_cast(dg, o, dirn, distance=rem)
+                    if not ok:
+                        break
+                    if not (ob.name.startswith(IGNORE_PREFIX) or any(k in ob.name for k in IGNORE_PARTS)):
+                        hits += 1
+                        crossed.add(ob.name)
+                    step = (loc - o).length + 1e-4
+                    o = loc + dirn * 1e-4
+                    rem -= step
+                    if rem <= 0:
+                        break
+                step_max = max(step_max, hits)
+            # hero visibility
+            h = sh.get("hero")
+            if h and sh["scale"] != "A":
+                ms = [m for m in rec["mols"] if m["id"] == h and not m.get("lap")]
+                if ms and ms[0]["vis"] > 0.5:
+                    cam = Vector(rec["cam"])
+                    pos = Vector(TRACKS[h].pos(ms[0]["sim"]))
+                    dirv = pos - cam
+                    dist = dirv.length
+                    if dist > 1e-4:
+                        dirn = dirv.normalized()
+                        o = cam.copy()
+                        remaining = dist - 1e-3 - 0.01 * dist
+                        hit = None
+                        for _ in range(6):
+                            ok, loc, nrm, idx, ob, mat = sc.ray_cast(dg, o, dirn, distance=remaining)
+                            if not ok:
+                                break
+                            if ob.name.startswith(IGNORE_PREFIX) or any(k in ob.name for k in IGNORE_PARTS + CONTAINERS):
+                                step = (loc - o).length + 1e-4
+                                o = loc + dirn * 1e-4
+                                remaining -= step
+                                if remaining <= 0:
+                                    break
+                                continue
+                            hit = ob.name
+                            break
+                        n_h += 1
+                        if hit:
+                            hid += 1
+                            who[hit] = who.get(hit, 0) + 1
+        out[sh["name"]] = dict(total_cross=len(crossed), max_cross=len(crossed), step_max=step_max, walls=sorted(crossed)[:6],
+                               visible_pct=(100.0 * (n_h - hid) / n_h) if n_h else None, who=who)
+        print(f"[walls] {sh['name']}: crossed {len(crossed)} {sorted(crossed)[:4]}, hero visible {out[sh['name']]['visible_pct']}", flush=True)
+    json.dump(dict(shots=out), open(os.path.join(ROOT, "out", "video", "cam_walls.json"), "w"))
+
+
 def main():
     build()
     plan = json.load(open(PLAN_PATH))
@@ -767,6 +878,9 @@ def main():
         return
     if "--check" in ARGV:
         check_occlusion(plan)
+        return
+    if "--walls" in ARGV:
+        check_walls(plan)
         return
     if "--optimize" in ARGV:
         optimize(plan, opt("--only"))

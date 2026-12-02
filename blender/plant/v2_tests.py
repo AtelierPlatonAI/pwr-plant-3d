@@ -590,17 +590,33 @@ def run(a_ns, plan, names):
 def t_probe():
     reset_fx()
     from mathutils import Vector as V3
-    names = {}
+    rows = []
     for ob in A.bpy.data.objects:
         if ob.type != "MESH":
             continue
         bb = [ob.matrix_world @ V3(c) for c in ob.bound_box]
         lo = np.min([[v.x, v.y, v.z] for v in bb], axis=0)
         hi = np.max([[v.x, v.y, v.z] for v in bb], axis=0)
-        ctr = 0.5 * (lo + hi)
-        if abs(ctr[0]) < 4.5 and abs(ctr[1]) < 4.5 and -9.5 < ctr[2] < 3.5 and (hi - lo).max() < 40:
-            names[ob.name] = (tuple(round(float(x), 1) for x in lo), tuple(round(float(x), 1) for x in hi), [c.name for c in ob.users_collection])
-    for k, v in names.items():
-        print("[v2] obj", k, v)
-    for ob in A.bpy.data.collections["turbine_rotor"].objects:
-        print("[v2] rotor", ob.name, tuple(round(x, 3) for x in ob.location))
+        cols = [c.name for c in ob.users_collection]
+        near_hp = (hi[0] > 68 and lo[0] < 82 and hi[2] > 7 and lo[2] < 20 and abs(lo[1]) < 12)
+        near_tower = (hi[0] > 262 and lo[0] < 400 and hi[1] > 100 and lo[1] < 240 and (hi - lo).max() < 400 and "site_" in " ".join(cols))
+        if near_hp:
+            rows.append(("HP", ob.name, [round(float(x), 1) for x in lo], [round(float(x), 1) for x in hi], cols))
+        if near_tower and not near_hp:
+            rows.append(("TW", ob.name, [round(float(x), 1) for x in lo], [round(float(x), 1) for x in hi], cols))
+    for r in rows:
+        print("[v2] obj", *r)
+
+
+TESTS = {"vessel_mesh": lambda: cfd_scene("vessel", "mesh"), "vessel_field": lambda: cfd_scene("vessel", "field"),
+         "tower_mesh": lambda: cfd_scene("tower", "mesh"), "tower_field": lambda: cfd_scene("tower", "field"), "relay1": lambda: t_relay1(), "follow": lambda: t_follow_strip(), "hp1d": lambda: t_hp1d(), "probe": lambda: t_probe(), "subchannel": t_subchannel, "wide2": t_wide, "fuel1d": t_fuel1d}
+
+
+def run(a_ns, plan, names):
+    global OUT, A, PLAN
+    A, PLAN = a_ns, plan
+    OUT = os.path.join(A.ROOT, "out", "video", "v2_tests")
+    os.makedirs(OUT, exist_ok=True)
+    sel = list(TESTS) if names == "all" else names.split(",")
+    for n in sel:
+        TESTS[n]()
