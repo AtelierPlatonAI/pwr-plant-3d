@@ -986,6 +986,16 @@ def main():
     if "--check" in ARGV:
         check_occlusion(plan)
         return
+    if "--dump-near" in ARGV:        # debug: mesh objects whose bounding box centre is in a box x0,x1,y0,y1,z0,z1
+        x0, x1, y0, y1, z0, z1 = [float(v) for v in opt("--dump-near").split(",")]
+        for ob in bpy.data.objects:
+            if ob.type != "MESH":
+                continue
+            import numpy as np
+            c = np.mean([tuple(ob.matrix_world @ Vector(v)) for v in ob.bound_box], axis=0)
+            if x0 <= c[0] <= x1 and y0 <= c[1] <= y1 and z0 <= c[2] <= z1:
+                print("NEAR", ob.name, [round(float(v), 1) for v in c], [round(float(v), 1) for v in ob.dimensions], len(ob.data.vertices), [m.name for m in ob.data.materials][:2])
+        return
     if "--walls" in ARGV:
         check_walls(plan)
         return

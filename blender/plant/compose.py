@@ -1044,7 +1044,13 @@ def compose_frame(f, raw_dir=RAW):
     im = read_raw(f, raw_dir)
     xf = rec.get("xfade", 0.0)
     if xf > 0.004 and os.path.exists(os.path.join(raw_dir, f"raw_{f:04d}_alt.png")):
-        im = Image.blend(im, read_raw(f, raw_dir, True), xf)
+        alt_im = read_raw(f, raw_dir, True)
+        if rec.get("dip"):                      # dip through black: the previous scene fades out, then the new one fades in (no double exposure)
+            sm = lambda x: (lambda y: y * y * (3 - 2 * y))(min(max(x, 0.0), 1.0))
+            wa, wm = sm((xf - 0.5) * 2.0), sm((0.5 - xf) * 2.0)
+            im = Image.fromarray(np.clip(np.asarray(alt_im).astype(np.float32) * wa + np.asarray(im).astype(np.float32) * wm, 0, 255).astype(np.uint8))
+        else:
+            im = Image.blend(im, alt_im, xf)
     a = np.asarray(im).astype(np.float32) / 255.0
     a = vignette(a)
     h = a.shape[0]

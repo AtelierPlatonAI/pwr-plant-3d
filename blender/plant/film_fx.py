@@ -230,14 +230,16 @@ class FilmFX:
                     self.hide(D[nm])
             if mode == "cond":
                 for nm in ("operating_deck", "hall_floor", "turbine_pedestal", "condenser_plates", "steam_piping", "msr_shells", "msr_supports", "msr_nozzles",
-                           "msr_chevron_plates", "msr_reheater_tubes", "heater_shells", "feedwater_piping", "feedwater_equipment"):
+                           "msr_chevron_plates", "msr_reheater_tubes", "heater_shells", "feedwater_piping", "feedwater_equipment", "cw_pipes", "condenser_hotwell_water"):
                     if D.get(nm) is not None:
                         self.hide(D[nm])
                 for nm in ("tower_columns_kept", "tower_columns_removable", "tower_basin_concrete", "tower_shell_kept", "tower_shell_removable",
                            "tower_eliminators", "tower_fill_modules", "tower_fill_insert_neighbors", "tower_supports", "tower_nozzles"):
                     if D.get(nm) is not None:
                         self.ghostify(D[nm], weak=True)
-                for nm in ("condenser_shells", "lp_outer_casing", "lp_outer_casing.001", "lp_outer_casing.002"):
+                if D.get("condenser_shells") is not None:
+                    self.ghostify(D["condenser_shells"], strong=True)          # the shell reads as glass around the tube bundle
+                for nm in ("lp_outer_casing", "lp_outer_casing.001", "lp_outer_casing.002"):
                     if D.get(nm) is not None:
                         self.ghostify(D[nm], weak=True)
         elif mode == "fillz":
@@ -293,6 +295,38 @@ class FilmFX:
     def fh(self, rec):
         return rec["kdist"] * 36.0 / rec["lens"]
 
+    def hall_aids(self, rec, cam, hero, tr, s_h, fh):
+        """Top views of the hall: a clean lit path of the circuit around the hero (smoothed track) and a local glass sleeve around the hero, so that it
+        reads as inside the pipe. The sleeve is a magnified section of the pipe (the real pipe is far thinner than the hero at this scale)."""
+        if getattr(self, "path_layer", None) is None:
+            self.path_layer = FX.Layer("v2_track_path", strength=3.6, col=self.col)
+            self.sleeve = FX.Layer("v2_glass_sleeve", strength=1.6, col=self.col)
+        lens = rec["lens"]
+        n = 260
+        half = 2.4 * fh
+        ss_ = np.clip(np.linspace(s_h - half, s_h + half, n), 0.0, tr.s[-1])
+        Q = np.stack([np.interp(ss_, tr.s, tr.xyz[:, k]) for k in range(3)], axis=1)
+        sig = max((0.16 if self.mode == "cond" else 0.07) * fh / (2 * half / n), 1.0)                      # smoothing in samples: rounds the small wiggles, keeps the real bends
+        kx = np.arange(-int(3 * sig), int(3 * sig) + 1)
+        ker = np.exp(-0.5 * (kx / sig) ** 2)
+        ker /= ker.sum()
+        pad = int(3 * sig)
+        Qs = np.stack([np.convolve(np.pad(Q[:, k], pad, mode="edge"), ker, mode="valid") for k in range(3)], axis=1)
+        d = np.linalg.norm(Qs - cam[None, :], axis=1)
+        wpp = d * (FX.SENSOR_H / 2.0 / lens) / (FX.FRAME_H / 2.0)
+        al = np.exp(-(((ss_ - s_h) / ((0.3 if self.mode == "cond" else 1.3) * fh)) ** 2))
+        V, F, Cc, A = FX.tube_mesh(Qs, 0.5 * 7.0 * wpp, 8, color=FX.lin("#FFD38A"), alpha=al)
+        self.path_layer.fill(V, F, Cc, A * 0.9)
+        # glass sleeve around the hero: radius 2.6 hero radii, length +-9 radii, fade to 0 at both ends
+        R_h = 0.015 * fh
+        r_s = 2.3 * R_h
+        m = 40
+        s2 = np.clip(np.linspace(s_h - 9 * R_h, s_h + 9 * R_h, m), 0.0, tr.s[-1])
+        P2 = np.stack([np.interp(s2, ss_, Qs[:, k]) for k in range(3)], axis=1)
+        fade = np.sin(np.linspace(0.0, np.pi, m)) ** 1.5
+        V2, F2, C2, A2 = FX.tube_mesh(P2, r_s, 20, color=FX.lin("#CFEAF7"), alpha=fade)
+        self.sleeve.fill(V2, F2, C2, A2 * 0.11)
+
     def rad_at_s(self, name, s):
         """Inner radius of the flow volume at arclength s (array) of the molecule track (0 where the segment is an equipment, not a pipe)."""
         tr = self.TR[name]
@@ -321,9 +355,9 @@ class FilmFX:
             rl = self.seg_radius(m["id"], sim) if cap and not m.get("lap") else 0.0
             if rl > 0.0:
                 R = min(R, 0.29 * rl)
-            if lift > 0.0:            # beacon floating toward the camera on the same view ray: stays visible above opaque pipes
-                pos = cam + (pos - cam) * (1.0 - lift)
-                R *= 1.0 - lift
+            if lift > 0.0:            # a small shift toward the camera (in radii of the hero): stays inside the glass sleeve, visible above the pipe wall
+                u_c = cam - pos
+                pos = pos + u_c / max(np.linalg.norm(u_c), 1e-9) * lift * R
             halo_r = max(3.0 * R, 0.02 * fh)
             ring = 0.0
             ring_r, ring_w = 4.0 * R, None
@@ -370,11 +404,9 @@ class FilmFX:
             R = min(R, 0.29 * rl)
         big = fx.get("world") in ("hall", "cond") or fh >= 100.0        # top views of the turbine hall: the hero is a beacon larger than the pipe, the circuit is drawn as a lit path
         self.draw_heroes(rec, cam, only=(hero,), ring_t=fx["tt"] if fx["u"] < 0.5 and fx["shot"] in ("prim_b1", "sec_b1", "cool_b1", "prim_b2") else None,
-                         scale_k=0.022 if big else 0.0108, cap=not big, lift=0.3 if big else 0.0)
-        if fx.get("loop"):
-            if self.loops is None:
-                self.loops = FX.Loops(FX.circuit_paths(self.A.ROOT, self.TR), strength=3.6)
-            self.loops.update(cam, rec["lens"], fx["loop"], frac=None, px={"primary": 7.0, "secondary": 7.0, "cooling": 7.0}, dim=0.0, lift=0.004, alpha=0.9)
+                         scale_k=0.015 if big else 0.0108, cap=not big, lift=0.9 if big else 0.0)
+        if big:
+            self.hall_aids(rec, cam, hero, tr, tr.s_at(sim), fh)
         self.crowd.last = None
         if rl >= 0.25 and fx.get("pipe") not in ("core", "fill", "plume") and fx.get("dens", 1.0) > 0 and not big:
             s_h = tr.s_at(sim)
@@ -641,7 +673,7 @@ class HalfBlock:
         # walls: cladding outer and inner, pellet outer (dark)
         for r, colw, flip in ((g["clad_outer_radius"], FX.lin(ZIRCALOY) * 0.55, False), (g["clad_inner_radius"], FX.lin(ZIRCALOY) * 0.12, True),
                               (g["pellet_radius"], np.array([0.03, 0.02, 0.02], np.float32), False)):
-            if n_shown < len(cells) * (0.98 if r == g["clad_outer_radius"] else 0.70):
+            if r != g["clad_outer_radius"] and n_shown < len(cells) * 0.70:      # the rod stub (outer cladding wall) is there from the first frame
                 continue
             wv, wf = [], []
             for z in (zb, zt):

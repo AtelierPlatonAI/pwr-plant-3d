@@ -26,7 +26,7 @@ def ss(x):
 class Slice:
     """One half-plane: kept cells and edges, static arrays."""
 
-    def __init__(self, path, field, keep_fn, lo=None, hi=None, alpha_fn=None):
+    def __init__(self, path, field, keep_fn, lo=None, hi=None, alpha_fn=None, soft_fn=None):
         d = json.load(open(path))
         self.cells_total = d["cells_total"]
         V = np.array(d["vertices"], np.float32)
@@ -40,6 +40,8 @@ class Slice:
         u = np.clip((vals - self.lo) / (self.hi - self.lo), 0, 1)
         self.cell_rgb = FF.field_colors(u)
         self.cell_alpha = alpha_fn(vals, cent) if alpha_fn else np.ones(len(vals), np.float32)
+        if soft_fn is not None:
+            self.cell_alpha = (self.cell_alpha * soft_fn(cent)).astype(np.float32)
         tris, tcell = [], []
         for ci, f in enumerate(faces):
             if not keep[ci]:
@@ -68,6 +70,8 @@ class Slice:
         self.mid = 0.5 * (self.a + self.b)
         self.len = np.linalg.norm(self.b - self.a, axis=1)
         self.tri_c = V[self.T].mean(axis=1)
+        self.soft_t = soft_fn(self.tri_c).astype(np.float32) if soft_fn is not None else np.ones(len(self.T), np.float32)
+        self.soft_e = soft_fn(self.mid).astype(np.float32) if soft_fn is not None else np.ones(len(self.E), np.float32)
 
 
 class WallEdges:
@@ -221,9 +225,17 @@ class CFDScene:
                 out = (z >= 150.0) & (np.hypot(xp, yp) >= 1.4 * R_TOWER)
                 soft = np.where(out, np.exp(-(np.maximum(r - 0.9 * R_TOWER, 0.0) / (1.5 * R_TOWER)) ** 2), 1.0)
                 return (a * soft).astype(np.float32)
+            def soft(c):
+                """Soft edges of the planes: radial fade to 0 at 1.4 tower radii, vertical fade at the top, the plume fades radially from the tower top."""
+                xp, yp, z = loc(c)
+                r = np.hypot(xp, yp)
+                ss_ = lambda x: (lambda y: y * y * (3 - 2 * y))(np.clip(x, 0.0, 1.0))
+                w_near = (1.0 - ss_((r - 0.6 * R_TOWER) / (0.8 * R_TOWER))) * (1.0 - ss_((z - 148.0) / 22.0))
+                w_plume = np.exp(-(np.maximum(np.hypot(xp, z - 175.0) - 0.9 * R_TOWER, 0.0) / (1.5 * R_TOWER)) ** 2) * ss_((z - 150.0) / 22.0) * (xp > -0.2 * R_TOWER)
+                return np.maximum(w_near, w_plume)
             rem = lambda m: (((m - ax) @ D_W) < 0) & (((m - ax) @ C_W) < 0)
-            self.SA = Slice(os.path.join(md, "tower_slice.json"), field, keepA, 12.0, 34.0, alphaA)
-            self.SB = Slice(os.path.join(md, "tower_slice_b.json"), field, keepB, 12.0, 34.0, alphaA)
+            self.SA = Slice(os.path.join(md, "tower_slice.json"), field, keepA, 12.0, 34.0, alphaA, soft)
+            self.SB = Slice(os.path.join(md, "tower_slice_b.json"), field, keepB, 12.0, 34.0, alphaA, lambda c: soft(c) * (1.0 - np.asarray(0.0 * c[:, 2])))
             self.W = WallEdges(os.path.join(md, "tower_wall.json"), rem)
             self.L0 = 22.0
             self.px = 2.7
@@ -287,7 +299,7 @@ def draw_cfd(F, rec, fx, cam):
         if g > 0.004 and s_pl > 0.003:
             fr = z_lo + (z_hi - z_lo) * s_pl
             tz = sl.tri_c[:, 2]
-            al = np.clip((fr - tz) / (0.03 * (z_hi - z_lo)), 0, 1) * 0.72 * g
+            al = np.clip((fr - tz) / (0.03 * (z_hi - z_lo)), 0, 1) * 0.72 * g * sl.soft_t
             kt = al > 0.01
             Vt = sl.V[sl.T[kt]].reshape(-1, 3)
             Ft = np.arange(len(Vt), dtype=np.int32).reshape(-1, 3)
@@ -313,6 +325,7 @@ def draw_cfd(F, rec, fx, cam):
         # edges: blue-grey while drawing, then a darker shade of the cell colour
         if s_pl > 0.003 and g > 0.004:
             ae, lead = _edge_alpha(sl, cam, zone, S.L0, s_pl, z_lo, z_hi, 0.9 * g, 1.4)
+            ae = ae * sl.soft_e
             kk = ae > 0.012
             if kk.any():
                 V, Fq = quads(sl.a[kk], sl.b[kk], cam, lens, S.px, S.lift)

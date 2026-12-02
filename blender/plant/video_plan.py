@@ -132,14 +132,14 @@ SHOTS = [
         R(0.0, HP_CTR, -90, 22.0, 8.8, 40, shift=0.05, gain=1.1, rk=0.2), R(7.0, HP_CTR, -86, 22.0, 8.8, 40, shift=0.05, gain=1.1, rk=0.2)]),
     dict(name="sec_b3", dur=6.0, scale="B", prof="inner", look=0.0, cut=True, hero="m2", sim=(7.787, 12.0), hud=True,
          fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="turb", world="hall", loop="secondary"), rows=[
-        R(0.0, None, -92, 52.0, 56.0, 35, lead=3.0, gain=1.4, rk=0.06), R(6.0, None, -88, 56.0, 72.0, 35, lead=3.0, gain=1.4, rk=0.06)]),
+        R(0.0, None, -92, 52.0, 56.0, 35, lead=3.0, gain=1.4, rk=0.06), R(6.0, None, -88, 56.0, 105.0, 35, lead=3.0, gain=1.4, rk=0.06, off=(36.0, 0.0, 0.0))]),
     dict(name="generator", dur=2.2, scale="B", prof="inner", look=0.0, cut=False, hero="m2", sim=(12.0, 12.0), hud=True,
          fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="turb", world="hall", loop="secondary"), rows=[
-        R(0.0, None, -88, 56.0, 72.0, 35, lead=3.0, gain=1.5, rk=0.06, off=(12.0, 0.0, 0.0)), R(2.2, None, -88, 58.0, 100.0, 35, gain=1.8, rk=0.06, off=(22.0, 0.0, 0.0))]),
-    dict(name="condenser", dur=6.0, scale="B", prof="inner", look=0.0, cut=False, hero="m2", sim=(12.0, 12.3480), hud=True,
+        R(0.0, None, -88, 56.0, 105.0, 35, lead=3.0, gain=1.5, rk=0.06, off=(36.0, 0.0, 0.0)), R(2.2, None, -88, 58.0, 110.0, 35, gain=1.8, rk=0.06, off=(38.0, 0.0, 0.0))]),
+    dict(name="condenser", dur=6.8, scale="B", prof="inner", look=0.0, cut=False, hero="m2", sim=(12.0, 12.3480), hud=True,
          fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="cond", world="cond", loop="secondary"), rows=[
-        R(0.0, None, -88, 58.0, 100.0, 35, gain=1.8, rk=0.07, off=(22.0, 0.0, 0.0)), R(3.2, None, -88, 52.0, 56.0, 35, gain=1.8, rk=0.07, off=(8.0, 0.0, 0.0)),
-        R(6.0, None, -85, 50.0, 32.0, 38, gain=1.8, rk=0.07)]),
+        R(0.0, None, -88, 58.0, 110.0, 35, gain=1.8, rk=0.07, off=(38.0, 0.0, 0.0)), R(3.4, None, -90, 28.0, 70.0, 35, gain=1.8, rk=0.07, off=(10.0, 0.0, -3.0)),
+        R(6.8, None, -90, 10.0, 50.0, 38, gain=1.8, rk=0.07, off=(0.0, 0.0, -3.0))]),
     dict(name="relay2", dur=5.2, scale="C", prof="relay2", look=0.0, cut=True, hero="m2", sim=(12.3480, 12.3488), hud=True, handbuilt=True,
          fx=dict(kind="relay", which=2, tags=[("Cooling water, inside", 36, 250, (110, 200, 215)), ("Steam, outside", 600, 250, (230, 232, 238))]), rows=[R(0.0, R2_T, -14.0, RELAY2_EL, 0.17, 62, gain=0.8, rk=0.07),
                                                R(5.2, R2_T, -10.0, RELAY2_EL, 0.165, 62, gain=0.8, rk=0.07)]),
@@ -524,6 +524,8 @@ LABELS = [
     ("primary", "Primary circuit", 8.3, 10.5, (22.0, -14.0, G0), 22.0),
     ("secondary", "Secondary circuit", 10.7, 12.9, (115.0, -24.0, G0), 25.0),
     ("tertiary", "Cooling circuit", 13.1, 15.3, (330.0, 120.0, G0), 45.0),
+    ("condenser_lbl", "Condenser", SHOT_BY_NAME["condenser"]["t0"] + 2.4, SHOT_BY_NAME["condenser"]["t1"] - 0.5, (108.0, 0.0, -13.0), 5.0),
+    ("alternator", "Generator", SHOT_BY_NAME["generator"]["t0"] + 0.2, SHOT_BY_NAME["generator"]["t1"] + 0.6, (148.0, 0.0, 9.0), 5.0),
 ]
 END_T0 = SHOT_BY_NAME["final"]["t0"] + 1.4
 END = [f"One loop: primary {fr_num(NUM['T1'], 0)}{NB}s · secondary {fr_num(NUM['T2'])}{NB}min · cooling {fr_num(NUM['T3'], 0)}{NB}min",
@@ -735,7 +737,7 @@ def overlay_state(t, s, fx):
 
 
 KEEP_ALT = ("cam", "tgt", "lens", "shift", "dist", "prof", "look", "rig", "cher", "rt", "reveal", "gfade", "ffade", "exposure", "samples",
-            "shadows", "mols", "fx", "hud", "shot", "scale", "drift", "rotor", "roll", "fission")
+            "kdist", "pos_t", "az", "el", "shadows", "mols", "fx", "hud", "shot", "scale", "drift", "rotor", "roll", "fission")
 
 
 def make_rec(f, seg, shot, clock, owners):
@@ -816,6 +818,7 @@ def plan():
             alt = make_rec(f, seg - 1, pshot, clock, owners)
             rec["alt"] = {k: alt[k] for k in KEEP_ALT}
             rec["xfade"] = round(1.0 - smoothstep((t - sg["t0"]) / XFADE), 4)       # weight of the previous segment
+            rec["dip"] = bool(shot.get("handbuilt"))                               # hand-built scenes: dip through black instead of a double exposure
         frames.append(rec)
     meta = dict(fps=FPS, n=N_FRAMES, width=W, height=H, t_total=T_TOTAL, captions=CAPTIONS,
                 labels=[dict(key=k, text=x, t0=a, t1=b) for k, x, a, b, _p, _r in LABELS],
