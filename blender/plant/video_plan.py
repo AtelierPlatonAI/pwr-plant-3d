@@ -66,7 +66,7 @@ H2 = TR["m2"].pos(TR["m2"].events["handoff_2"])
 HP_CTR = (75.35, 0.0, 12.62)
 TOWER_AXIS = (330.0, 170.0)
 WIND = math.radians(20.0)
-TOWER_CENTER = (TOWER_AXIS[0] + 185.0 * math.cos(WIND), TOWER_AXIS[1] + 185.0 * math.sin(WIND), 165.0)
+TOWER_CENTER = (TOWER_AXIS[0] + 75.0 * math.cos(WIND), TOWER_AXIS[1] + 75.0 * math.sin(WIND), 150.0)
 RELAY1_AZ = -62.0                # azimuth of the camera-to-scene direction of the hand-built relay 1 scene (plane normal = -dir)
 RELAY2_EL = 32.0
 
@@ -110,51 +110,52 @@ SHOTS = [
     dict(name="sub", dur=4.4, scale="C", prof="nuc", look=0.0, cut=True, hero="m1", sim=(0.4103, 0.4112), hud=True, fx=dict(kind="sub"), rows=[
         R(0.0, None, -20, 6.0, 0.22, 100, gain=1.0, rk=0.073, cher=0.02, dz=Z_SUB), R(4.4, None, -20, 6.0, 0.22, 100, gain=1.0, rk=0.073, cher=0.02, dz=Z_SUB)]),
     dict(name="cfd_vessel", dur=7.6, scale="C", prof="nuc", look=0.0, cut=True, hero="m1", sim=(0.4112, 2.305), hud=True, fx=dict(kind="cfd", zone="vessel"), rows=[
-        R(0.0, (0.0, 0.0, -3.55), -62, 3.0, 11.8, 35, gain=1.5, rk=0.15, cher=0.05, shift=-0.03),
-        R(7.6, (0.0, 0.0, -3.55), -28, 6.0, 11.8, 35, gain=1.5, rk=0.15, cher=0.05, shift=-0.03)]),
+        R(0.0, (0.0, 0.0, -3.55), -70, 8.0, 11.8, 35, gain=1.5, rk=0.15, cher=0.05, shift=-0.03),
+        R(7.6, (0.0, 0.0, -3.55), -24, 14.0, 11.8, 35, gain=1.5, rk=0.15, cher=0.05, shift=-0.03)]),
     dict(name="prim_b2", dur=7.2, scale="B", prof="nuc", look=0.0, cut=True, hero="m1", sim=(2.305, 4.3200), hud=True,
          fx=dict(kind="crowd", hero="m1", dens=1.0, pipe="hot_leg"), rows=[
         R(0.0, None, -80, 24.0, 20.0, 35, lead=1.5, gain=1.6, rk=0.07), R(3.0, None, -88, 26.0, 20.0, 35, lead=1.5, gain=1.6, rk=0.07),
         R(5.4, None, -100, 22.0, 17.0, 35, lead=1.0, gain=1.4, rk=0.07), R(7.2, None, -110, 18.0, 16.0, 35, lead=0.5, gain=1.4, rk=0.07)]),
     dict(name="relay1", dur=5.6, scale="C", prof="relay1", look=0.0, cut=True, hero="m1", sim=(4.3200, 4.3212), hud=True, handbuilt=True,
-         fx=dict(kind="relay", which=1), rows=[R(0.0, R1_T, RELAY1_AZ + 12.0, 7.0, 0.17, 62, gain=0.8, rk=0.07),
-                                               R(5.6, R1_T, RELAY1_AZ + 15.0, 7.0, 0.165, 62, gain=0.8, rk=0.07)]),
+         fx=dict(kind="relay", which=1, tags=[("Primary water, inside", 36, 250, (244, 120, 60)), ("Secondary water, outside", 600, 250, (110, 200, 215))]), rows=[R(0.0, R1_T, RELAY1_AZ + 12.0, 9.0, 0.22, 62, gain=0.8, rk=0.07),
+                                               R(5.6, R1_T, RELAY1_AZ + 16.0, 9.0, 0.21, 62, gain=0.8, rk=0.07)]),
     dict(name="wide2", dur=3.6, scale="A", prof="all", look=1.0, cut=True, hero="m2", sim=(0.0, 0.0), fx=dict(kind="loops", active="secondary"), rows=[
         R(0.0, W2_T, A_AZ + 0, 28.0, 340.0, A_LENS), R(3.6, W2_T, A_AZ + 3, 29.0, 300.0, A_LENS)]),
     dict(name="sec_b1", dur=5.4, scale="B", prof="inner", look=0.0, cut=True, hero="m2", sim=(0.0, 5.844), hud=True,
          fx=dict(kind="crowd", hero="m2", dens=1.0, pipe="sg"), rows=[
         R(0.0, None, -100, 16.0, 26.0, 35, lead=1.0, gain=1.8, rk=0.07), R(5.4, None, -110, 18.0, 26.0, 35, lead=3.0, gain=1.8, rk=0.07)]),
-    dict(name="sec_b2", dur=7.2, scale="B", prof="turb", look=0.0, cut=True, hero="m2", sim=(5.844, 7.725), hud=True,
-         fx=dict(kind="crowd", hero="m2", dens=0.33, pipe="steam"), rows=[
-        R(0.0, None, -95, 20.0, 46.0, 35, lead=4.0, gain=1.8, rk=0.06), R(3.6, None, -90, 24.0, 48.0, 35, lead=4.0, gain=1.6, rk=0.06),
-        R(7.2, None, -92, 22.0, 46.0, 35, lead=3.0, gain=1.5, rk=0.06)]),
+    dict(name="sec_b2", dur=7.2, scale="B", prof="inner", look=0.0, cut=True, hero="m2", sim=(5.844, 7.725), hud=True,
+         fx=dict(kind="crowd", hero="m2", dens=0.33, pipe="steam", world="hall", loop="secondary"), rows=[
+        R(0.0, None, -100, 36.0, 52.0, 35, lead=4.0, gain=1.8, rk=0.06), R(3.6, None, -90, 42.0, 58.0, 35, lead=4.0, gain=1.6, rk=0.06),
+        R(7.2, None, -92, 40.0, 56.0, 35, lead=3.0, gain=1.5, rk=0.06)]),
     dict(name="hp", dur=7.0, scale="C", prof="turb", look=0.0, cut=True, hero="m2", sim=(7.725, 7.787), hud=True, fx=dict(kind="hp1d"), rows=[
         R(0.0, HP_CTR, -90, 22.0, 8.8, 40, shift=0.05, gain=1.1, rk=0.2), R(7.0, HP_CTR, -86, 22.0, 8.8, 40, shift=0.05, gain=1.1, rk=0.2)]),
-    dict(name="sec_b3", dur=6.0, scale="B", prof="turb", look=0.0, cut=True, hero="m2", sim=(7.787, 12.0), hud=True,
-         fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="turb"), rows=[
-        R(0.0, None, -100, 25.0, 46.0, 35, lead=3.0, gain=1.4, rk=0.06), R(6.0, None, -88, 24.0, 46.0, 35, lead=3.0, gain=1.4, rk=0.06)]),
-    dict(name="generator", dur=2.2, scale="B", prof="turb", look=0.0, cut=False, hero="m2", sim=(12.0, 12.0), hud=True,
-         fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="turb"), rows=[
-        R(0.0, None, -88, 48.0, 40.0, 35, lead=3.0, gain=1.5, rk=0.06), R(2.2, None, -86, 38.0, 42.0, 35, gain=1.8, rk=0.06, off=(16.0, 0.0, 0.0))]),
-    dict(name="condenser", dur=3.8, scale="B", prof="turb", look=0.0, cut=True, hero="m2", sim=(12.0, 12.3480), hud=True,
-         fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="cond"), rows=[
-        R(0.0, None, -88, 42.0, 18.0, 35, gain=1.8, rk=0.07), R(3.8, None, -85, 46.0, 14.0, 38, gain=1.8, rk=0.07)]),
+    dict(name="sec_b3", dur=6.0, scale="B", prof="inner", look=0.0, cut=True, hero="m2", sim=(7.787, 12.0), hud=True,
+         fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="turb", world="hall", loop="secondary"), rows=[
+        R(0.0, None, -92, 52.0, 56.0, 35, lead=3.0, gain=1.4, rk=0.06), R(6.0, None, -88, 56.0, 72.0, 35, lead=3.0, gain=1.4, rk=0.06)]),
+    dict(name="generator", dur=2.2, scale="B", prof="inner", look=0.0, cut=False, hero="m2", sim=(12.0, 12.0), hud=True,
+         fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="turb", world="hall", loop="secondary"), rows=[
+        R(0.0, None, -88, 56.0, 72.0, 35, lead=3.0, gain=1.5, rk=0.06, off=(12.0, 0.0, 0.0)), R(2.2, None, -88, 58.0, 100.0, 35, gain=1.8, rk=0.06, off=(22.0, 0.0, 0.0))]),
+    dict(name="condenser", dur=6.0, scale="B", prof="inner", look=0.0, cut=False, hero="m2", sim=(12.0, 12.3480), hud=True,
+         fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="cond", world="cond", loop="secondary"), rows=[
+        R(0.0, None, -88, 58.0, 100.0, 35, gain=1.8, rk=0.07, off=(22.0, 0.0, 0.0)), R(3.2, None, -88, 52.0, 56.0, 35, gain=1.8, rk=0.07, off=(8.0, 0.0, 0.0)),
+        R(6.0, None, -85, 50.0, 32.0, 38, gain=1.8, rk=0.07)]),
     dict(name="relay2", dur=5.2, scale="C", prof="relay2", look=0.0, cut=True, hero="m2", sim=(12.3480, 12.3488), hud=True, handbuilt=True,
-         fx=dict(kind="relay", which=2), rows=[R(0.0, R2_T, -14.0, RELAY2_EL, 0.17, 62, gain=0.8, rk=0.07),
+         fx=dict(kind="relay", which=2, tags=[("Cooling water, inside", 36, 250, (110, 200, 215)), ("Steam, outside", 600, 250, (230, 232, 238))]), rows=[R(0.0, R2_T, -14.0, RELAY2_EL, 0.17, 62, gain=0.8, rk=0.07),
                                                R(5.2, R2_T, -10.0, RELAY2_EL, 0.165, 62, gain=0.8, rk=0.07)]),
     dict(name="wide3", dur=3.6, scale="A", prof="all", look=1.0, cut=True, hero="m3", sim=(0.0, 0.0), fx=dict(kind="loops", active="cooling"), rows=[
         R(0.0, AER, A_AZ + 0, 28.0, A_DIST, A_LENS), R(3.6, AER, A_AZ + 3, 29.0, A_DIST * 0.96, A_LENS)]),
     dict(name="cool_b1", dur=9.2, scale="B", prof="tower", look=0.3, cut=True, hero="m3", sim=(0.0, 160.526), hud=True, gfade=True,
-         fx=dict(kind="crowd", hero="m3", dens=1.0, pipe="cw"), rows=[
+         fx=dict(kind="crowd", hero="m3", dens=1.0, pipe="cw", world="cond", loop="cooling"), rows=[
         R(0.0, None, -32, 42.0, 72.0, 35, gain=1.8, rk=0.07), R(5.0, None, -75, 40.0, 230.0, 35, lead=20.0, gain=1.6, rk=0.07),
         R(9.2, None, -75, 40.0, 260.0, 35, lead=25.0, gain=1.6, rk=0.07)]),
     dict(name="fill", dur=6.0, scale="C", prof="fill", look=0.17, cut=True, hero="m3", sim=(160.526, 169.805), hud=True, ffade=True,
          fx=dict(kind="crowd", hero="m3", dens=1.0, pipe="fill"), rows=[
-        R(0.0, (338.09, 133.3, 9.0), -83, 20.0, 3.9, 50, gain=5.0, rk=0.07), R(6.0, (338.09, 133.3, 8.7), -78, 16.0, 3.7, 50, gain=7.0, rk=0.07)]),
+        R(0.0, (338.09, 133.3, 10.2), -83, 20.0, 3.9, 50, gain=5.0, rk=0.07), R(4.2, (338.09, 133.3, 9.1), -80, 18.0, 3.8, 50, gain=6.0, rk=0.07), R(6.0, (338.09, 133.3, 8.6), -78, 16.0, 3.7, 50, gain=7.0, rk=0.07)]),
     dict(name="cfd_tower", dur=7.6, scale="C", prof="tower", look=1.0, cut=True, hero="m3", sim=(169.805, 204.196), hud=True, fx=dict(kind="cfd", zone="tower"), rows=[
-        R(0.0, TOWER_CENTER, -85.0, 3.0, 560.0, 35, rk=0.07), R(7.6, TOWER_CENTER, -115.0, 6.0, 560.0, 35, rk=0.07)]),
-    dict(name="cool_b2", dur=5.0, scale="B", prof="tower", look=1.0, cut=True, hero="m3", sim=(204.196, 290.0), hud=True,
-         fx=dict(kind="crowd", hero="m3", dens=0.4, pipe="plume"), rows=[
+        R(0.0, TOWER_CENTER, -80.0, 24.0, 440.0, 35, rk=0.07), R(7.6, TOWER_CENTER, -112.0, 28.0, 440.0, 35, rk=0.07)]),
+    dict(name="cool_b2", dur=5.0, scale="B", prof="plume", look=1.0, cut=True, hero="m3", sim=(204.196, 290.0), hud=True,
+         fx=dict(kind="crowd", hero="m3", dens=0.4, pipe="plume", loop="cooling"), rows=[
         R(0.0, None, -70, 18.0, 480.0, 35, lead=40.0, gain=1.6, rk=0.07), R(5.0, None, -75, 16.0, 640.0, 35, lead=60.0, gain=1.6, rk=0.07)]),
     dict(name="final", dur=10.4, scale="A", prof="all", look=1.0, cut=True, fx=dict(kind="loops", active=None, lap=True), end=True, rows=[
         R(0.0, (230.0, 100.0, G0 + 70.0), A_AZ + 0, 22.0, 520, 30), R(4.0, AER, A_AZ + 2, 24.0, A_DIST, A_LENS), R(10.4, AER, A_AZ + 6, 26.0, A_DIST * 0.97, A_LENS)]),
@@ -548,7 +549,7 @@ M3_BIRTH = (SHOT_BY_NAME["relay2"]["t0"] + 2.6, SHOT_BY_NAME["relay2"]["t0"] + 3
 REVEAL = {"nuclear": (7.0, 8.8), "turbine": (9.3, 11.0), "site": (11.2, 12.8)}
 LIGHT_UP = {"nuclear": (8.2, 9.5), "turbine": (10.4, 11.5), "site": (12.2, 13.2)}
 LINK_ALL_AT = 15.0
-RT_OFF = {"nuc", "inner", "turb", "tower", "fill", "relay1", "relay2"}
+RT_OFF = {"nuc", "inner", "turb", "tower", "plume", "fill", "relay1", "relay2"}
 GROUND_WIN = (SHOT_BY_NAME["cool_b1"]["t0"] + 0.4, SHOT_BY_NAME["cool_b1"]["t1"] - 1.8)
 RPM_HZ = 30.0
 NICE = [2, 3, 4, 5, 6, 8, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100, 150, 200, 300, 500, 1000, 2000, 5000, 10000]
@@ -919,6 +920,23 @@ def write_report(pl, met):
     clk = [f"- {s['name']}: {s['hero']} sim {s['sim'][0]:.4f} to {s['sim'][1]:.4f} s in {s['dur']:.1f} s of video (screen speed "
            f"{SHOT_SCREEN_SPEED.get(s['name'], 0):.3f} fh/s)" for s in SHOTS if s.get("hero")]
     lines += ["## Clock per shot", ""] + clk + [""]
+    cc = os.path.join(ROOT, "out", "video", "crowd_check.json")
+    if os.path.exists(cc):
+        cd = json.load(open(cc))
+        tot = cd["total"]
+        lines += ["## Crowd and container checks (key stills, animate.py --crowd-check)", "",
+                  "Rule: the crowd stays inside the fluid volume of its segment (distance to the axis <= 0.8 x inner radius, molecule radius included) and the "
+                  "hero is never shown without the pipe or equipment that holds it in the frame.", "",
+                  f"- Crowd molecules checked: {tot['crowd']}. Outside the fluid volume by the radius table: **{tot['out_table']}**. "
+                  f"Outside by a ray cast from the axis (pipes): **{tot['out_ray']}**.",
+                  f"- Key stills with a visible hero: {tot['hero_frames']}. Hero container out of frame or hero hidden by a wall: **{len(tot['hero_fail'])}** "
+                  f"{tot['hero_fail']}.", "",
+                  "| still | shot | crowd | outside (table) | outside (ray) | container in frame | hero hidden by |", "|---|---|---|---|---|---|---|"]
+        for r in cd["rows"]:
+            if r["crowd"] or r["hero_checked"]:
+                lines.append(f"| {r['still']} | {r['shot']} | {r['crowd']} | {r['out_table']} | {r['out_ray']} | "
+                             f"{', '.join(r.get('container', [])) or '-'} | {r.get('hero_blocked') or '-'} |")
+        lines.append("")
     open(os.path.join(ROOT, "out", "video", "v2_camera_report.md"), "w").write("\n".join(lines))
     print("wrote out/video/v2_camera_report.md")
 

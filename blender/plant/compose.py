@@ -873,6 +873,25 @@ def draw_marker2(img, rec, alpha):
     put_text(img, "you are here", (ex + (10 * K if right else -10 * K), ey - 18 * K), font(30, True), INK, alpha, anchor="la" if right else "ra", shadow=0.8)
 
 
+
+def draw_side_tags(img, rec):
+    """Labels of the two sides of the tube wall in the relay shots: dot of the side colour + text (30 px at 1080), fade with the shot."""
+    tags = rec["fx"].get("tags")
+    if not tags:
+        return
+    tt, dur = rec["fx"].get("tt", 0.0), rec["fx"].get("dur", 5.0)
+    a = min(smooth_alpha_ss(tt / 0.6), 1.0 - smooth_alpha_ss((tt - (dur - 0.6)) / 0.6))
+    if a <= 0.004:
+        return
+    for text, x, y, rgb in tags:
+        f_ = font(30, True)
+        w_ = text_size(text, f_)[0] if isinstance(text_size(text, f_), tuple) else 400 * K
+        backing(img, (x * K - 16 * K, y * K - 10 * K, x * K + 44 * K + w_ + 16 * K, y * K + 50 * K), 0.55 * a)
+        r = 9 * K
+        ImageDraw.Draw(img, "RGBA").ellipse((x * K + 4 * K, y * K + 20 * K, x * K + 4 * K + 2 * r, y * K + 20 * K + 2 * r), fill=(*rgb, int(255 * a)))
+        put_text(img, text, (x * K + 34 * K, y * K), f_, INK, a, shadow=0.7)
+
+
 def draw_legend2(img, rec, alpha):
     fx = rec["fx"]
     if fx["kind"] != "loops" or alpha <= 0.004:
@@ -1069,6 +1088,7 @@ def compose_frame(f, raw_dir=RAW):
         draw_marker2(im, rec, rec["fx"].get("alpha", 1.0))
     draw_legend2(im, rec, leg_a)
     draw_strip2(im, rec, 1.0 if rec.get("strip") else 0.0)
+    draw_side_tags(im, rec)
     draw_tag2(im, rec)
     draw_profile2(im, rec)
     draw_stage_labels(im, rec)

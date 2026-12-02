@@ -56,7 +56,7 @@ def field_colors(u):
     return np.array([field_color(x) for x in u], np.float32)
 
 
-def ghost_material(name="v2_ghost", strength=0.5, lo=0.06, hi=0.55):
+def ghost_material(name="v2_ghost", strength=0.5, lo=0.06, hi=0.55, color="#9FC3D6"):
     """Fresnel ghost of the equipment shell: rim glow, almost transparent inside (dithered)."""
     m = bpy.data.materials.new(name)
     m.use_nodes = True
@@ -69,7 +69,7 @@ def ghost_material(name="v2_ghost", strength=0.5, lo=0.06, hi=0.55):
     mp.inputs["From Min"].default_value, mp.inputs["From Max"].default_value = 0.0, 1.0
     mp.inputs["To Min"].default_value, mp.inputs["To Max"].default_value = lo, hi
     em = nt.nodes.new("ShaderNodeEmission")
-    em.inputs["Color"].default_value = (*FX.lin("#9FC3D6"), 1.0)
+    em.inputs["Color"].default_value = (*FX.lin(color), 1.0)
     em.inputs["Strength"].default_value = strength
     tr = nt.nodes.new("ShaderNodeBsdfTransparent")
     mix = nt.nodes.new("ShaderNodeMixShader")
@@ -99,8 +99,9 @@ class TrackCrowd:
         self.size = rng.uniform(0.9, 1.1, n_max)
         self.ob = FX.new_object(f"crowd_{tag}", FX.fx_collection(), FX.molecule_material(f"h2o_crowd_{tag}", emit=0.27, rough=0.55))
         self.n_max = n_max
+        self.last = None
 
-    def update(self, track, s_hero, hero_pos, length, r_pipe, dens, t, R_h, cam, vh, fade=1.0, fast=1.0):
+    def update(self, track, s_hero, hero_pos, length, r_pipe, dens, t, R_h, cam, vh, fade=1.0, fast=1.0, rad_fn=None):
         n = int(self.n_max * dens)
         if n < 3 or fade <= 0.004:
             self.ob.hide_render = True
@@ -122,11 +123,16 @@ class TrackCrowd:
         nrm = np.linalg.norm(e1, axis=1, keepdims=True)
         e1 = np.where(nrm > 1e-4, e1 / np.maximum(nrm, 1e-9), np.cross(tg, [0, 0, 1.0]))
         e2 = np.cross(tg, e1)
-        r = r_pipe * 0.72 * np.sqrt(self.rho[idx])
+        # strictly inside the fluid volume of the segment the molecule is in: distance to the axis <= 0.8 x inner radius (molecule radius included)
+        rl_s = rad_fn(s) if rad_fn is not None else np.full(n, r_pipe)
+        mol_r = 0.8 * R_h * 1.1
+        r_max = np.minimum(0.8 * rl_s, 0.93 * rl_s - mol_r)
+        r = np.maximum(r_max, 0.0) * np.sqrt(self.rho[idx])
         off = r[:, None] * (np.cos(self.phi[idx])[:, None] * e1 + np.sin(self.phi[idx])[:, None] * e2)
         P = P + off
-        keep = FX.clear_line_of_sight(P, cam, hero_pos, R_h * 4.8) & (np.linalg.norm(P - hero_pos, axis=1) > R_h * 5.5)
+        keep = FX.clear_line_of_sight(P, cam, hero_pos, R_h * 4.8) & (np.linalg.norm(P - hero_pos, axis=1) > R_h * 5.5) & (r_max > 0.15)
         ii = np.nonzero(keep)[0]
+        self.last = dict(P=P[ii], C=P[ii] - off[ii], s=s[ii], rl=rl_s[ii], mol_r=mol_r)       # kept for the automatic crowd check
         if len(ii) == 0:
             self.ob.hide_render = True
             return
@@ -149,6 +155,7 @@ class FilmFX:
         self.loops = None
         self.ghost = ghost_material()
         self.ghost_weak = ghost_material("v2_ghost_weak", 0.15, 0.01, 0.14)
+        self.ghost_strong = ghost_material("v2_ghost_strong", 0.9, 0.10, 0.85)
         self.mode = None
         self.hidden = []
         self.swapped = []
@@ -176,12 +183,12 @@ class FilmFX:
         ob.hide_render = True
         self.hidden.append(ob)
 
-    def ghostify(self, ob, weak=False):
+    def ghostify(self, ob, weak=False, strong=False):
         if ob.type != "MESH":
             return
         self.swapped.append((ob, [m for m in ob.data.materials]))
         ob.data.materials.clear()
-        ob.data.materials.append(self.ghost_weak if weak else self.ghost)
+        ob.data.materials.append(self.ghost_weak if weak else (self.ghost_strong if strong else self.ghost))
 
     def base_objects(self):
         """Objects of loop 1 (no module collection): vessel, internals, pipes, SG, pump."""
@@ -216,6 +223,21 @@ class FilmFX:
                     self.hide(ob)
             if D.get("hp_casing") is not None:
                 self.ghostify(D["hp_casing"])
+        elif mode in ("hall", "cond"):
+            # cut-away of the turbine hall seen from above: no frame, columns, crane or deck rails in front of the secondary circuit
+            for nm in ("hall_frame", "bridge_crane", "deck_columns_rails", "hall_exterior_equipment", "turbine_pedestal"):
+                if D.get(nm) is not None:
+                    self.hide(D[nm])
+            if mode == "cond":
+                for nm in ("operating_deck", "hall_floor", "turbine_pedestal", "condenser_plates"):
+                    if D.get(nm) is not None:
+                        self.hide(D[nm])
+                for nm in ("tower_columns_kept", "tower_columns_removable", "tower_basin_concrete"):
+                    if D.get(nm) is not None:
+                        self.ghostify(D[nm], weak=True)
+                for nm in ("condenser_shells", "lp_outer_casing", "lp_outer_casing.001", "lp_outer_casing.002"):
+                    if D.get(nm) is not None:
+                        self.ghostify(D[nm], weak=True)
         elif mode == "cfd_vessel":
             for ob in self.base_objects():
                 if ob.name in VESSEL_PARTS:
@@ -232,7 +254,7 @@ class FilmFX:
                 cols = [c.name for c in ob.users_collection]
                 if any(c.startswith("site_") for c in cols):
                     if ob.name == "tower_shell_kept":
-                        self.ghostify(ob)
+                        self.ghostify(ob, strong=True)
                     else:
                         self.hide(ob)
 
@@ -246,6 +268,8 @@ class FilmFX:
         kind = fx["kind"]
         cam = np.array(rec["cam"], float)
         mode = {"sub": "sub", "fuel1d": "fuel1d", "hp1d": "hp1d", "fuelctx": "normal"}.get(kind, "normal")
+        if fx.get("world"):
+            mode = fx["world"]
         if kind == "cfd":
             mode = "cfd_" + fx["zone"]
         if mode != self.mode:
@@ -262,6 +286,14 @@ class FilmFX:
     # ------------------------------------------------------------------
     def fh(self, rec):
         return rec["kdist"] * 36.0 / rec["lens"]
+
+    def rad_at_s(self, name, s):
+        """Inner radius of the flow volume at arclength s (array) of the molecule track (0 where the segment is an equipment, not a pipe)."""
+        tr = self.TR[name]
+        i = np.clip(np.searchsorted(tr.s, s), 0, len(tr.s) - 1)
+        names = [sg["name"] for sg in tr.segments]
+        rad = np.array([RAD[name].get(nm, 0.0) for nm in names])
+        return rad[tr.segidx[i]]
 
     def seg_radius(self, name, sim):
         tr = self.TR[name]
@@ -327,12 +359,19 @@ class FilmFX:
         R = 0.0108 * fh
         if rl > 0:
             R = min(R, 0.29 * rl)
-        self.draw_heroes(rec, cam, only=(hero,), ring_t=fx["tt"] if fx["u"] < 0.5 and fx["shot"] in ("prim_b1", "sec_b1", "cool_b1", "prim_b2") else None)
-        if rl >= 0.25 and fx.get("pipe") not in ("core", "fill", "plume") and fx.get("dens", 1.0) > 0:
+        big = fx.get("world") in ("hall", "cond") or fh >= 100.0        # top views of the turbine hall: the hero is a beacon larger than the pipe, the circuit is drawn as a lit path
+        self.draw_heroes(rec, cam, only=(hero,), ring_t=fx["tt"] if fx["u"] < 0.5 and fx["shot"] in ("prim_b1", "sec_b1", "cool_b1", "prim_b2") else None,
+                         scale_k=0.022 if big else 0.0108, cap=not big)
+        if fx.get("loop"):
+            if self.loops is None:
+                self.loops = FX.Loops(FX.circuit_paths(self.A.ROOT, self.TR), strength=3.6)
+            self.loops.update(cam, rec["lens"], fx["loop"], frac=None, px={"primary": 7.0, "secondary": 7.0, "cooling": 7.0}, dim=0.0, lift=0.004, alpha=0.9)
+        self.crowd.last = None
+        if rl >= 0.25 and fx.get("pipe") not in ("core", "fill", "plume") and fx.get("dens", 1.0) > 0 and not big:
             s_h = tr.s_at(sim)
             length = max(2.0 * fh, 1.0)
             self.crowd.update(tr, s_h, hero_pos, length, rl, fx.get("dens", 1.0), rec["t"], R, cam, fx.get("vh", 1.0), fade=m["vis"],
-                              fast=3.0 if fx.get("dens", 1.0) < 0.6 else 1.0)
+                              fast=3.0 if fx.get("dens", 1.0) < 0.6 else 1.0, rad_fn=lambda ss_: self.rad_at_s(hero, ss_))
 
     # --- waves --------------------------------------------------------
     def front_lines(self, point_fn, s_vals, z0, z1, alpha_fn, cam, lens, tgt, curve=0.0, px=12.0, n=18):
@@ -496,7 +535,7 @@ class FilmFX:
         tgt = np.array(rec["tgt"])
         P_ = 0.0125984
         top_local = np.array(fm.inverted() @ Vector(tgt))[2]
-        self.fuel.update(fm, cells, g, n, top_local, 0.030, rec["t"], FX.wpp(tgt, cam, rec["lens"]), P_)
+        self.fuel.update(fm, cells, g, n, top_local, 0.016, rec["t"], FX.wpp(tgt, cam, rec["lens"]), P_)
 
     # --- HP turbine ---------------------------------------------------
     def k_hp1d(self, rec, fx, cam):
@@ -569,7 +608,7 @@ class HalfBlock:
             Cc.append(np.tile(np.r_[col, 1.0], (len(vv), 1)))
             off += len(vv)
 
-        th = np.linspace(0.0, math.pi, segs + 1)
+        th = np.linspace(0.0, 2 * math.pi, segs + 1)      # transverse cut: full concentric rings on the cut face
         n_full = int(math.floor(n_shown))
         flash = 0.0
         for i, (a, b, T, kind) in enumerate(cells):
@@ -590,11 +629,6 @@ class HalfBlock:
             for j in range(segs):
                 ring_f += [[j, j + 1, segs + 1 + j + 1], [j, segs + 1 + j + 1, segs + 1 + j]]
             add(ring_v, ring_f, top_col)
-            # cut face strips (theta 0 side and theta pi side), darker with depth
-            for sgn in (1, -1):
-                p = [cut_c + sgn * ra * tvec + np.array([0, 0, zb]), cut_c + sgn * rb * tvec + np.array([0, 0, zb]),
-                     cut_c + sgn * rb * tvec + np.array([0, 0, zt]), cut_c + sgn * ra * tvec + np.array([0, 0, zt])]
-                add(p, [[0, 1, 2], [0, 2, 3]] if sgn > 0 else [[0, 2, 1], [0, 3, 2]], col * 0.9)
         # walls: cladding outer and inner, pellet outer (dark)
         for r, colw, flip in ((g["clad_outer_radius"], FX.lin(ZIRCALOY) * 0.55, False), (g["clad_inner_radius"], FX.lin(ZIRCALOY) * 0.12, True),
                               (g["pellet_radius"], np.array([0.03, 0.02, 0.02], np.float32), False)):
@@ -609,14 +643,15 @@ class HalfBlock:
                 c_, d_ = segs + 1 + j, segs + 1 + j + 1
                 wf += [[a_, d_, b_], [a_, c_, d_]] if not flip else [[a_, b_, d_], [a_, d_, c_]]
             add(wv, wf, colw)
-        # pellet joints: thin dark bands across the pellet cut face
-        if n_shown > 3:
-            for k in (1, 2):
-                z = zt - k * 0.0098
-                for sgn in (1, -1):
-                    p = [cut_c + sgn * 0.0 * tvec + np.array([0, 0, z - 0.00018]), cut_c + sgn * g["pellet_radius"] * tvec + np.array([0, 0, z - 0.00018]),
-                         cut_c + sgn * g["pellet_radius"] * tvec + np.array([0, 0, z + 0.00018]), cut_c + np.array([0, 0, z + 0.00018])]
-                    add(p, [[0, 1, 2], [0, 2, 3]] if sgn > 0 else [[0, 2, 1], [0, 3, 2]], np.array([0.02, 0.012, 0.01], np.float32))
+        # the dark gap between pellet and cladding, on the cut face
+        if n_shown >= len(cells) * 0.98:
+            gv, gf = [], []
+            for r in (g["pellet_radius"], g["clad_inner_radius"]):
+                for q in th:
+                    gv.append(cut_c + r * (math.cos(q) * tvec + math.sin(q) * nvec) + np.array([0, 0, zt + 0.00002]))
+            for j in range(segs):
+                gf += [[j, j + 1, segs + 1 + j + 1], [j, segs + 1 + j + 1, segs + 1 + j]]
+            add(gv, gf, np.array([0.004, 0.004, 0.005], np.float32))
         if not V:
             self.ob.hide_render = True
             return
@@ -635,7 +670,7 @@ class RelayScene:
         A = F.A
         BLd = A.BP.NUC.BL
         r_o, wall = BLd.TUBE_OD / 2, BLd.TUBE_WALL
-        r_i = r_o - wall
+        r_i = r_o - 2.5 * wall          # wall drawn 2.5 times thicker than real so that the lit metal reads at this scale
         pitch = 1.4 * BLd.TUBE_OD
         if which == 1:
             base = np.array(A.BP.NUC.HANDOFF)
@@ -656,18 +691,36 @@ class RelayScene:
         obs = []
         ks = (-1, 0, 1, 2) if which == 1 else (-2, -1, 0, 1)
         L_t = 0.30
+        dark = bpy.data.materials.get("v2_ghost_dark") or ghost_material("v2_ghost_dark", 0.35, 0.03, 0.30, "#4A5866")
+        lit = bpy.data.materials.get("v2_wall_lit")
+        if lit is None:
+            lit = bpy.data.materials.new("v2_wall_lit")
+            lit.use_nodes = True
+            nt = lit.node_tree
+            nt.nodes.clear()
+            o_ = nt.nodes.new("ShaderNodeOutputMaterial")
+            em_ = nt.nodes.new("ShaderNodeEmission")
+            em_.inputs["Color"].default_value = (*FX.lin("#D6DEE8"), 1.0)
+            em_.inputs["Strength"].default_value = 1.1
+            nt.links.new(em_.outputs[0], o_.inputs["Surface"])
         for k in ks:
-            (sv, sf), (cv, cf) = FX.half_tube(P(k * pitch, 0, 0), w_dir, n_dir, ax, r_i, r_o, L_t)
-            o1 = FX.new_object(f"v2_tube_{which}_{k}", col, steel, shadow=True)
-            FX.set_mesh(o1, sv, sf)
-            o2 = FX.new_object(f"v2_tubecut_{which}_{k}", col, cutm)
-            FX.set_mesh(o2, cv, cf, smooth=False)
-            obs += [o1, o2]
+            if k == 0:                  # the one tube we look at: cut lengthwise, its metal wall lit
+                (sv, sf), (cv, cf) = FX.half_tube(P(0.0, 0, 0), w_dir, n_dir, ax, r_i, r_o, L_t)
+                o1 = FX.new_object(f"v2_tube_{which}_{k}", col, steel, shadow=True)
+                FX.set_mesh(o1, sv, sf)
+                o2 = FX.new_object(f"v2_tubecut_{which}_{k}", col, lit)
+                FX.set_mesh(o2, cv, cf, smooth=False)
+                obs += [o1, o2]
+            else:                       # the neighbours: dark ghosts
+                (sv, sf), _ = FX.half_tube(P(k * pitch, 0, 0), w_dir, n_dir, ax, r_i, r_o, L_t, back_only=False)
+                o1 = FX.new_object(f"v2_tube_{which}_{k}", col, dark)
+                FX.set_mesh(o1, sv, sf)
+                obs.append(o1)
         for row, nn in ((1, pitch * 0.866), (2, pitch * 1.732)):
             for k in range(-4, 5):
                 wk = (k + (0.5 if row % 2 else 0.0)) * pitch
                 (sv, sf), _ = FX.half_tube(P(wk, nn, 0), w_dir, n_dir, ax, r_i, r_o, L_t, back_only=False)
-                o = FX.new_object("v2_tube_back", col, steel)
+                o = FX.new_object("v2_tube_back", col, dark)
                 FX.set_mesh(o, sv, sf)
                 obs.append(o)
         for ob in obs:
@@ -785,15 +838,20 @@ def _relay_draw(F, rec, fx, cam):
     env_t = smooth((u - 0.06) / 0.12) * (1 - smooth((u - 0.88) / 0.1))
     ph = (t * 0.0042) % lam
     s_vals = [x_a + ph + j * lam for j in range(5)]
-    z0, z1 = -0.58 * fhh, 0.58 * fhh
+    zoff = (tgt - c["base"]) @ c["ax"]
 
     def pf(s, z):
-        return P(s, 0.0, z + (tgt - c["base"]) @ c["ax"])
+        return P(s, 0.0, z + zoff)
 
     def al(s):
         x = (s - x_a) / span
         return env_t * smooth(x / 0.18) * (1 - smooth((x - 0.72) / 0.28))
-    body, core = F.front_lines(pf, s_vals, z0, z1, al, cam, lens, tgt, curve=0.36 / max(fhh, 1e-6), px=32.0)
+    body, core = [], []
+    for j in range(5):                      # short curved arcs scattered along the tube, each crossing the wall
+        zc = fhh * (((j * 0.382 + 0.17 * np.floor((t * 0.0042 + 0.0) / lam)) % 1.0) - 0.5) * 0.7
+        b_, c_ = F.front_lines(pf, [s_vals[j]], zc - 0.15 * fhh, zc + 0.15 * fhh, al, cam, lens, tgt, curve=0.9 / max(fhh, 1e-6), px=30.0, n=14)
+        body += b_
+        core += c_
     F.draw_fronts(body, core, cam)
 
 

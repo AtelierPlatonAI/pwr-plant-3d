@@ -70,6 +70,7 @@ case "$MODE" in
   review_camera)   # wall ray casts (CPU) then the camera report out/video/v2_camera_report.md
     plan --quiet
     "$BLENDER" -b --factory-startup -P "$PLANT/animate.py" -- --walls
+    "$BLENDER" -b --factory-startup -P "$PLANT/animate.py" -- --crowd-check
     plan --report ;;
   review_keys)     # one key still every 2 s: 2160x2700 render, composed, downscaled to 1080x1350, contact sheets
     gpu_check; plan --quiet

@@ -57,6 +57,7 @@ PROFILE_HIDE = {
     "fill": ("nuclear_", "turbine_", "site_plume", "loop1"),           # tower fill close-up: nothing else is rendered
     "turb": ("nuclear_", "turbine_exterior", "site_", "loop1"),        # turbine hall close-ups (HP turbine to the condenser)
     "tower": ("nuclear_", "turbine_exterior", "site_plume"),
+    "plume": ("nuclear_", "turbine_exterior"),                        # the tower with its plume (the hero rises in it)
     "relay1": (), "relay2": (),                                          # hand-built scenes: everything else is hidden (set_profile)
 }
 ST = {}      # handles
@@ -533,9 +534,9 @@ def render_frames(plan, frames, raw, skip):
 # ---------------------------------------------------------------------------
 # Visibility check (ray cast from the camera to the molecule)
 # ---------------------------------------------------------------------------
-IGNORE_PREFIX = ("molecule", "mol_outline", "trail", "pulse")
-IGNORE_PARTS = ("cherenkov", "bubble", "droplet", "water", "film", "plume")   # volumes and thin transparent details
-CONTAINERS = ("steam_piping", "cw_pipes", "tower_risers", "tower_mains_laterals", "rotor_lp_a", "stator_vanes_lp_a")   # pipes that hold the molecule: not walls in the report
+IGNORE_PREFIX = ("molecule", "mol_outline", "trail", "pulse", "stages_")
+IGNORE_PARTS = ("cherenkov", "bubble", "droplet", "water", "film", "plume", "template")   # volumes and thin transparent details
+CONTAINERS = ("steam_piping", "cw_pipes", "tower_risers", "tower_mains_laterals", "rotor_lp_a", "stator_vanes_lp_a", "steam_line_loop1", "rotor_hp", "stator_vanes_hp")   # pipes that hold the molecule: not walls in the report
 
 
 def mirror_viewport():
@@ -862,6 +863,112 @@ def check_walls(plan):
     json.dump(dict(shots=out), open(os.path.join(ROOT, "out", "video", "cam_walls.json"), "w"))
 
 
+
+
+def hero_blocked(sc, dg, cam, pos, ghosts):
+    """The hero is hidden by a wall: ray camera to hero. Pipes that hold the molecule (CONTAINERS), ghosted objects and the thin transparent details are not walls."""
+    dirv = pos - cam
+    dist = dirv.length
+    if dist < 1e-4:
+        return None
+    dirn = dirv.normalized()
+    o = cam.copy()
+    remaining = dist - 1e-3 - 0.01 * dist
+    for _ in range(8):
+        ok, loc, nrm, idx, ob, mat = sc.ray_cast(dg, o, dirn, distance=remaining)
+        if not ok:
+            return None
+        if ob.name in ghosts or ob.name.startswith(IGNORE_PREFIX) or any(k in ob.name for k in IGNORE_PARTS + CONTAINERS):
+            step = (loc - o).length + 1e-4
+            o = loc + dirn * 1e-4
+            remaining -= step
+            if remaining <= 0:
+                return None
+            continue
+        return ob.name
+    return None
+
+PIPE_SEGMENTS = ("outlet_nozzle", "hot_leg", "main_steam_line", "steam_valves", "crossunder", "crossover", "cw_outlet_box", "cw_return_pipe", "tower_riser",
+                 "tower_distribution")
+FX_PREFIX = ("stages_", "v2_", "plant_fx", "crowd_", "h2o_", "halo_", "ring_", "trail_", "loop_", "fx_", "molecule", "mol_outline", "pulse")
+
+
+def check_crowd(plan):
+    import numpy as np
+    """Automatic checks on the key stills (review package): (1) crowd molecules outside the fluid volume of their segment (must be 0), measured twice:
+    against the radius table and by a ray cast from the axis through the molecule (pipes only); (2) the container of the hero (an object within reach of the
+    hero) is in the frame and the hero is not hidden. Writes out/video/crowd_check.json."""
+    sc = ST["sc"]
+    meta, fr = plan["meta"], plan["frames"]
+    FFX = ST["film"]
+    rows = []
+    last_state = None
+    shots = meta["shots"]
+    for name, t in meta["key_stills"].items():
+        f = int(round(t * meta["fps"]))
+        rec = fr[f]
+        set_frame(rec)
+        sh = next((s for s in shots if s["t0"] <= t < s["t1"]), shots[-1])
+        mirror_viewport()
+        for nm in list(bpy.data.objects.keys()):
+            if nm.startswith(FX_PREFIX) or nm.startswith(IGNORE_PREFIX):
+                bpy.data.objects[nm].hide_viewport = True
+        bpy.context.view_layer.update()
+        dg = bpy.context.evaluated_depsgraph_get()
+        cam = Vector(rec["cam"])
+        row = dict(still=name, frame=f, t=round(t, 2), shot=sh["name"], crowd=0, out_table=0, out_ray=0, hero_checked=False)
+        cr = FFX.crowd.last if rec["fx"].get("kind") == "crowd" else None
+        if cr is not None and len(cr["P"]):
+            hero = rec["fx"]["hero"]
+            tr = TRACKS[hero]
+            idx = np.clip(np.searchsorted(tr.s, cr["s"]), 0, len(tr.s) - 1)
+            segname = [tr.segments[i]["name"] for i in tr.segidx[idx]]
+            d = np.linalg.norm(cr["P"] - cr["C"], axis=1)
+            row["crowd"] = int(len(d))
+            bad = (cr["rl"] <= 0.0) | (d > 0.8 * cr["rl"] + 1e-6) | (d + cr["mol_r"] > cr["rl"] + 1e-6)
+            row["out_table"] = int(bad.sum())
+            nray = 0
+            for k in range(len(d)):
+                if segname[k] not in PIPE_SEGMENTS or d[k] < 1e-6:
+                    continue
+                dirn = Vector(cr["P"][k] - cr["C"][k]).normalized()
+                ok, loc, nrm, ix, ob, mat = sc.ray_cast(dg, Vector(cr["C"][k]), dirn, distance=float(cr["rl"][k]) * 2.0 + 0.5)
+                if ok and (loc - Vector(cr["C"][k])).length < d[k] + cr["mol_r"]:
+                    nray += 1
+                    row.setdefault("ray_fail", []).append([segname[k], round(float(d[k]), 3), round((loc - Vector(cr["C"][k])).length, 3), round(float(cr["rl"][k]), 3), ob.name])
+            row["out_ray"] = nray
+        # hero container
+        if sh.get("hero") and sh["scale"] != "A" and rec["fx"].get("kind") not in ("relay", "fuel1d", "cfd", "sub", "fuelctx", "none"):
+            ms = [m for m in rec["mols"] if m["id"] == sh["hero"] and not m.get("lap")]
+            if ms and ms[0]["vis"] > 0.5:
+                hp = Vector(TRACKS[sh["hero"]].pos(ms[0]["sim"]))
+                rl = FFX.seg_radius(sh["hero"], ms[0]["sim"])
+                fh = FFX.fh(rec)
+                dmax = max(2.0 * rl, 0.5 * fh)
+                hits = []
+                for dv in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)):
+                    ok, loc, nrm, ix, ob, mat = sc.ray_cast(dg, hp, Vector(dv), distance=dmax)
+                    if ok:
+                        hits.append((loc, ob.name))
+                cv = bpy.data.objects[ST["cam_name"]] if "cam_name" in ST else ST["sc"].camera
+                from bpy_extras.object_utils import world_to_camera_view
+                inframe = lambda p: (lambda c: 0.0 < c.x < 1.0 and 0.0 < c.y < 1.0 and c.z > 0)(world_to_camera_view(sc, sc.camera, p))
+                in_f = [h for h in hits if inframe(h[0])]
+                vol = {"cool_b2": "site_plume", "fill": "tower_fill_modules"}.get(sh["name"])     # containers that are volumes or dense arrays: no clean ray hit
+                if vol and not in_f:
+                    vo = bpy.data.objects.get(vol)
+                    if vo is not None and not vo.hide_render:
+                        in_f = [(hp, vol)]
+                row.update(hero_checked=True, hero_in_frame=bool(inframe(hp)), container_hits=len(hits), container_in_frame=len(in_f),
+                           container=sorted({h[1] for h in in_f})[:4], hero_blocked=hero_blocked(sc, dg, cam, hp, {ob.name for ob, _ in FFX.swapped}) or None)
+        rows.append(row)
+    tot = dict(crowd=sum(r["crowd"] for r in rows), out_table=sum(r["out_table"] for r in rows), out_ray=sum(r["out_ray"] for r in rows),
+               hero_frames=sum(1 for r in rows if r["hero_checked"]),
+               hero_fail=[r["still"] for r in rows if r["hero_checked"] and not (r["hero_in_frame"] and r["container_in_frame"] > 0 and not r["hero_blocked"])])
+    json.dump(dict(rows=rows, total=tot), open(os.path.join(ROOT, "out", "video", "crowd_check.json"), "w"), indent=1)
+    log("crowd check", tot)
+
+
 def main():
     build()
     plan = json.load(open(PLAN_PATH))
@@ -881,6 +988,9 @@ def main():
         return
     if "--walls" in ARGV:
         check_walls(plan)
+        return
+    if "--crowd-check" in ARGV:
+        check_crowd(plan)
         return
     if "--optimize" in ARGV:
         optimize(plan, opt("--only"))

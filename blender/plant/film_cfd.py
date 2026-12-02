@@ -140,7 +140,12 @@ class StreamTubes:
         self.Q, self.N1, self.N2 = Q, N1, N2
         self.S = np.array([l[1] for l in self.lines])
         sp = np.array([l[2] for l in self.lines])
-        self.base_rgb = FF.field_colors(np.clip((sp.reshape(-1) - lo) / (hi - lo), 0, 1) ** 0.7).reshape(sp.shape + (3,))
+        if float(np.ptp(sp)) > 1e-6 and hi > 1.0:
+            p5, p95 = np.percentile(sp, [5, 95])                      # streamlines span the whole palette: slow teal, fast cream
+            u = np.clip((sp.reshape(-1) - p5) / max(p95 - p5, 1e-6), 0, 1)
+        else:
+            u = np.clip((sp.reshape(-1) - lo) / (hi - lo), 0, 1) ** 0.7
+        self.base_rgb = FF.field_colors(u).reshape(sp.shape + (3,))
         Lc = len(self.lines)
         idx = np.arange(Lc * n_pts * sides).reshape(Lc, n_pts, sides)
         a = idx[:, :-1, :]
@@ -161,7 +166,7 @@ class StreamTubes:
         V = (self.Q[:, :, None, :] + r * (self.cs[None, None, :, 0:1] * self.N1[:, :, None, :] + self.cs[None, None, :, 1:2] * self.N2[:, :, None, :]))
         ph = ((self.S - speed_scale * self.mean_speed[:, None] * t) / period) % 1.0
         pulse = np.exp(-((ph - 0.5) * 5.0) ** 2) * 0.9
-        bright = (0.38 + pulse) * brightness_fn(self.Q)
+        bright = (0.55 + pulse) * brightness_fn(self.Q)
         col = self.base_rgb * bright[..., None]
         C4 = np.broadcast_to(np.concatenate([col, np.ones(col.shape[:2] + (1,))], axis=2)[:, :, None, :], (Lc, n, sd, 4))
         FX.set_mesh(self.ob, V.reshape(-1, 3), self.F, {"col": (C4.reshape(-1, 4), "FLOAT_COLOR")}, smooth=True)
@@ -198,9 +203,11 @@ class CFDScene:
                 return d @ D_W, d @ C_W, c[:, 2] if c.ndim == 2 else c[2]
 
             def keepA(c):
+                # plane A: the tower region (about 1.4 radii) and the plume, which fades radially from the tower top (no hard rectangle)
                 xp, yp, z = loc(c)
                 near = np.hypot(xp, yp) < 1.4 * R_TOWER
-                return ((xp < 0) & near & (z < 168.0)) | (xp >= 0)
+                plume = (z >= 150.0) & (xp >= -0.2 * R_TOWER) & (np.hypot(xp, z - 175.0) < 3.2 * R_TOWER)
+                return (near & (z < 168.0)) | plume
 
             def keepB(c):
                 xp, yp, z = loc(c)
@@ -208,11 +215,12 @@ class CFDScene:
 
             def alphaA(vals, cent):
                 xp, yp, z = loc(cent)
-                dist = np.hypot(xp, z - 90.0)
                 tmp = np.clip((vals - 15.3) / 1.7, 0, 1)
                 a = 0.35 + 0.65 * tmp * tmp * (3 - 2 * tmp)
-                far = 1.0 - np.clip((np.maximum(xp, 0) - 1.2 * R_TOWER) / (260.0), 0, 1) ** 1.2
-                return (a * far).astype(np.float32)
+                r = np.hypot(xp, z - 175.0)
+                out = (z >= 150.0) & (np.hypot(xp, yp) >= 1.4 * R_TOWER)
+                soft = np.where(out, np.exp(-(np.maximum(r - 0.9 * R_TOWER, 0.0) / (1.5 * R_TOWER)) ** 2), 1.0)
+                return (a * soft).astype(np.float32)
             rem = lambda m: (((m - ax) @ D_W) < 0) & (((m - ax) @ C_W) < 0)
             self.SA = Slice(os.path.join(md, "tower_slice.json"), field, keepA, 12.0, 34.0, alphaA)
             self.SB = Slice(os.path.join(md, "tower_slice_b.json"), field, keepB, 12.0, 34.0, alphaA)
