@@ -979,7 +979,7 @@ def draw_field_legend2(img, rec):
     if not lg or lg["a"] <= 0.004:
         return
     a = lg["a"]
-    x0, x1, y = 560 * K, 1005 * K, (1350 - 150) * K
+    x0, x1, y = 700 * K, 1030 * K, (1350 - 150) * K
     h = 16 * K
     bar = Image.new("RGBA", (int(x1 - x0), int(h)), (0, 0, 0, 0))
     d = ImageDraw.Draw(bar)

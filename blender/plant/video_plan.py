@@ -52,8 +52,11 @@ def R(t, tgt, az, el, dist, lens, shift=0.0, lead=0.0, dz=0.0, gain=1.4, cher=No
     return dict(t=t, tgt=tgt, az=az, el=el, dist=dist, lens=lens, shift=shift, lead=lead, dz=dz, gain=gain, cher=cher, rk=rk, off=off)
 
 
-AER = (176.0, 74.0, G0 + 42.0)           # scale A: the whole plant fills at least 75 % of the frame width (520 m, lens 30)
-A_DIST, A_LENS = 520.0, 30.0
+AER = (150.0, 60.0, G0 + 44.0)           # scale A: the whole plant fills at least 75 % of the frame width (520 m, lens 30)
+A_DIST, A_LENS = 400.0, 30.0
+W1_T = (40.0, 0.0, G0 + 20.0)             # wide1: plant core (the primary loop is only 12 m long)
+W2_T = (80.0, -5.0, G0 + 20.0)            # wide2: reactor to turbine hall (secondary loop)
+A_AZ = -118.0                       # plant in the lower part, tower far upper right: fills a portrait frame
 FI = TR["m1"].pos(TR["m1"].events["fuel_insert"])
 _RHO = math.radians(55.0)          # nuclear.py fuel.insert_rotation_deg
 _P = 0.0125984
@@ -82,9 +85,9 @@ SHOTS = [
     dict(name="street", dur=3.4, scale="A", prof="ext", look=1.0, cut=False, fx=dict(kind="none"), rows=[
         R(0.0, (30.0, 1000.0, G0 + 1.7), -90, 0.0, 1340, 30, shift=0.14), R(3.4, (150.0, 1000.0, G0 + 1.7), -90, 0.0, 1340, 28, shift=0.14)]),
     dict(name="rise", dur=3.6, scale="A", prof="ext", look=1.0, cut=False, fx=dict(kind="none"), rows=[
-        R(0.0, (150.0, 1000.0, G0 + 1.7), -90, 0.0, 1340, 28, shift=0.14), R(3.6, AER, -80, 20.0, A_DIST * 1.15, A_LENS)]),
+        R(0.0, (150.0, 1000.0, G0 + 1.7), -90, 0.0, 1340, 28, shift=0.14), R(3.6, AER, A_AZ + 0, 20.0, A_DIST * 1.15, A_LENS)]),
     dict(name="reveal", dur=8.0, scale="A", prof="all", look=1.0, cut=False, fx=dict(kind="loops", active=None), rows=[
-        R(0.0, AER, -80, 20.0, A_DIST * 1.15, A_LENS), R(4.0, AER, -78, 24.0, A_DIST * 1.05, A_LENS), R(8.0, AER, -76, 27.0, A_DIST, A_LENS)]),
+        R(0.0, AER, A_AZ + 0, 20.0, A_DIST * 1.15, A_LENS), R(4.0, AER, A_AZ + 2, 24.0, A_DIST * 1.05, A_LENS), R(8.0, AER, A_AZ + 4, 27.0, A_DIST, A_LENS)]),
     dict(name="containment", dur=2.0, scale="B", prof="nuc", look=0.0, cut=True, fx=dict(kind="none"), rows=[
         R(0.0, (3.0, 0.0, 1.0), -78, 20.0, 42.0, 35, gain=1.6, rk=0.045, cher=0.32), R(2.0, (2.0, 0.0, 0.0), -84, 19.0, 38.0, 35, gain=1.6, rk=0.045, cher=0.32)]),
     dict(name="core_dolly", dur=3.0, scale="B", prof="nuc", look=0.0, cut=False, fx=dict(kind="none"), rows=[
@@ -97,10 +100,10 @@ SHOTS = [
         R(0.0, tuple(FI + np.array([0, 0, 0.004])), -56, 12.0, 0.50, 100, shift=-0.1, gain=1.0, cher=0.02),
         R(2.6, tuple(FI + np.array([0, 0, 0.004])), -54, 11.0, 0.44, 100, shift=-0.1, gain=1.0, cher=0.02)]),
     dict(name="fuel1d", dur=4.4, scale="C", prof="nuc", look=0.0, cut=True, fx=dict(kind="fuel1d"), rows=[
-        R(0.0, tuple(ROD_AXIS + np.array([0, 0, -0.0505])), -62, 52.0, 0.060, 100, shift=-0.1, gain=1.0, cher=0.0),
-        R(4.4, tuple(ROD_AXIS + np.array([0, 0, -0.0505])), -50, 50.0, 0.056, 100, shift=-0.1, gain=1.0, cher=0.0)]),
+        R(0.0, tuple(ROD_AXIS + np.array([0, 0, -0.0505])), -62, 52.0, 0.060, 100, shift=-0.18, gain=1.0, cher=0.0),
+        R(4.4, tuple(ROD_AXIS + np.array([0, 0, -0.0505])), -50, 50.0, 0.056, 100, shift=-0.18, gain=1.0, cher=0.0)]),
     dict(name="wide1", dur=3.6, scale="A", prof="all", look=1.0, cut=True, hero="m1", sim=(0.405, 0.405), fx=dict(kind="loops", active="primary"), rows=[
-        R(0.0, AER, -80, 27.0, A_DIST, A_LENS), R(3.6, AER, -77, 28.0, A_DIST * 0.96, A_LENS)]),
+        R(0.0, W1_T, A_AZ + 0, 27.0, 290.0, A_LENS), R(3.6, W1_T, A_AZ + 3, 28.0, 235.0, A_LENS)]),
     dict(name="prim_b1", dur=1.4, scale="B", prof="nuc", look=0.0, cut=True, hero="m1", sim=(0.405, 0.4103), hud=True,
          fx=dict(kind="crowd", hero="m1", dens=1.0, pipe="core"), rows=[
         R(0.0, None, -70, 18.0, 40.0, 35, gain=1.6, rk=0.045, cher=0.3), R(1.4, None, -66, 15.0, 29.0, 35, gain=1.6, rk=0.05, cher=0.25)]),
@@ -117,7 +120,7 @@ SHOTS = [
          fx=dict(kind="relay", which=1), rows=[R(0.0, R1_T, RELAY1_AZ + 12.0, 7.0, 0.17, 62, gain=0.8, rk=0.07),
                                                R(5.6, R1_T, RELAY1_AZ + 15.0, 7.0, 0.165, 62, gain=0.8, rk=0.07)]),
     dict(name="wide2", dur=3.6, scale="A", prof="all", look=1.0, cut=True, hero="m2", sim=(0.0, 0.0), fx=dict(kind="loops", active="secondary"), rows=[
-        R(0.0, AER, -80, 28.0, A_DIST, A_LENS), R(3.6, AER, -77, 29.0, A_DIST * 0.96, A_LENS)]),
+        R(0.0, W2_T, A_AZ + 0, 28.0, 340.0, A_LENS), R(3.6, W2_T, A_AZ + 3, 29.0, 300.0, A_LENS)]),
     dict(name="sec_b1", dur=5.4, scale="B", prof="inner", look=0.0, cut=True, hero="m2", sim=(0.0, 5.844), hud=True,
          fx=dict(kind="crowd", hero="m2", dens=1.0, pipe="sg"), rows=[
         R(0.0, None, -100, 16.0, 26.0, 35, lead=1.0, gain=1.8, rk=0.07), R(5.4, None, -110, 18.0, 26.0, 35, lead=3.0, gain=1.8, rk=0.07)]),
@@ -140,7 +143,7 @@ SHOTS = [
          fx=dict(kind="relay", which=2), rows=[R(0.0, R2_T, -14.0, RELAY2_EL, 0.17, 62, gain=0.8, rk=0.07),
                                                R(5.2, R2_T, -10.0, RELAY2_EL, 0.165, 62, gain=0.8, rk=0.07)]),
     dict(name="wide3", dur=3.6, scale="A", prof="all", look=1.0, cut=True, hero="m3", sim=(0.0, 0.0), fx=dict(kind="loops", active="cooling"), rows=[
-        R(0.0, AER, -80, 28.0, A_DIST, A_LENS), R(3.6, AER, -77, 29.0, A_DIST * 0.96, A_LENS)]),
+        R(0.0, AER, A_AZ + 0, 28.0, A_DIST, A_LENS), R(3.6, AER, A_AZ + 3, 29.0, A_DIST * 0.96, A_LENS)]),
     dict(name="cool_b1", dur=9.2, scale="B", prof="tower", look=0.3, cut=True, hero="m3", sim=(0.0, 160.526), hud=True, gfade=True,
          fx=dict(kind="crowd", hero="m3", dens=1.0, pipe="cw"), rows=[
         R(0.0, None, -60, 26.0, 60.0, 35, gain=1.8, rk=0.07), R(5.0, None, -75, 40.0, 230.0, 35, lead=20.0, gain=1.6, rk=0.07),
@@ -154,7 +157,7 @@ SHOTS = [
          fx=dict(kind="crowd", hero="m3", dens=0.4, pipe="plume"), rows=[
         R(0.0, None, -70, 18.0, 480.0, 35, lead=40.0, gain=1.6, rk=0.07), R(5.0, None, -75, 16.0, 640.0, 35, lead=60.0, gain=1.6, rk=0.07)]),
     dict(name="final", dur=10.4, scale="A", prof="all", look=1.0, cut=True, fx=dict(kind="loops", active=None, lap=True), end=True, rows=[
-        R(0.0, (230.0, 100.0, G0 + 70.0), -80, 22.0, 560, 30), R(4.0, AER, -78, 24.0, A_DIST, A_LENS), R(10.4, AER, -74, 26.0, A_DIST * 0.97, A_LENS)]),
+        R(0.0, (230.0, 100.0, G0 + 70.0), A_AZ + 0, 22.0, 520, 30), R(4.0, AER, A_AZ + 2, 24.0, A_DIST, A_LENS), R(10.4, AER, A_AZ + 6, 26.0, A_DIST * 0.97, A_LENS)]),
 ]
 t_ = 0.0
 for s_ in SHOTS:

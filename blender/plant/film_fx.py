@@ -56,7 +56,7 @@ def field_colors(u):
     return np.array([field_color(x) for x in u], np.float32)
 
 
-def ghost_material(name="v2_ghost", strength=0.9, lo=0.10, hi=0.85):
+def ghost_material(name="v2_ghost", strength=0.5, lo=0.06, hi=0.55):
     """Fresnel ghost of the equipment shell: rim glow, almost transparent inside (dithered)."""
     m = bpy.data.materials.new(name)
     m.use_nodes = True
@@ -97,7 +97,7 @@ class TrackCrowd:
         self.ang0 = rng.uniform(0, 2 * np.pi, n_max)
         self.spin = rng.uniform(0.4, 1.4, n_max)
         self.size = rng.uniform(0.9, 1.1, n_max)
-        self.ob = FX.new_object(f"crowd_{tag}", FX.fx_collection(), FX.molecule_material(f"h2o_crowd_{tag}", emit=0.2, rough=0.55))
+        self.ob = FX.new_object(f"crowd_{tag}", FX.fx_collection(), FX.molecule_material(f"h2o_crowd_{tag}", emit=0.27, rough=0.55))
         self.n_max = n_max
 
     def update(self, track, s_hero, hero_pos, length, r_pipe, dens, t, R_h, cam, vh, fade=1.0, fast=1.0):
@@ -148,7 +148,7 @@ class FilmFX:
         self.waves_core = FX.Layer("v2_waves_core", strength=6.0, col=self.col)
         self.loops = None
         self.ghost = ghost_material()
-        self.ghost_weak = ghost_material("v2_ghost_weak", 0.35, 0.02, 0.30)
+        self.ghost_weak = ghost_material("v2_ghost_weak", 0.15, 0.01, 0.14)
         self.mode = None
         self.hidden = []
         self.swapped = []
@@ -476,7 +476,7 @@ class FilmFX:
         hero_pos = np.array([c["hero_xy"][0], c["hero_xy"][1], hz])
         R_h = 0.0017
         vis_mask = FX.clear_line_of_sight(c["crowd"].positions(rec["t"], 0.008), cam, hero_pos, R_h * 4.6)
-        c["crowd"].update(rec["t"], 0.008, c["R_o"], lum=0.11, visible=vis_mask, fade=min(smooth(fx["tt"] / 0.5), 1.0 - smooth((fx["tt"] - fx_dur(fx, 4.4) + 0.5) / 0.5)))
+        c["crowd"].update(rec["t"], 0.008, c["R_o"], lum=0.17, visible=vis_mask, fade=min(smooth(fx["tt"] / 0.5), 1.0 - smooth((fx["tt"] - fx_dur(fx, 4.4) + 0.5) / 0.5)))
         h = self.heroes["m1"]
         ring = min(smooth((fx["tt"] - 0.2) / 0.3), 1.0 - smooth((fx["tt"] - 1.6) / 0.5)) * 0.9
         h.update(hero_pos, R_h, tr.temp_at(m["sim"]), cam, t=rec["t"], ring=ring, halo=1.0, ring_lift=4.0)
@@ -747,8 +747,8 @@ def _relay_draw(F, rec, fx, cam):
     c["inside"].ob.hide_render = False
     c["outside"].ob.hide_render = False
     speed = 0.012 if which == 1 else 0.02
-    c["inside"].update(t, speed, c["R_h"], lum=0.2, fade=fade, visible=FX.clear_line_of_sight(c["inside"].positions(t, speed), cam, c["hero_in"], c["R_h"] * 4.2))
-    c["outside"].update(t, speed * 1.5, c["R_h"], lum=0.2, fade=fade, visible=FX.clear_line_of_sight(c["outside"].positions(t, speed * 1.5), cam, c["hero_out"], c["R_h"] * 4.2))
+    c["inside"].update(t, speed, c["R_h"], lum=0.27, fade=fade, visible=FX.clear_line_of_sight(c["inside"].positions(t, speed), cam, c["hero_in"], c["R_h"] * 4.2))
+    c["outside"].update(t, speed * 1.5, c["R_h"], lum=0.27, fade=fade, visible=FX.clear_line_of_sight(c["outside"].positions(t, speed * 1.5), cam, c["hero_out"], c["R_h"] * 4.2))
     TRK = F.TR
     src, dst = ("m1", "m2") if which == 1 else ("m3", "m2")
     # relay 1: the hero inside is m1 and the one outside appears (m2); relay 2: the hero outside is m2 (the droplet) and the one inside appears (m3)
