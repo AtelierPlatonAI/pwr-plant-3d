@@ -728,6 +728,24 @@ sys.path.insert(0, HERE)
 from tracks import load_tracks  # noqa: E402
 
 TRK = load_tracks()
+SENSOR_H = 36.0  # camera sensor height (mm), as in video_plan.py
+
+
+def project(pos, tgt, lens, shift, p):
+    """World point -> normalized frame coords in [-1, 1] (same camera model as video_plan.project)."""
+    pos, tgt = np.asarray(pos, float), np.asarray(tgt, float)
+    f = tgt - pos
+    f /= np.linalg.norm(f)
+    r = np.cross(f, [0, 0, 1.0])
+    r /= max(np.linalg.norm(r), 1e-12)
+    u = np.cross(r, f)
+    d = np.asarray(p, float) - pos
+    dep = float(d @ f)
+    if dep <= 0.0005:
+        return None
+    tv = (SENSOR_H / 2.0) / lens
+    return float(d @ r) / dep / (tv * 0.8), float(d @ u) / dep / tv - 2 * shift, dep
+
 FIELD_STOPS = ["#1E4E5C", "#2A9D8F", "#E9C46A", "#F4A261", "#F08A4B", "#FFF1D6"]
 PELLET_RAMP = [(1253.0, "#FFF6D8"), (1030.0, "#FFD27A"), (800.0, "#F4A261"), (640.0, "#E0602A"), (538.0, "#8A2A12")]
 STRIPS = META.get("strips", {})
