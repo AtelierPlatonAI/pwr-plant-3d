@@ -41,6 +41,7 @@ def fr_int(x):
 
 
 from tracks import Track, load_tracks  # noqa: E402
+import flow as FL  # noqa: E402
 
 TR = load_tracks()
 
@@ -321,6 +322,76 @@ for _s in SHOTS:
 MOL_WINDOWS = [("m1", SHOT_BY_NAME["wide1"]["t0"], SHOT_BY_NAME["relay1"]["t1"] - 0.2, 0.3),
                ("m2", SHOT_BY_NAME["relay1"]["t0"] + 2.6, SHOT_BY_NAME["relay2"]["t1"] - 0.2, 0.3),
                ("m3", SHOT_BY_NAME["relay2"]["t0"] + 2.6, SHOT_BY_NAME["cool_b2"]["t1"], 0.3)]
+
+# ---------------------------------------------------------------------------
+# Film v3: world size of the molecule per zone (R3) and agitation channels (R5)
+# ---------------------------------------------------------------------------
+SEG_NAMES = {k: [sg["name"] for sg in v.segments] for k, v in TR.items()}
+
+
+def zone_R_series(name, max_step=0.015):
+    """Oxygen radius (m) of the hero and of its crowd at every frame: the table value of the segment the hero is in, smoothed in log so that
+    |dR|/R <= max_step per frame (a transition between two zones lasts at least 1.5 s)."""
+    tr = TR[name]
+    lr = np.zeros(N_FRAMES)
+    for f in range(N_FRAMES):
+        sim = sim_of_video(name, f / FPS) if name in _CLK else 0.0
+        lr[f] = math.log(FL.ZONE_R[name][SEG_NAMES[name][tr.seg_at(sim)]])
+    sig = 0.5 * FPS
+    while True:
+        sm = gsmooth(lr[:, None], sig)[:, 0]
+        if np.max(np.abs(np.diff(sm))) <= max_step or sig > 8 * FPS:
+            break
+        sig *= 1.25
+    return np.exp(sm)
+
+
+R_SERIES = {k: zone_R_series(k) for k in TR}
+
+# agitation scales: water temperature (degC) that maps to a = 0 and a = 1 in each scene
+AG_RANGE = {"m1": (230.0, 330.0), "m2": (40.0, 285.0), "m3": (20.0, 43.0)}
+AG_SHOT = {"sub": (290.0, 340.0), "fuel_assembly": (290.0, 340.0), "fission": (290.0, 340.0), "relay1": (230.0, 327.0), "relay2": (27.0, 43.0),
+           "fill": (20.0, 43.0), "cfd_tower": (20.0, 43.0), "cool_b2": (20.0, 43.0)}
+
+
+def ag_range(shot):
+    return AG_SHOT.get(shot["name"], AG_RANGE.get(shot.get("hero"), (20.0, 330.0)))
+
+
+def hero_agit(shot, t):
+    """Agitation level of the hero (and of the crowd that shares its temperature) at video time t."""
+    h = shot.get("hero")
+    if not h:
+        return 0.0
+    lo, hi = ag_range(shot)
+    return FL.agit_level(TR[h].temp_at(sim_of_video(h, t)), lo, hi)
+
+
+def build_ag_tables():
+    """Per shot with a hero: tables (a, jiggle phase, tumble phase) over all frames of the film (a held outside the shot)."""
+    out = {}
+    for s in SHOTS:
+        if not s.get("hero") or s["fx"]["kind"] not in ("crowd", "sub", "cfd", "fuelctx"):
+            continue
+        a = np.array([hero_agit(s, min(max(f / FPS, s["t0"]), s["t1"])) for f in range(N_FRAMES)])
+        out[s["name"]] = FL.agit_tables(a, FPS)
+    return out
+
+
+AG_TABLES = build_ag_tables()
+
+
+def shot_window(s):
+    """Half window (s of simulated time) of the crowd of a track follow: about 1.15 frame heights of track at the median hero speed."""
+    h = s["hero"]
+    tr = TR[h]
+    fa, fb = int(round(s["t0"] * FPS)), int(round(s["t1"] * FPS))
+    fhm = max(frame_height(f / FPS) for f in range(fa, fb, 3))
+    sp = np.array([float(np.interp(sim_of_video(h, f / FPS), tr.t, tr.speed)) for f in range(fa, fb, 3)])
+    return 1.15 * fhm / max(float(np.median(sp)), 1e-3)
+
+SHOT_WT = {s_["name"]: shot_window(s_) for s_ in SHOTS if s_.get("hero") and s_["fx"]["kind"] == "crowd"}
+
 LAP_T0 = SHOT_BY_NAME["final"]["t0"] + 0.6
 LEASH = 0.20
 
@@ -648,6 +719,15 @@ def fx_state(t, s):
     """What animate.py draws besides the scene: kind, parameters and progress inside the shot."""
     fx = dict(s["fx"])
     fx.update(u=round((t - s["t0"]) / s["dur"], 4), tt=round(t - s["t0"], 4), shot=s["name"], scale=s["scale"])
+    h = s.get("hero")
+    if h and fx["kind"] in ("crowd", "sub", "cfd", "fuelctx"):
+        f = min(max(int(round(t * FPS)), 0), N_FRAMES - 1)
+        a_, ph_, pt_ = AG_TABLES[s["name"]]
+        fx["R"] = round(float(R_SERIES[h][f]), 5)
+        fx["ag"] = dict(hero=[round(float(a_[f]), 4), round(float(ph_[f]), 4), round(float(pt_[f]), 4)])
+        if fx["kind"] == "crowd":
+            fx["wt"] = round(SHOT_WT[s["name"]], 4)
+            fx["sref"] = round(sim_of_video(h, s["t0"]), 5)
     if fx["kind"] == "loops":
         if s["name"] == "reveal":
             fr = {key: round(ramp(t, t0 + 0.1, t1 - 0.4), 4) for key, _x, t0, t1, _p, _r in LABELS}
