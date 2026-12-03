@@ -27,8 +27,8 @@ ZONE_R = {
     "m1": {"core": 0.09, "upper_plenum": 0.09, "outlet_nozzle": 0.067, "hot_leg": 0.067, "sg_inlet_plenum": 0.08, "sg_tubes": 0.04},
     "m2": {"sg_bundle": 0.12, "sg_separators": 0.12, "sg_dryers": 0.12, "sg_steam_outlet": 0.09, "main_steam_line": 0.07, "steam_valves": 0.07,
            "hp_turbine": 0.10, "crossunder": 0.126, "msr": 0.14, "crossover": 0.20, "lp_turbine": 0.20, "condenser_shell": 0.25},
-    "m3": {"condenser_tube": 0.18, "cw_outlet_box": 0.18, "cw_return_pipe": 0.18, "tower_riser": 0.16, "tower_distribution": 0.126,
-           "tower_spray": 0.126, "tower_fill": 1.2, "tower_air": 1.2, "plume": 1.2},
+    "m3": {"condenser_tube": 0.18, "cw_outlet_box": 0.18, "cw_return_pipe": 0.18, "tower_riser": 0.16, "tower_distribution": 0.045,
+           "tower_spray": 0.045, "tower_fill": 0.045, "tower_fill_exit": 0.045, "tower_air": 1.2, "plume": 1.2},
 }
 # Inner radius (m) of the fluid volume per segment (0 where the segment is an equipment without a crowd volume)
 ZONE_RAD = {

@@ -248,7 +248,10 @@ class FilmFX:
                 if ob.type == "MESH" and not ob.name.startswith(FX_PREFIX_V3) and (re.search(r"_loop\d$", ob.name) or ob.name.startswith(("pump_", "compartment", "surge", "crdm", "pressurizer", "supports")) or ob.name in ("deck", "crossover_leg", "cold_leg", "hot_leg")):
                     self.ghostify(ob, weak=True)
         elif mode == "fillz":
-            for nm in ("tower_fill_insert_neighbors", "fill_insert_plates", "fill_insert_sheet_18", "fill_insert_sheet_19", "fill_insert_sheet_20"):
+            for nm in ("tower_fill_modules", "tower_spray_cones", "tower_nozzles", "tower_mains_laterals", "tower_eliminators", "tower_rain", "tower_supports", "tower_risers"):
+                if D.get(nm) is not None:
+                    self.hide(D[nm])
+            for nm in ("tower_fill_insert_neighbors", "fill_insert_plates", "fill_insert_sheet_18", "fill_insert_sheet_19"):
                 if D.get(nm) is not None:
                     self.ghostify(D[nm], weak=True)
         elif mode == "cfd_vessel":
@@ -328,7 +331,7 @@ class FilmFX:
         a, ph, _pt = ag
         return FL.jiggle(self.hero_jph[name], ph, float(FL.agit_amp(a)) * 2.0 * R)[0]
 
-    def draw_heroes(self, rec, cam, only=None, scale_k=0.0108, ring_t=None, cap=True, lift=0.0, R_world=None, ag=None, ring_const=0.0):
+    def draw_heroes(self, rec, cam, only=None, scale_k=0.0108, ring_t=None, cap=True, lift=0.0, R_world=None, ag=None, ring_const=0.0, shift=None):
         """Heroes. R_world (m) is the fixed world size of the molecule of the zone (R3); without it the hero is a beacon of fixed screen size
         (wide shots: the 'we are here' marker). ag = (a, jiggle phase, tumble phase) of the agitation (R5)."""
         fh = self.fh(rec)
@@ -338,6 +341,8 @@ class FilmFX:
             tr = self.TR[m["id"]]
             sim = m["sim"]
             pos = np.array(tr.pos(sim))
+            if shift is not None:
+                pos = pos + shift
             vis = m["vis"] * m.get("born", 1.0)
             if vis <= 0.004:
                 continue
@@ -390,18 +395,29 @@ class FilmFX:
         m = ms[0]
         tr = self.TR[hero]
         sim = m["sim"]
-        R = fx["R"]
+        R = FL.ZONE_R[hero]["tower_fill"] if fx.get("fillfilm") else fx["R"]     # the fill close-up keeps its world size when it is the previous shot of a dissolve
         ag = fx["ag"]["hero"]
         hero_pos = np.array(tr.pos(sim)) + self.hero_jiggle(hero, R, ag)
+        shift = None
+        if fx.get("fillfilm"):
+            # the hero sits in the film layer in front of the corrugated sheet (never behind its crests)
+            if getattr(self, "fill_scene", None) is None:
+                from film_scenes import FillScene
+                self.fill_scene = FillScene(self)
+            p0 = np.array(tr.pos(sim))
+            shift = np.array([self.fill_scene.x_front(p0[1], R) - p0[0], 0.0, 0.0])
+            hero_pos = hero_pos + shift
         ring_t = fx["tt"] if fx["u"] < 0.5 and fx["shot"] in ("prim_b1", "sec_b1", "cool_b1", "prim_b2") else None
         # a molecule at its true size is tiny in the wide views: a thin ring stays on it as a locator (never a line along its path)
-        self.draw_heroes(rec, cam, only=(hero,), ring_t=ring_t, R_world=R, ag=ag, ring_const=0.85 if R < 0.006 * self.fh(rec) else 0.0)
+        self.draw_heroes(rec, cam, only=(hero,), ring_t=ring_t, R_world=R, ag=ag, ring_const=0.85 if R < 0.006 * self.fh(rec) else 0.0, shift=shift)
         self.crowd.last = None
         if fx.get("cond"):
             if getattr(self, "cond_scene", None) is None:
                 from film_scenes import CondenserScene
                 self.cond_scene = CondenserScene(self)
             self.cond_scene.steam(rec, fx, cam, hero_pos, float(tr.pos(fx["sref"])[2]), ag, m["vis"])
+        elif fx.get("fillfilm"):
+            self.fill_scene.frame(rec, fx, cam, hero_pos, sim, ag, R, m["vis"])
         elif fx.get("dens", 1.0) > 0:
             self.crowd.update(tr, sim, fx["sref"], fx["wt"], R, fx.get("dens", 1.0), hero_pos, cam, ag, rec["t"], lambda ss_: self.rad_at_s(hero, ss_), fade=m["vis"])
 

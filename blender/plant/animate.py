@@ -1097,6 +1097,20 @@ def main():
     if "--crowd-check" in ARGV:
         check_crowd(plan)
         return
+    if "--dump" in ARGV:         # debug: --dump name1,name2: mesh stats and clustered coordinates
+        import numpy as np
+        for nm in ARGV[ARGV.index("--dump") + 1].split(","):
+            ob = bpy.data.objects.get(nm)
+            if ob is None or ob.type != "MESH":
+                print("DUMP", nm, "missing")
+                continue
+            V = np.array([tuple(ob.matrix_world @ v.co) for v in ob.data.vertices])
+            print("DUMP", nm, "verts", len(V), "faces", len(ob.data.polygons), "min", V.min(axis=0).round(3), "max", V.max(axis=0).round(3),
+                  "mats", [m.name for m in ob.data.materials if m])
+            for k, nmx in enumerate("xyz"):
+                u = np.unique(V[:, k].round(2))
+                print("DUMP   ", nmx, len(u), u[:24])
+        return
     if "--ray" in ARGV:          # debug: --ray F u,v  (normalized view coordinates, v up): names of the first objects hit
         fno = int(opt("--ray"))
         u, v = [float(s) for s in ARGV[ARGV.index("--ray") + 2].split(",")]

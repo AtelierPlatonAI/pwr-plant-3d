@@ -150,13 +150,16 @@ SHOTS = [
          fx=dict(kind="relay", which=2), rows=flow_rows(2, 7.0, -14.0, -10.0, RELAY2_EL, 0.105, 62, w_t=-0.0065, gain=0.8, rk=0.07)),
     dict(name="wide3", dur=4.2, scale="A", prof="all", look=1.0, cut=True, hero="m3", sim=(0.0, 0.0), fx=dict(kind="loops", active="cooling"), rows=[
         R(0.0, AER, A_AZ + 0, 28.0, A_DIST, A_LENS), R(4.2, AER, A_AZ + 3, 29.0, A_DIST * 0.96, A_LENS)]),
-    dict(name="cool_b1", dur=9.2, scale="B", prof="tower", look=0.3, cut=True, hero="m3", sim=(0.0, 160.526), hud=True, gfade=True,
+    dict(name="cool_b1", dur=9.2, scale="B", prof="tower", look=0.3, cut=True, hero="m3", sim=(0.0, 161.0), hud=True, gfade=True,
          fx=dict(kind="crowd", hero="m3", dens=1.0, pipe="cw", world="cond", loop="cooling"), rows=[
         R(0.0, None, -32, 42.0, 72.0, 35, gain=1.8, rk=0.07), R(5.0, None, -75, 40.0, 230.0, 35, lead=20.0, gain=1.6, rk=0.07),
         R(9.2, None, -75, 40.0, 260.0, 35, lead=25.0, gain=1.6, rk=0.07)]),
-    dict(name="fill", dur=6.0, scale="C", prof="fill", look=0.17, cut=True, hero="m3", sim=(160.526, 169.805), hud=True, ffade=True,
-         fx=dict(kind="crowd", hero="m3", dens=1.0, pipe="fill", world="fillz"), rows=[
-        R(0.0, (338.09, 133.3, 10.2), -62, 26.0, 3.9, 50, gain=5.0, rk=0.07), R(4.2, (338.09, 133.3, 9.1), -56, 14.0, 3.8, 50, gain=6.0, rk=0.07), R(6.0, (338.09, 133.3, 8.6), -50, 8.0, 3.7, 50, gain=7.0, rk=0.07)]),
+    dict(name="fill", dur=2.8, scale="B", prof="fill", look=0.17, cut=True, hero="m3", sim=(161.0, 169.805), hud=True, ffade=True,
+         fx=dict(kind="crowd", hero="m3", dens=1.0, pipe="fill", world="fillz", fillfilm=True), rows=[
+        R(0.0, (338.15, 133.3, 8.45), -10, 5.0, 1.8, 35, gain=4.0, rk=0.07), R(2.8, (338.15, 133.3, 8.45), -4, 5.0, 1.75, 35, gain=4.0, rk=0.07)]),
+    dict(name="fill2", dur=1.4, scale="B", prof="fill", look=0.17, cut=True, hero="m3", sim=(169.805, 170.03), hud=True,
+         fx=dict(kind="crowd", hero="m3", dens=1.0, pipe="fill", world="fillz", fillfilm=True), rows=[
+        R(0.0, (338.15, 133.3, 8.45), -4, 5.0, 1.75, 35, gain=4.0, rk=0.07), R(1.4, (338.15, 133.3, 8.72), 2, 6.0, 1.75, 35, gain=4.0, rk=0.07)]),
     dict(name="cfd_tower", dur=7.6, scale="C", prof="tower", look=1.0, cut=True, hero="m3", sim=(169.805, 204.196), hud=True, fx=dict(kind="cfd", zone="tower"), rows=[
         R(0.0, TOWER_CENTER, -80.0, 24.0, 440.0, 35, rk=0.07), R(7.6, TOWER_CENTER, -112.0, 28.0, 440.0, 35, rk=0.07)]),
     dict(name="cool_b2", dur=5.0, scale="B", prof="plume", look=1.0, cut=True, hero="m3", sim=(204.196, 290.0), hud=True,
@@ -340,7 +343,10 @@ def zone_R_series(name, max_step=0.015):
     lr = np.zeros(N_FRAMES)
     for f in range(N_FRAMES):
         sim = sim_of_video(name, f / FPS) if name in _CLK else 0.0
-        lr[f] = math.log(FL.ZONE_R[name][SEG_NAMES[name][tr.seg_at(sim)]])
+        seg = SEG_NAMES[name][tr.seg_at(sim)]
+        if name == "m3" and seg == "tower_air" and sim < 173.0:
+            seg = "tower_fill_exit"          # the first metres of the air above the film keep the size of the fill close-up
+        lr[f] = math.log(FL.ZONE_R[name][seg])
     sig = 0.5 * FPS
     while True:
         sm = gsmooth(lr[:, None], sig)[:, 0]
@@ -355,7 +361,7 @@ R_SERIES = {k: zone_R_series(k) for k in TR}
 # agitation scales: water temperature (degC) that maps to a = 0 and a = 1 in each scene
 AG_RANGE = {"m1": (230.0, 330.0), "m2": (40.0, 285.0), "m3": (20.0, 43.0)}
 AG_SHOT = {"sub": (290.0, 340.0), "fuel_assembly": (290.0, 340.0), "fission": (290.0, 340.0), "relay1": (230.0, 327.0), "relay2": (27.0, 43.0),
-           "fill": (20.0, 43.0), "cfd_tower": (20.0, 43.0), "cool_b2": (20.0, 43.0)}
+           "fill": (20.0, 43.0), "fill2": (20.0, 43.0), "cfd_tower": (20.0, 43.0), "cool_b2": (20.0, 43.0)}
 
 
 def ag_range(shot):
@@ -616,7 +622,8 @@ CAPTIONS = [
     _c("m3", "A third molecule we follow, in the cooling water", "relay2", 4.0, 6.8),
     _c("p4", "Cooling circuit", "wide3", 0.2, -0.3, 44),
     _c("k1", f"{fr_num(NUM['t_pipe'])}{NB}min of piping to the tower", "cool_b1", 3.0, 5.5),
-    _c("k2", f"{fr_num(NUM['evap'])}% of the water evaporates, this molecule with it. The rest stays in the cooling circuit.", "fill", 0.3, -0.3),
+    ("k2", f"{fr_num(NUM['evap'])}% of the water evaporates, this molecule with it. The rest stays in the cooling circuit.", round(SHOT_BY_NAME["fill"]["t0"] + 0.3, 3),
+     round(SHOT_BY_NAME["fill2"]["t1"] - 0.3, 3), 40),
     _c("k3", "The warm air rises by itself: no fans, just natural draft", "cfd_tower", 0.2, 2.8, 36),
     _c("k4", "The white plume is this vapor turning back into droplets. Not smoke.", "cool_b2", 0.1, 4.7, 36),
 ]
@@ -952,7 +959,7 @@ def make_rec(f, seg, shot, clock, owners):
         gfade=(1.0 if shot.get("gfade") == "full" else round(min(ramp(t, GROUND_WIN[0], GROUND_WIN[0] + 0.7), 1.0 - ramp(t, GROUND_WIN[1], GROUND_WIN[1] + 0.7)), 4)) if shot.get("gfade") else 0.0,
         roll=round(ROLL_MAX * min(ramp(t, fa - 1.0, fa - 0.1), 1.0 - ramp(t, fb - 0.5, fb + 0.4)), 3) if fa - 1.0 <= t <= fb + 0.4 else 0.0,
         exposure=round(0.7 * (1.0 - ramp(t, 4.0, 7.0)), 3) if shot["name"] in ("street", "rise") else 0.0,
-        samples=40 if shot["name"] == "fill" else 0,
+        samples=40 if shot["name"] in ("fill", "fill2") else 0,
         ffade=round(min(ramp(t, shot["t0"], shot["t0"] + 0.3), 1.0 - ramp(t, shot["t1"] - 0.3, shot["t1"])), 4) if shot.get("ffade") else 0.0,
         mols=mol_states(t) if shot["scale"] != "A" or shot["name"] in ("wide1", "wide2", "wide3", "final") else [],
         rotor=round(float(ROT[f]), 5), drift=round(0.04 * t, 4), shadows=120.0 if t < 4.6 else 0.0, pulse=None,
