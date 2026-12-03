@@ -7,6 +7,7 @@ rendered by any Blender instance. Code and comments in English.
 """
 import json
 import math
+import re
 import os
 
 import bpy
@@ -23,6 +24,7 @@ ZIRCALOY = "#9AA4AF"                                                            
 PELLET_RAMP = [(1253.0, "#FFF6D8"), (1030.0, "#FFD27A"), (800.0, "#F4A261"), (640.0, "#E0602A"), (538.0, "#8A2A12")]
 VESSEL_PARTS = ("barrel", "cherenkov", "fuel", "fuel_nozzles", "guide_tubes", "head", "lower_core_plate", "lower_support",
                 "outlet_insert", "upper_core_plate", "upper_support", "vessel")
+FX_PREFIX_V3 = ("stages_", "v2_", "v3_", "plant_fx", "crowd_", "h2o_", "halo_", "ring_", "trail_", "loop_", "fx_", "molecule", "mol_outline", "pulse")
 TOWER_KEEP = ("tower_shell_kept", "tower_shell_removable")
 RAD = FL.ZONE_RAD            # inner radius (m) of the flow volume per molecule segment (0 where the segment is an equipment without a crowd volume)
 
@@ -220,6 +222,11 @@ class FilmFX:
                 for nm in ("lp_outer_casing", "lp_outer_casing.001", "lp_outer_casing.002"):
                     if D.get(nm) is not None:
                         self.ghostify(D[nm], weak=True)
+        elif mode == "contain":
+            # R8: the loop 4 steam generator and its supports stand between the camera and the reactor vessel: they read as glass
+            for ob in D:
+                if ob.type == "MESH" and not ob.name.startswith(FX_PREFIX_V3) and (re.search(r"_loop\d$", ob.name) or ob.name.startswith(("pump_", "compartment", "surge", "crdm", "pressurizer", "supports")) or ob.name in ("deck", "crossover_leg", "cold_leg", "hot_leg")):
+                    self.ghostify(ob, weak=True)
         elif mode == "fillz":
             for nm in ("tower_fill_insert_neighbors", "fill_insert_plates", "fill_insert_sheet_18", "fill_insert_sheet_19", "fill_insert_sheet_20"):
                 if D.get(nm) is not None:
@@ -396,7 +403,7 @@ class FilmFX:
                         continue
                     rods.append((a * P_, b * P_, r_g if (a, b) in gts else r_o))
             rods = np.array(rods + [(-0.5 * P_, -0.5 * P_, r_o)])
-            hero0 = np.array([hero_xy[0], hero_xy[1], tgt[2] - Z_SUB])
+            hero0 = np.array([hero_xy[0], hero_xy[1], float(self.TR["m1"].pos(fx.get("sim0", self.TR["m1"].events["fuel_insert"]))[2])])
             seg = hero0[:2] - cam[:2]
             segl = np.linalg.norm(seg)
             keep_n, keep_g = [], []
@@ -425,7 +432,7 @@ class FilmFX:
                 for rc in (self.A.ST["recv_all"], self.A.ST["recv"]["nuclear"]):
                     if ob.name not in rc.objects:
                         rc.objects.link(ob)
-            R_o = 0.0013
+            R_o = FL.SUB_R * FL.CROWD_SCALE
             hz_local = hero0[2] - O[2]
             hxy_local = np.array(fm.inverted() @ Vector(hero0))[:2]
 
@@ -434,12 +441,16 @@ class FilmFX:
                 ok &= (q[:, 0] + q[:, 1]) / math.sqrt(2) <= -P_ / math.sqrt(2) + 0.030
                 for rx, ry, rr in rods:
                     ok &= np.hypot(q[:, 0] - rx, q[:, 1] - ry) > rr + 0.0007
-                ok &= np.linalg.norm(q - np.array([hxy_local[0], hxy_local[1], hz_local]), axis=1) > 0.0017 * 8.0
+                ok &= np.linalg.norm(q - np.array([hxy_local[0], hxy_local[1], hz_local]), axis=1) > FL.SUB_R * 8.0
                 return ok
             crowd = FX.Crowd("sub", (-0.026, -0.026, -0.090), (0.036, 0.036, 0.006), 520, accept, flow=(0, 0, 1), seed=3, min_dist=R_o * 3.6)
+            d_rod = np.min(np.stack([np.hypot(crowd.P0[:, 0] - rx, crowd.P0[:, 1] - ry) - rr for rx, ry, rr in rods]), axis=0)
+            near = np.exp(-np.maximum(d_rod, 0.0) / 0.0035)               # 1 at the cladding, 0.37 at 3.5 mm
             crowd.P0 = np.array([W_(p) for p in crowd.P0])
             crowd.lo, crowd.hi = np.array([0, 0, O[2] - 0.090]), np.array([0, 0, O[2] + 0.006])
-            self.cache[key] = dict(obs=obs, crowd=crowd, tw=tw, hero_xy=hero_xy, R_o=R_o)
+            rng_ = np.random.default_rng(23)
+            self.cache[key] = dict(obs=obs, crowd=crowd, tw=tw, hero_xy=hero_xy, R_o=R_o, near=near, hz0=hero0[2], eps=rng_.uniform(-FL.SPREAD, FL.SPREAD, crowd.n),
+                                   jph=rng_.uniform(0, 2 * math.pi, (crowd.n, 3, 3)))
         c = self.cache[key]
         for ob in c["obs"]:
             ob.hide_render = False
@@ -451,12 +462,28 @@ class FilmFX:
         tr = self.TR["m1"]
         hz = tr.pos(m["sim"])[2]
         hero_pos = np.array([c["hero_xy"][0], c["hero_xy"][1], hz])
-        R_h = 0.0017
-        vis_mask = FX.clear_line_of_sight(c["crowd"].positions(rec["t"], 0.008), cam, hero_pos, R_h * 4.6)
-        c["crowd"].update(rec["t"], 0.008, c["R_o"], lum=0.17, visible=vis_mask, fade=min(smooth(fx["tt"] / 0.5), 1.0 - smooth((fx["tt"] - fx_dur(fx, 4.4) + 0.5) / 0.5)))
+        R_h = FL.SUB_R
+        a_h, ph_h, pt_h = fx["ag"]["hero"]
+        cr = c["crowd"]
+        span = cr.hi[2] - cr.lo[2]
+        P = cr.P0.copy()
+        P[:, 2] = cr.lo[2] + (cr.P0[:, 2] - cr.lo[2] + (hz - c["hz0"]) * (1.0 + c["eps"])) % span          # the crowd flows with the hero (R1, same law, spread +-10 %)
+        a_i = np.clip(a_h * (0.5 + 0.5 * c["near"]) + 0.35 * c["near"], 0.0, 1.0)                           # the water near the rods jiggles more (R5)
+        P = P + FL.jiggle(c["jph"], ph_h, FL.agit_amp(a_i) * 2.0 * R_h)
+        keep = FX.clear_line_of_sight(P, cam, hero_pos, R_h * 4.6)
+        fade = min(smooth(fx["tt"] / 0.5), 1.0 - smooth((fx["tt"] - fx_dur(fx, 4.4) + 0.5) / 0.5))
+        ii = np.nonzero(keep)[0]
+        if len(ii) == 0 or fade <= 0.004:
+            cr.ob.hide_render = True
+        else:
+            cr.ob.hide_render = False
+            Rm = FX.rodrigues(cr.axes[ii], cr.ang0[ii] + cr.spin[ii] * 0.9 * pt_h * (1.0 + 2.0 * a_i[ii]) / (1.0 + 2.0 * a_h))
+            V, F_, Cc = FX.molecule_mesh(P[ii], c["R_o"] * cr.size[ii] * fade, Rm, 0.4, subdiv=2, sides=8)
+            FX.set_mesh(cr.ob, V, F_, {"col": (Cc, "FLOAT_COLOR")})
         h = self.heroes["m1"]
         ring = min(smooth((fx["tt"] - 0.2) / 0.3), 1.0 - smooth((fx["tt"] - 1.6) / 0.5)) * 0.9
-        h.update(hero_pos, R_h, tr.temp_at(m["sim"]), cam, t=rec["t"], ring=ring, halo=1.0, ring_lift=4.0)
+        hp = hero_pos + self.hero_jiggle("m1", R_h, fx["ag"]["hero"])
+        h.update(hp, R_h, tr.temp_at(m["sim"]), cam, t=pt_h, ring=ring, halo=1.0, ring_lift=4.0)
 
     # --- fuel rod 1D --------------------------------------------------
     def k_fuel1d(self, rec, fx, cam):

@@ -84,7 +84,7 @@ def flow_rows(which, dur, az0, az1, el, dist, lens, w_t=0.0, n_t=0.0, step=0.8, 
     return rows
 
 
-Z_SUB = 0.012                    # the subchannel target sits this far above the hero
+Z_SUB = 0.006                    # the subchannel target sits this far above the hero
 
 SHOTS = [
     dict(name="street", dur=3.4, scale="A", prof="ext", look=1.0, cut=False, fx=dict(kind="none"), rows=[
@@ -93,11 +93,11 @@ SHOTS = [
         R(0.0, (150.0, 1000.0, G0 + 1.7), -90, 0.0, 1340, 28, shift=0.14), R(3.6, AER, A_AZ + 0, 20.0, A_DIST * 1.15, A_LENS)]),
     dict(name="reveal", dur=8.0, scale="A", prof="all", look=1.0, cut=False, fx=dict(kind="loops", active=None), rows=[
         R(0.0, AER, A_AZ + 0, 20.0, A_DIST * 1.15, A_LENS), R(4.0, AER, A_AZ + 2, 24.0, A_DIST * 1.05, A_LENS), R(8.0, AER, A_AZ + 4, 27.0, A_DIST, A_LENS)]),
-    dict(name="containment", dur=2.0, scale="B", prof="nuc", look=0.0, cut=True, fx=dict(kind="none"), rows=[
-        R(0.0, (3.0, 0.0, 1.0), -78, 20.0, 42.0, 35, gain=1.6, rk=0.045, cher=0.32), R(2.0, (2.0, 0.0, 0.0), -84, 19.0, 38.0, 35, gain=1.6, rk=0.045, cher=0.32)]),
+    dict(name="containment", dur=2.0, scale="B", prof="nuc", look=0.0, cut=True, fx=dict(kind="none", world="contain"), rows=[
+        R(0.0, (3.0, 0.0, 1.0), -46, 20.0, 42.0, 35, gain=1.6, rk=0.045, cher=0.32), R(2.0, (2.0, 0.0, 0.0), -50, 19.0, 38.0, 35, gain=1.6, rk=0.045, cher=0.32)]),
     dict(name="core_dolly", dur=3.0, scale="B", prof="nuc", look=0.0, cut=False, fx=dict(kind="none"), rows=[
-        R(0.0, (2.0, 0.0, 0.0), -84, 19.0, 38.0, 35, gain=1.6, rk=0.045, cher=0.32),
-        R(3.0, (0.3, 0.0, -2.6), -76, 15.0, 22.0, 38, gain=1.5, rk=0.07, cher=0.3)]),
+        R(0.0, (2.0, 0.0, 0.0), -50, 19.0, 38.0, 35, gain=1.6, rk=0.045, cher=0.32),
+        R(3.0, (0.3, 0.0, -2.6), -70, 15.0, 22.0, 38, gain=1.5, rk=0.07, cher=0.3)]),
     dict(name="fuel_assembly", dur=2.6, scale="C", prof="nuc", look=0.0, cut=True, fx=dict(kind="fuelctx"), rows=[
         R(0.0, tuple(FI + np.array([0, 0, 0.03])), -62, 14.0, 0.9, 80, gain=1.0, cher=0.03),
         R(2.6, tuple(FI + np.array([0, 0, 0.004])), -56, 12.0, 0.50, 100, shift=-0.1, gain=1.0, cher=0.02)]),
@@ -817,6 +817,8 @@ def fx_state(t, s):
         if fx["kind"] == "crowd":
             fx["wt"] = round(SHOT_WT[s["name"]], 4)
             fx["sref"] = round(sim_of_video(h, s["t0"]), 5)
+    if fx["kind"] == "sub":
+        fx["sim0"] = round(sim_of_video(h, s["t0"]), 5)
     if fx["kind"] == "relay":
         tl = flow_tl(fx["which"])
         fx["st"] = tl.at(fx["tt"])

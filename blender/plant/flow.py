@@ -174,6 +174,7 @@ WALL_SCALE = 2.5                               # the wall is drawn 2.5 times thi
 R_REL = 0.0008                                 # oxygen radius of every molecule of the tube close-ups (about 6 % of the tube inner diameter)
 CROWD_SCALE = 0.8
 PITCH_F = 2.0                                  # tube pitch / OD of the close-ups (symbolic: the real bundle is 1.25 to 1.4, too tight for the water between tubes to read)
+SUB_R = 0.0009                                 # oxygen radius of the hero in the subchannel close-up (m)
 ZC0 = 0.004                                    # scene axial origin: the camera starts there and moves with the flow
 
 

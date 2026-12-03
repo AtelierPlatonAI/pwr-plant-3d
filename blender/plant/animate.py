@@ -889,6 +889,100 @@ def hero_blocked(sc, dg, cam, pos, ghosts):
         return ob.name
     return None
 
+
+# ---------------------------------------------------------------------------
+# Film v3 checks (R8: nothing covers the subject of a shot), ray grid over the projection of the subject
+# ---------------------------------------------------------------------------
+SUBJECT_OBJECTS = {"containment": ("barrel", "fuel", "fuel_nozzles", "guide_tubes", "head", "lower_core_plate", "lower_support", "outlet_insert", "upper_core_plate", "upper_support", "vessel")}
+
+
+def ray_dirs(sc, cam_ob, pts_xy):
+    """World directions of the camera rays through normalized view coordinates (x, y in 0..1, origin bottom left)."""
+    vf = [Vector(v) for v in cam_ob.data.view_frame(scene=sc)]
+    # view_frame order: top right, bottom right, bottom left, top left (camera space, looking along -Z)
+    tr, br, bl, tl = vf
+    mw = cam_ob.matrix_world.to_3x3()
+    out = []
+    for x, y in pts_xy:
+        top = tl.lerp(tr, x)
+        bot = bl.lerp(br, x)
+        v = bot.lerp(top, y)
+        out.append((mw @ v).normalized())
+    return out
+
+
+def subject_occlusion(sc, dg, cam_ob, subject_names, ghosts, n=14):
+    """Fraction of the rays through the projection box of the subject that meet another visible object before the subject (R8)."""
+    from bpy_extras.object_utils import world_to_camera_view
+    obs = [bpy.data.objects[nm] for nm in subject_names if nm in bpy.data.objects and not bpy.data.objects[nm].hide_render]
+    if not obs:
+        return None, {}
+    pts = [ob.matrix_world @ Vector(c) for ob in obs for c in ob.bound_box]
+    pr = [world_to_camera_view(sc, cam_ob, p) for p in pts]
+    x0, x1 = max(min(p.x for p in pr), 0.0), min(max(p.x for p in pr), 1.0)
+    y0, y1 = max(min(p.y for p in pr), 0.0), min(max(p.y for p in pr), 1.0)
+    if x1 <= x0 or y1 <= y0:
+        return None, {}
+    grid = [(x0 + (x1 - x0) * (i + 0.5) / n, y0 + (y1 - y0) * (j + 0.5) / n) for i in range(n) for j in range(n)]
+    names = set(subject_names)
+    org = cam_ob.matrix_world.translation.copy()
+    seen = occl = 0
+    who = {}
+    for d in ray_dirs(sc, cam_ob, grid):
+        o = org.copy()
+        for _ in range(10):
+            ok, loc, nrm, idx, ob, mat = sc.ray_cast(dg, o, d)
+            if not ok:
+                break
+            if ob.name in ghosts or ob.name.startswith(IGNORE_PREFIX + FX_PREFIX) or any(k in ob.name for k in IGNORE_PARTS):
+                o = loc + d * 1e-3
+                continue
+            if ob.name in names:
+                seen += 1
+            else:
+                occl += 1
+                who[ob.name] = who.get(ob.name, 0) + 1
+            break
+    tot = seen + occl
+    return (occl / tot if tot else None), who
+
+
+def check_subjects(plan):
+    """R8 per shot: worst fraction of the subject covered (every 6th frame). Writes out/video/v3_subjects.json."""
+    sc = ST["sc"]
+    meta, fr = plan["meta"], plan["frames"]
+    FFX = ST["film"]
+    out = {}
+    only = opt("--only")
+    for sh in meta["shots"]:
+        subj = SUBJECT_OBJECTS.get(sh["name"])
+        if not subj or (only and sh["name"] not in only.split(",")):
+            continue
+        a, b = int(round(sh["t0"] * meta["fps"])), min(int(round(sh["t1"] * meta["fps"])), len(fr) - 1)
+        worst, who_all, series = 0.0, {}, []
+        for f in range(a, b, 6):
+            set_frame(fr[f])
+            mirror_viewport()
+            for nm in list(bpy.data.objects.keys()):
+                if nm.startswith(FX_PREFIX) or nm.startswith(IGNORE_PREFIX):
+                    bpy.data.objects[nm].hide_viewport = True
+            bpy.context.view_layer.update()
+            dg = bpy.context.evaluated_depsgraph_get()
+            frac, who = subject_occlusion(sc, dg, sc.camera, subj, {ob.name for ob, _ in FFX.swapped})
+            if frac is None:
+                continue
+            series.append(round(frac, 3))
+            worst = max(worst, frac)
+            for k, v in who.items():
+                who_all[k] = who_all.get(k, 0) + v
+        out[sh["name"]] = dict(worst=round(worst, 3), series=series, who=dict(sorted(who_all.items(), key=lambda kv: -kv[1])[:6]))
+        log("subject", sh["name"], out[sh["name"]]["worst"], list(out[sh["name"]]["who"])[:4])
+    p = os.path.join(ROOT, "out", "video", "v3_subjects.json")
+    old = json.load(open(p)) if os.path.exists(p) and only else {}
+    old.update(out)
+    json.dump(old, open(p, "w"), indent=1)
+
+
 PIPE_SEGMENTS = ("outlet_nozzle", "hot_leg", "main_steam_line", "steam_valves", "crossunder", "crossover", "cw_outlet_box", "cw_return_pipe", "tower_riser",
                  "tower_distribution")
 FX_PREFIX = ("stages_", "v2_", "plant_fx", "crowd_", "h2o_", "halo_", "ring_", "trail_", "loop_", "fx_", "molecule", "mol_outline", "pulse")
@@ -1002,6 +1096,9 @@ def main():
         return
     if "--crowd-check" in ARGV:
         check_crowd(plan)
+        return
+    if "--subjects" in ARGV:
+        check_subjects(plan)
         return
     if "--optimize" in ARGV:
         optimize(plan, opt("--only"))
