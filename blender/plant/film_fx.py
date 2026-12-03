@@ -104,7 +104,7 @@ class FlowCrowd:
         R_c = cr["R_c"]
         keep = cr["ok"] & FL.clear_line(P, cam, hero_pos, R_h * 4.8) & (np.linalg.norm(P - hero_pos, axis=1) > R_h * 5.5)
         ii = np.nonzero(keep)[0]
-        self.last = dict(P=P[ii], C=cr["C"][ii], s=cr["s"][ii], rl=cr["rl"][ii], mol_r=cr["R_c"] * FL.H2O_EXT, jig=cr["jig"][ii], R_c=R_c, margin=cr["margin"])
+        self.last = dict(idx=ii, tg=cr["tg"][ii], P=P[ii], C=cr["C"][ii], s=cr["s"][ii], rl=cr["rl"][ii], mol_r=cr["R_c"] * FL.H2O_EXT, jig=cr["jig"][ii], R_c=R_c, margin=cr["margin"])
         if len(ii) == 0:
             self.ob.hide_render = True
             return

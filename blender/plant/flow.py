@@ -107,8 +107,8 @@ class Particles:
 
 def wander(par, idx, t):
     """Slow lateral wander (phi shift in rad, radial factor 0.85..1.15), a function of time only."""
-    dphi = 0.35 * np.sin(2 * math.pi * par.wfq[idx, 0] * t + par.wph[idx, 0])
-    rf = 1.0 + 0.15 * np.sin(2 * math.pi * par.wfq[idx, 1] * t + par.wph[idx, 1])
+    dphi = 0.06 * np.sin(2 * math.pi * par.wfq[idx, 0] * t + par.wph[idx, 0])
+    rf = 1.0 + 0.04 * np.sin(2 * math.pi * par.wfq[idx, 1] * t + par.wph[idx, 1])
     return dphi, rf
 
 
@@ -125,8 +125,16 @@ def track_crowd(par, n, track, sim, sref, w_tau, rad_fn, R_h, cam, hero_pos, a_m
     Everything is a function of (sim, t_video): a frame never depends on another one."""
     idx = np.arange(n)
     R_c = crowd_scale * R_h
-    delta = (par.u0[idx] * w_tau + par.eps[idx] * (sim - sref) + w_tau) % (2.0 * w_tau) - w_tau
-    tau = np.clip(sim + delta, 0.0, track.t_end)
+    # the crowd is laid out in arclength around the hero (window of the same extent as +-w_tau at the hero's place): every molecule then moves
+    # at the hero's speed times (1 + eps), whatever the 1D model does to the local velocity (R1)
+    s_h = float(np.interp(sim, track.t, track.s))
+    s_r = float(np.interp(sref, track.t, track.s))
+    Wd = 0.5 * (float(np.interp(min(sim + w_tau, track.t_end), track.t, track.s)) - float(np.interp(max(sim - w_tau, 0.0), track.t, track.s)))
+    Wd = max(Wd, 0.6 * float(np.linalg.norm(np.asarray(hero_pos, float) - np.asarray(cam, float))), 1e-3)      # the window always covers the screen
+    ds = (par.u0[idx] * Wd + par.eps[idx] * (s_h - s_r) + Wd) % (2.0 * Wd) - Wd
+    s_i = s_h + ds
+    valid = (s_i >= 0.0) & (s_i <= float(track.s[-1]))               # nothing before the start or beyond the end of the track (no pile up at the ends)
+    tau = np.clip(np.interp(np.clip(s_i, 0.0, float(track.s[-1])), track.s, track.t), 0.0, track.t_end)
     C = interp_xyz(track, tau)
     d = max(1e-3, 0.004 * w_tau)
     tg = interp_xyz(track, np.clip(tau + d, 0.0, track.t_end)) - interp_xyz(track, np.clip(tau - d, 0.0, track.t_end))
@@ -150,7 +158,7 @@ def track_crowd(par, n, track, sim, sref, w_tau, rad_fn, R_h, cam, hero_pos, a_m
     jg = jiggle(par.jph[idx], ph_jig, amp)
     # the jiggle may move the molecule, but never beyond the margin that was reserved for it
     P = C + off + jg
-    ok = r_max > 0.0
+    ok = (r_max > 0.0) & valid
     return dict(idx=idx, P=P, C=C, s=s, rl=rl, off=off, R_c=R_c, ok=ok, tau=tau, jig=jg, tg=tg, margin=margin)
 
 

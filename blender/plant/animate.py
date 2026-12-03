@@ -1064,6 +1064,112 @@ def check_crowd(plan):
     log("crowd check", tot)
 
 
+def check_v3(plan):
+    """R1 and R2 per shot on a few frame pairs (writes out/video/v3_checks.json). Hand-built close-ups are measured on their stored crowd sets."""
+    import numpy as np
+    import video_checks as VC
+    sc = ST["sc"]
+    meta, fr = plan["meta"], plan["frames"]
+    FFX = ST["film"]
+    only = opt("--only")
+    res = {}
+    for sh in meta["shots"]:
+        if only and sh["name"] not in only.split(","):
+            continue
+        a, b = int(round(sh["t0"] * meta["fps"])), min(int(round(sh["t1"] * meta["fps"])), len(fr) - 1)
+        fx0 = fr[a + 1].get("fx") or {}
+        kind = fx0.get("kind")
+        if kind not in ("crowd", "relay"):
+            continue
+        fs = sorted({int(v) for v in np.linspace(a + 10, b - 12, 7)})
+        r1, n1, r2n, r2t, ncrowd = [], [], 0, 0, 0
+        for f in fs:
+            snaps = []
+            for ff in (f, f + 1):
+                set_frame(fr[ff])
+                snaps.append(snapshot_v3(fr[ff], FFX))
+            s0, s1 = snaps
+            for key, d0 in s0.items():
+                d1 = s1.get(key)
+                if d1 is None or len(d0["idx"]) == 0:
+                    continue
+                ratio, nn = VC.r1_ratio(d0["P"] - d0["jg"], d0["idx"], d1["P"] - d1["jg"], d1["idx"], d0["hero"], d1["hero"], d0["diam"], tangent=d0.get("tan"), tan_c=d0.get("tan_c"))
+                if ratio is not None:
+                    if "--verbose" in ARGV:
+                        vh_ = np.asarray(d1["hero"]) - np.asarray(d0["hero"])
+                        com, a_, b_ = np.intersect1d(d0["idx"], d1["idx"], return_indices=True)
+                        vv = (d1["P"][b_] - d1["jg"][b_] - d0["P"][a_] + d0["jg"][a_])
+                        if "--vdump" in ARGV:
+                            sel_ = np.linalg.norm(d0["P"][a_] - d0["hero"], axis=1) < 4.0 * d0["diam"]
+                            log("  vh", np.round(vh_ / d0["diam"], 3), "tan", np.round(d0["tan"], 2), "v samples", np.round(vv[sel_][:6] / d0["diam"], 3).tolist(),
+                                "tan_c", np.round(d0["tan_c"][a_][sel_][:4], 2).tolist() if d0.get("tan_c") is not None else None)
+                        log("  r1", sh["name"], f, key, round(ratio, 3), nn, "hero step/diam", round(float(np.linalg.norm(vh_)) / d0["diam"], 4),
+                            "crowd median step/diam", round(float(np.median(np.linalg.norm(vv, axis=1))) / d0["diam"], 4), "tan.vh", round(float(vh_ @ d0["tan"]) / max(float(np.linalg.norm(vh_)), 1e-12), 3))
+                    r1.append(ratio)
+                    n1.append(nn)
+                ncrowd += len(d0["idx"])
+                r2n += d0["out"]
+        res[sh["name"]] = dict(kind=kind, frames=len(fs), r1_worst=(max(r1) if r1 else None), r1_median=(float(np.median(r1)) if r1 else None), r1_measured=len(r1),
+                               r1_n=(int(np.min(n1)) if n1 else 0),
+                               crowd=int(ncrowd), r2_out=int(r2n))
+        log("v3 check", sh["name"], res[sh["name"]])
+    p = os.path.join(ROOT, "out", "video", "v3_checks.json")
+    old = json.load(open(p)) if os.path.exists(p) and only else {}
+    old.update(res)
+    json.dump(old, open(p, "w"), indent=1)
+
+
+def snapshot_v3(rec, FFX):
+    """Crowd sets of the current frame: name -> dict(P, jg, idx, hero (flow position of the hero of this stream), diam, out (R2 violations))."""
+    import numpy as np
+    import flow as FL
+    import video_checks as VC
+    fx = rec["fx"]
+    out = {}
+    if fx["kind"] == "relay":
+        sc_ = FFX.cache.get(("flow", fx["which"]))
+        if sc_ is None or not hasattr(sc_, "snap"):
+            return out
+        lay, snap = sc_.lay, sc_.snap
+        ext = FL.H2O_EXT * lay["Rc"]
+        for s in snap["sets"]:
+            idx = np.nonzero(s["keep"])[0]
+            hero = snap["h_old"] if s["hero"] == "old" else snap["h_new"]
+            hero = np.array(hero[1] if isinstance(hero, tuple) and len(hero) == 2 and not np.isscalar(hero[0]) and False else hero, float)
+            bad = (VC.count_outside_inside(lay, s["P"], s["keep"], ext) if s["name"] == "inside" else VC.count_outside_outside(lay, sc_.cent, s["P"], s["keep"], ext))
+            out[s["name"]] = dict(P=s["P"][idx], jg=s["jg"][idx], idx=idx, hero=hero, diam=2.0 * ext, out=bad)
+        return out
+    # crowd kinds
+    m = next((m for m in rec["mols"] if m["id"] == fx["hero"]), None)
+    if m is None:
+        return out
+    tr = TRACKS[fx["hero"]]
+    hp = np.array(tr.pos(m["sim"]))
+    tg = np.array(tr.pos(m["sim"] + 0.02)) - np.array(tr.pos(m["sim"] - 0.02))
+    tg = tg / max(np.linalg.norm(tg), 1e-12)
+    if fx.get("fillfilm") and getattr(FFX, "fill_scene", None) is not None and hasattr(FFX.fill_scene, "last_film"):
+        s = FFX.fill_scene.last_film
+        R = FL.ZONE_R[fx["hero"]]["tower_fill"]
+        hp = hp + np.array([FFX.fill_scene.x_front(hp[1], R) - hp[0], 0.0, 0.0])
+        sy = FFX.fill_scene
+        bad = int(np.sum((s["P"][:, 1] < sy.y_lo - 0.05) | (s["P"][:, 1] > sy.y_hi + 0.05) | (s["P"][:, 2] < sy.Z_LO - 0.12) | (s["P"][:, 2] > sy.Z_HI + 0.12)))
+        out["film"] = dict(P=s["P"], jg=s["jg"], idx=s["idx"], hero=hp, tan=tg, diam=2.0 * FL.H2O_EXT * R * FL.CROWD_SCALE, out=bad)
+    elif fx.get("cond") and getattr(FFX, "cond_scene", None) is not None and hasattr(FFX.cond_scene, "last_steam"):
+        s = FFX.cond_scene.last_steam
+        c = FL.COND
+        hw = c["width"] / 2
+        P = s["P"]
+        bad = int(np.sum((np.abs(P[:, 0] - c["xc"]) > hw) | (P[:, 1] < c["ycut"]) | (P[:, 1] > c["ycut"] + 8.1) | (P[:, 2] < c["bundle_top"]) | (P[:, 2] > c["flange_z"])))
+        out["steam"] = dict(P=P, jg=s["jg"], idx=s["idx"], hero=hp, tan=tg, diam=2.0 * FL.H2O_EXT * 0.25 * FL.CROWD_SCALE, out=bad)
+    elif FFX.crowd.last is not None and len(FFX.crowd.last["P"]):
+        cr = FFX.crowd.last
+        idx = np.clip(np.searchsorted(tr.s, cr["s"]), 0, len(tr.s) - 1)
+        d = np.linalg.norm(cr["P"] - cr["C"], axis=1)
+        bad = int(((cr["rl"] <= 0.0) | (d > 0.8 * cr["rl"] + 1e-6) | (d + cr["mol_r"] > cr["rl"] + 1e-6)).sum())
+        out["track"] = dict(P=cr["P"], jg=cr["jig"], idx=cr["idx"], hero=hp, tan=tg, tan_c=cr["tg"], diam=2.0 * cr["mol_r"], out=bad)
+    return out
+
+
 def main():
     build()
     plan = json.load(open(PLAN_PATH))
@@ -1155,6 +1261,9 @@ def main():
         return
     if "--subjects" in ARGV:
         check_subjects(plan)
+        return
+    if "--v3-checks" in ARGV:
+        check_v3(plan)
         return
     if "--optimize" in ARGV:
         optimize(plan, opt("--only"))

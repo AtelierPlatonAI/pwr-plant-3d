@@ -39,40 +39,38 @@ def fidx(t):
 
 
 def moments():
-    """name -> list of 8 frame numbers. CFD (6 phases each), 1D (start, middle, end), relays (3 each), every camera transition."""
+    """name -> list of 8 frame numbers (v3): relay 1, relay 2, boiling, condenser, HP with shaft, fill evaporation (two shots), every shot where the crowd
+    moves (one strip each), the plume seen from the street and the final shot."""
     out = {}
 
     def add(name, t0):
         f0 = min(max(fidx(t0), 0), N - 1 - STEP * (COUNT - 1))
         out[name] = [f0 + STEP * i for i in range(COUNT)]
 
-    for zone, shot_name in (("vessel", "cfd_vessel"), ("tower", "cfd_tower")):
-        s = shot(shot_name)
-        d = s["t1"] - s["t0"]
-        for k, ph in enumerate((0.0, 0.8, 2.0, 3.2, 4.6, 6.4)):          # ghost, wall mesh, planes, colour front, streamlines, fade out (of 8 s)
-            add(f"cfd_{zone}_{k}", s["t0"] + min(ph / 8.0 * d, d - 1.1))
-    for nm, shot_name in (("fuel1d", "fuel1d"), ("hp1d", "hp")):
-        s = shot(shot_name)
-        d = s["t1"] - s["t0"]
-        for k, a in enumerate((0.0, 0.4, 0.8)):
-            add(f"{nm}_{k}", s["t0"] + a * (d - 1.1))
-    for r in ("relay1", "relay2"):
-        s = shot(r)
-        d = s["t1"] - s["t0"]
-        for k, a in enumerate((0.0, 0.5, 1.0)):
-            add(f"{r}_{k}", s["t0"] + a * (d - 1.1))
-    runs, cur = [], None
-    for i, rec in enumerate(PLAN["frames"]):
-        on = bool(rec.get("alt")) and rec.get("xfade", 0.0) > 0.0
-        if on and cur is None:
-            cur = i
-        if not on and cur is not None:
-            runs.append(cur)
-            cur = None
-    for k, f in enumerate(runs):
-        shot_to = PLAN["frames"][f + 2]["shot"]
-        add(f"transition_{k + 1:02d}_{shot_to}", (f - 8) / FPS)
+    def mid(sname, a=0.5):
+        s = shot(sname)
+        return s["t0"] + a * max(s["t1"] - s["t0"] - STEP * (COUNT - 1) / FPS, 0.0)
+
+    for nm in ("relay1", "relay2", "boil"):
+        add(nm, mid(nm, 0.35))
+    add("condenser", mid("condenser", 0.55))
+    add("hp_shaft", mid("hp", 0.5))
+    add("fill_film", shot("fill")["t0"] + 0.4)
+    add("fill_evaporation", shot("fill2")["t0"] + 0.1)
+    moving = ("prim_b1", "prim_b2", "sec_b1", "sec_b2", "sec_b3", "cool_b1", "cool_b2", "sub", "fuel1d")
+    for nm in moving:
+        try:
+            add(f"crowd_{nm}", mid(nm, 0.5))
+        except StopIteration:
+            pass
+    add("plume_street", shot("street")["t0"] + 0.4)
+    add("final", mid("final", 0.35))
     return out
+
+
+def key_frames_2s():
+    """One key frame every 2 s (name tNNN)."""
+    return {f"t{int(2 * k):03d}": min(int(round(2.0 * k * FPS)), N - 1) for k in range(int(N / FPS / 2.0) + 1)}
 
 
 def preview_frames():
@@ -130,6 +128,27 @@ def make_keysheets(per_sheet=8):
         print("wrote", p, flush=True)
 
 
+def make_keysheets2(per_sheet=12):
+    """Contact sheets of the key frames every 2 s (composed 1080 frames in out/video/review/keys/)."""
+    import compose as C
+    kd = os.path.join(REV, "keys")
+    os.makedirs(kd, exist_ok=True)
+    os.makedirs(os.path.join(REV, "keysheets"), exist_ok=True)
+    kf = key_frames_2s()
+    raw = os.path.join(REV, "keys_raw")
+    ims, names = [], []
+    for nm, f in kf.items():
+        im = C.compose_frame(f, raw).convert("RGB")
+        im.save(os.path.join(kd, f"{nm}.png"))
+        ims.append(im)
+        names.append(f"{nm}  f{f}  {f / FPS:.1f} s  {PLAN['frames'][f].get('shot', '')}")
+    for k in range(0, len(ims), per_sheet):
+        sheet = tile(ims[k:k + per_sheet], 6, 360, 450, names[k:k + per_sheet])
+        p = os.path.join(REV, "keysheets", f"keys2s_{k // per_sheet + 1:02d}.png")
+        sheet.save(p)
+        print("wrote", p, flush=True)
+
+
 def _prev_worker(f):
     import compose as C
     return np.asarray(C.compose_frame(f, PREV_RAW)).tobytes()
@@ -166,11 +185,15 @@ if __name__ == "__main__":
             print(",".join(str(f) for f in sorted({f for fr in moments().values() for f in fr})))
         elif what == "keys":
             print(",".join(str(f) for f in key_frames().values()))
+        elif what == "keys2":
+            print(",".join(str(f) for f in key_frames_2s().values()))
         elif what == "moments":
             print(json.dumps(moments(), indent=1))
     elif cmd == "strips":
         make_strips()
     elif cmd == "keysheets":
         make_keysheets()
+    elif cmd == "keysheets2":
+        make_keysheets2()
     elif cmd == "preview":
         sys.exit(make_preview())

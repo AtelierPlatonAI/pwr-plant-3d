@@ -51,6 +51,7 @@ class PlaneCrowd:
         wn = self.wn + 0.12 * R_h * np.stack([np.sin(dphi * 3.0), np.cos(dphi * 3.0)], axis=1)
         jg = FL.jiggle(par.jph[idx], ph, amp)
         P = lay["base"] + lay["w"] * wn[:, 0:1] + lay["n"] * wn[:, 1:2] + lay["ax"] * (zc + dz)[:, None] + jg
+        self.last_jg = jg
         return P, dz, a_i
 
     def draw(self, P, mask, R_c, pt, fade, scale=None):
@@ -179,6 +180,7 @@ class FlowScene:
         n_out = {1: 170, 2: 70, 3: 190}[which]
         q = dart(rng, n_out, lambda k: np.stack([rng.uniform(w_lo, w_hi, k), rng.uniform(0.0, 0.040, k)], axis=1), acc_out, Rc * (3.4 if which != 2 else 5.5))
         z0 = rng.uniform(-0.09, 0.11, len(q))
+        self.cent = cent
         self.outside = PlaneCrowd(f"out{which}", q, z0, np.maximum(np.hypot(q[:, 0], q[:, 1]) - r_o, 0.0), 4, lum=0.5)
         if which == 2:        # liquid film on the outer wall of the central tube: a dense thin layer of cold molecules
             s = lay["side"]
@@ -233,12 +235,14 @@ class FlowScene:
         else:
             hero_main = h_new_pos if which == 1 else h_old_pos            # the hero on the outside is the one the shot is about for the line of sight tests
             bub = []
+        self.snap = dict(sets=[], h_old=h_old_pos, h_new=h_new_pos)          # read by the checks (video_checks.py)
         # inside crowd (relays only)
         if self.inside is not None:
             P, dz, a_i = self.inside.world(lay, tt, v0, zc, zc0, cf, W, st["in_far"][0], st["in_near"][0], st["in_far"][1], R)
             focus = h_old_pos if which == 1 else h_new_pos
             keep = FL.clear_line(P, cam, focus, R * 4.6) & (np.abs(dz) < W * 0.98)
             self.inside.draw(P, keep, Rc, st["in_far"][2], fade)
+            self.snap["sets"].append(dict(name="inside", P=P, jg=self.inside.last_jg, keep=keep, hero="old" if which == 1 else "new"))
         # outside crowd
         P, dz, a_i = self.outside.world(lay, tt, v0, zc, zc0, cf, W, st["out_far"][0], st["out_near"][0], st["out_far"][1], R)
         keep = (np.abs(dz) < W * 0.98) & FL.clear_line(P, cam, hero_main, R * 4.6)
@@ -254,6 +258,7 @@ class FlowScene:
                 pz = (P - lay["base"]) @ lay["ax"]
                 keep &= np.hypot(pw - bw, pz - bz) > br * 1.05 + Rc * FL.H2O_EXT * 0.8
         self.outside.draw(P, keep, Rc, st["out_far"][2], fade, scale)
+        self.snap["sets"].append(dict(name="outside", P=P, jg=self.outside.last_jg, keep=keep, hero="new" if which != 2 else "old"))
         if self.film is not None:
             fv = SMOOTH((tt - 1.6) / 1.6)
             P, dz, a_i = self.film.world(lay, tt, v0, zc, zc0, cf, W, st["m_old"][0] * 0.4, st["m_old"][0] * 0.4, st["m_old"][1], R)
@@ -611,7 +616,7 @@ def steam_frame(self, rec, fx, cam, hero_pos, hz_ref, ag, vis):
     R = FX.rodrigues(par.axes[ii], par.ang0[ii] + par.spin[ii] * 0.9 * pt)
     V, Fm, Cc = FX.molecule_mesh(P[ii], Rc * par.size[ii] * fade_z[ii] * vis, R, 0.5, subdiv=2, sides=8)
     FX.set_mesh(self.st_ob, V, Fm, {"col": (Cc, "FLOAT_COLOR")})
-    self.last_steam = dict(P=P[ii])
+    self.last_steam = dict(P=P[ii], idx=ii, jg=FL.jiggle(par.jph[:n], ph, float(FL.agit_amp(a_h)) * 2.0 * 0.25)[ii])
 
 
 CondenserScene.steam = steam_frame
@@ -698,7 +703,7 @@ class FillScene:
             FX.set_mesh(self.f_ob, V, Fm, {"col": (Cc, "FLOAT_COLOR")})
         else:
             self.f_ob.hide_render = True
-        self.last_film = P[ii]
+        self.last_film = dict(P=P[ii], idx=ii, jg=FL.jiggle(par.jph[:n], ph_c, float(FL.agit_amp(a_c)) * 2.0 * Rc)[ii])
         # air
         pa = self.a_par
         na = len(self.a_y)
