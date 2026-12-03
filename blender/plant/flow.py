@@ -171,8 +171,9 @@ def clear_line(P, cam, target, radius):
 # ---------------------------------------------------------------------------
 TUBE_OD, TUBE_WALL = 0.01748, 0.00102          # data/geometry.json steam_generator.tube_od, tube_wall (WC p182)
 WALL_SCALE = 2.5                               # the wall is drawn 2.5 times thicker than the real one, so that its gradient and lattice read
-R_REL = 0.00075                                # oxygen radius of every molecule of the tube close-ups (about 6 % of the tube inner diameter)
+R_REL = 0.0008                                 # oxygen radius of every molecule of the tube close-ups (about 6 % of the tube inner diameter)
 CROWD_SCALE = 0.8
+PITCH_F = 2.0                                  # tube pitch / OD of the close-ups (symbolic: the real bundle is 1.25 to 1.4, too tight for the water between tubes to read)
 ZC0 = 0.004                                    # scene axial origin: the camera starts there and moves with the flow
 
 
@@ -186,7 +187,7 @@ def flow_layout(which, TR):
     pitch, the side of the outside water (+1 relay 1 and boiling: +w, -1 relay 2: -w) and the tube columns."""
     r_o = TUBE_OD / 2
     r_i = r_o - WALL_SCALE * TUBE_WALL
-    pitch = 1.4 * TUBE_OD
+    pitch = PITCH_F * TUBE_OD
     if which == 2:
         base = TR["m2"].pos(TR["m2"].events["handoff_2"])
         el = math.radians(32.0)
@@ -202,7 +203,7 @@ def flow_layout(which, TR):
         n_dir = -c_dir
         w_dir = unit(np.cross([0, 0, 1.0], c_dir))
         side = 1.0
-    ks = (-1, 0, 1, 2) if which != 2 else (-2, -1, 0, 1)
+    ks = (-1, 0, 1)
     lay = dict(which=which, base=np.asarray(base, float), w=w_dir, n=n_dir, ax=ax, r_o=r_o, r_i=r_i, pitch=pitch, side=side, ks=ks,
                R=R_REL, Rc=CROWD_SCALE * R_REL, L=0.30)
     lay["gap_c"] = side * (r_o + 0.5 * (pitch - 2 * r_o))          # centre of the water gap between the central tube and its neighbour on the outside
@@ -337,10 +338,10 @@ def hero_paths(lay, which, tt, zc0, v0):
     R, Rc, r_o, side = lay["R"], lay["Rc"], lay["r_o"], lay["side"]
     zt = v0 * tt
     if which == 1:
-        return lay_P(lay, -0.0011, 2.6 * R, zc0 - 0.016 + zt), lay_P(lay, lay["gap_c"], 2.6 * R, zc0 + 0.004 + zt)
+        return lay_P(lay, -0.0011, 2.6 * R, zc0 - 0.004 + zt), lay_P(lay, lay["gap_c"], 2.6 * R, zc0 + 0.006 + zt)
     if which == 2:
         g = float(smoothstep((tt - 0.8) / 2.6))
         w_start, w_end = side * (r_o + 0.0105), side * (r_o + 4.2 * Rc)
-        return (lay_P(lay, w_start + (w_end - w_start) * g, 2.6 * R, zc0 + 0.008 + zt), lay_P(lay, 0.0009, 2.6 * R, zc0 - 0.012 + zt))
+        return (lay_P(lay, w_start + (w_end - w_start) * g, 2.6 * R, zc0 + 0.004 + zt), lay_P(lay, 0.0009, 2.6 * R, zc0 - 0.004 + zt))
     p = boil_hero(lay, tt, zc0, v0)
     return p, p

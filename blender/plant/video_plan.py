@@ -122,11 +122,11 @@ SHOTS = [
         R(0.0, None, -80, 24.0, 20.0, 35, lead=1.5, gain=1.6, rk=0.07), R(3.0, None, -88, 26.0, 20.0, 35, lead=1.5, gain=1.6, rk=0.07),
         R(5.4, None, -100, 22.0, 17.0, 35, lead=1.0, gain=1.4, rk=0.07), R(7.2, None, -110, 18.0, 16.0, 35, lead=0.5, gain=1.4, rk=0.07)]),
     dict(name="relay1", dur=7.4, scale="C", prof="relay1", look=0.0, cut=True, hero="m1", sim=(4.3200, 4.3212), hud=True, handbuilt=True,
-         fx=dict(kind="relay", which=1), rows=flow_rows(1, 7.4, RELAY1_AZ + 12.0, RELAY1_AZ + 16.0, 9.0, 0.22, 62, w_t=0.0085, gain=0.8, rk=0.07)),
+         fx=dict(kind="relay", which=1), rows=flow_rows(1, 7.4, RELAY1_AZ + 12.0, RELAY1_AZ + 16.0, 9.0, 0.105, 62, w_t=0.0065, gain=0.8, rk=0.07)),
     dict(name="wide2", dur=3.6, scale="A", prof="all", look=1.0, cut=True, hero="m2", sim=(0.0, 0.0), fx=dict(kind="loops", active="secondary"), rows=[
         R(0.0, W2_T, A_AZ + 0, 28.0, 340.0, A_LENS), R(3.6, W2_T, A_AZ + 3, 29.0, 300.0, A_LENS)]),
     dict(name="boil", dur=6.4, scale="C", prof="relay1", look=0.0, cut=True, hero="m2", sim=(0.0, 0.0), hud=True, handbuilt=True,
-         fx=dict(kind="relay", which=3, zc0=0.004, zb_rel=0.012), rows=flow_rows(3, 6.4, RELAY1_AZ + 10.0, RELAY1_AZ + 14.0, 8.0, 0.24, 62, w_t=0.0085, gain=0.8, rk=0.07)),
+         fx=dict(kind="relay", which=3, zc0=0.004, zb_rel=0.012), rows=flow_rows(3, 6.4, RELAY1_AZ + 10.0, RELAY1_AZ + 14.0, 8.0, 0.12, 62, w_t=0.0065, gain=0.8, rk=0.07)),
     dict(name="sec_b1", dur=5.4, scale="B", prof="inner", look=0.0, cut=True, hero="m2", sim=(0.0, 5.844), hud=True,
          fx=dict(kind="crowd", hero="m2", dens=1.0, pipe="sg"), rows=[
         R(0.0, None, -100, 16.0, 26.0, 35, lead=1.0, gain=1.8, rk=0.07), R(5.4, None, -110, 18.0, 26.0, 35, lead=3.0, gain=1.8, rk=0.07)]),
@@ -147,7 +147,7 @@ SHOTS = [
         R(0.0, None, -88, 58.0, 110.0, 35, gain=1.8, rk=0.07, off=(38.0, 0.0, 0.0)), R(3.4, None, -90, 28.0, 70.0, 35, gain=1.8, rk=0.07, off=(10.0, 0.0, -3.0)),
         R(6.8, None, -90, 10.0, 50.0, 38, gain=1.8, rk=0.07, off=(0.0, 0.0, -3.0))]),
     dict(name="relay2", dur=7.0, scale="C", prof="relay2", look=0.0, cut=True, hero="m2", sim=(12.3480, 12.3488), hud=True, handbuilt=True,
-         fx=dict(kind="relay", which=2), rows=flow_rows(2, 7.0, -14.0, -10.0, RELAY2_EL, 0.17, 62, w_t=-0.0085, gain=0.8, rk=0.07)),
+         fx=dict(kind="relay", which=2), rows=flow_rows(2, 7.0, -14.0, -10.0, RELAY2_EL, 0.105, 62, w_t=-0.0065, gain=0.8, rk=0.07)),
     dict(name="wide3", dur=4.2, scale="A", prof="all", look=1.0, cut=True, hero="m3", sim=(0.0, 0.0), fx=dict(kind="loops", active="cooling"), rows=[
         R(0.0, AER, A_AZ + 0, 28.0, A_DIST, A_LENS), R(4.2, AER, A_AZ + 3, 29.0, A_DIST * 0.96, A_LENS)]),
     dict(name="cool_b1", dur=9.2, scale="B", prof="tower", look=0.3, cut=True, hero="m3", sim=(0.0, 160.526), hud=True, gfade=True,
@@ -641,12 +641,12 @@ def _lay_tip(which, w, n, dz, track=True):
 _L1, _L2, _L3 = FL.flow_layout(1, TR), FL.flow_layout(2, TR), FL.flow_layout(3, TR)
 # Region labels with a leader ending in a dot inside the region (R6): key, text, shot, a, b (shot-relative s), circuit colour, tip(tt), dx, dy (px at 1080, text offset from the dot)
 LEADERS = [
-    dict(key="r1_in", text="Primary water, inside the tube", shot="relay1", a=0.3, b=3.9, col="primary", tip=_lay_tip(1, 0.0, 0.0035, 0.030), dx=-70, dy=-260),
-    dict(key="r1_out", text="Secondary water, outside", shot="relay1", a=0.3, b=3.9, col="secondary", tip=_lay_tip(1, _L1["gap_c"] + 0.004, 0.004, 0.030), dx=70, dy=210),
+    dict(key="r1_in", text="Primary water, inside the tube", shot="relay1", a=0.3, b=3.9, col="primary", tip=_lay_tip(1, 0.0, 0.0035, 0.012), dx=-40, dy=-110),
+    dict(key="r1_out", text="Secondary water, outside", shot="relay1", a=0.3, b=3.9, col="secondary", tip=_lay_tip(1, _L1["gap_c"] + 0.004, 0.004, -0.014), dx=-30, dy=110),
     dict(key="b_liq", text="liquid water", shot="boil", a=2.0, b=4.5, col="secondary", tip=lambda tt: FL.lay_P(_L3, _L3["gap_c"] + 0.004, 0.004, FL.ZC0 + 0.012 - 0.028), dx=90, dy=60),
     dict(key="b_vap", text="steam", shot="boil", a=2.0, b=4.5, col="secondary", tip=lambda tt: FL.lay_P(_L3, _L3["gap_c"] + 0.004, 0.004, FL.ZC0 + 0.012 + 0.030), dx=90, dy=-60),
-    dict(key="r2_in", text="Cooling water, inside the tube", shot="relay2", a=0.3, b=3.9, col="cooling", tip=_lay_tip(2, 0.0, 0.0035, 0.030), dx=-70, dy=-260),
-    dict(key="r2_out", text="Steam, outside", shot="relay2", a=0.3, b=3.9, col="secondary", tip=_lay_tip(2, _L2["gap_c"] - 0.004, 0.004, 0.030), dx=70, dy=210),
+    dict(key="r2_in", text="Cooling water, inside the tube", shot="relay2", a=0.3, b=3.9, col="cooling", tip=_lay_tip(2, 0.0, 0.0035, 0.012), dx=-40, dy=-110),
+    dict(key="r2_out", text="Steam, outside", shot="relay2", a=0.3, b=3.9, col="secondary", tip=_lay_tip(2, _L2["gap_c"] - 0.004, 0.004, -0.014), dx=30, dy=110),
     dict(key="sg", text="Steam generator: the primary heat boils the secondary water", shot="sec_b1", a=0.1, b=2.0, col="secondary", tip=lambda tt: np.asarray(seg_mid("m2", "sg_bundle", 0.5)), dx=-120, dy=-210),
     dict(key="gen", text="Generator", shot="generator", a=0.1, b=4.6, col="secondary", tip=lambda tt: np.array([148.0, 0.0, 9.0]), dx=-60, dy=-200),
     dict(key="cond_steam", text="steam from the turbine", shot="condenser", a=0.4, b=6.3, col="secondary", tip=lambda tt: np.asarray(COND_TIPS["steam"]), dx=120, dy=-150),

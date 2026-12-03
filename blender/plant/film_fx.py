@@ -503,9 +503,6 @@ class FilmFX:
             self.draw_heroes(rec, cam, only=("m2",), scale_k=0.0108, cap=False)
 
     # --- relay scenes -------------------------------------------------
-    def k_relay(self, rec, fx, cam):
-        RelayScene.draw(self, rec, fx, cam)
-
     # --- CFD ----------------------------------------------------------
     def k_cfd(self, rec, fx, cam):
         from film_cfd import draw_cfd
@@ -613,167 +610,13 @@ class HalfBlock:
                 rc.objects.link(self.ob)
 
 
-class RelayScene:
-    """Hand-built relay scenes: tubes cut lengthwise, primary or cooling water inside, secondary water or steam outside, the heat crossing the wall."""
-
-    @staticmethod
-    def build(F, which, rec, cam):
-        A = F.A
-        BLd = A.BP.NUC.BL
-        r_o, wall = BLd.TUBE_OD / 2, BLd.TUBE_WALL
-        r_i = r_o - 2.5 * wall          # wall drawn 2.5 times thicker than real so that the lit metal reads at this scale
-        pitch = 1.4 * BLd.TUBE_OD
-        if which == 1:
-            base = np.array(A.BP.NUC.HANDOFF)
-            az0 = math.radians(-62.0)
-            c_dir = np.array([math.cos(az0), math.sin(az0), 0.0])
-            ax = np.array([0, 0, 1.0])
-        else:
-            base = np.array(A.TRACKS["m2"].pos(A.TRACKS["m2"].events["handoff_2"]))
-            el = math.radians(32.0)
-            c_dir = np.array([math.cos(el), 0.0, math.sin(el)])
-            ax = np.array([0, 1.0, 0])
-        n_dir = -c_dir
-        w_dir = np.cross(ax, n_dir) if which == 2 else np.cross([0, 0, 1.0], c_dir)
-        col = F.col
-        steel = bpy.data.materials.get("nuc_tube_hi") or bpy.data.materials.new("fx_steel")
-        cutm = bpy.data.materials.get("cut") or bpy.data.materials.new("fx_cut")
-        P = lambda w_, n_, z_: base + w_dir * w_ + n_dir * n_ + ax * z_
-        obs = []
-        ks = (-1, 0, 1, 2) if which == 1 else (-2, -1, 0, 1)
-        L_t = 0.30
-        dark = bpy.data.materials.get("v2_ghost_dark") or ghost_material("v2_ghost_dark", 0.35, 0.03, 0.30, "#4A5866")
-        lit = bpy.data.materials.get("v2_wall_lit")
-        if lit is None:
-            lit = bpy.data.materials.new("v2_wall_lit")
-            lit.use_nodes = True
-            nt = lit.node_tree
-            nt.nodes.clear()
-            o_ = nt.nodes.new("ShaderNodeOutputMaterial")
-            em_ = nt.nodes.new("ShaderNodeEmission")
-            em_.inputs["Color"].default_value = (*FX.lin("#D6DEE8"), 1.0)
-            em_.inputs["Strength"].default_value = 1.1
-            nt.links.new(em_.outputs[0], o_.inputs["Surface"])
-        for k in ks:
-            if k == 0:                  # the one tube we look at: cut lengthwise, its metal wall lit
-                (sv, sf), (cv, cf) = FX.half_tube(P(0.0, 0, 0), w_dir, n_dir, ax, r_i, r_o, L_t)
-                o1 = FX.new_object(f"v2_tube_{which}_{k}", col, steel, shadow=True)
-                FX.set_mesh(o1, sv, sf)
-                o2 = FX.new_object(f"v2_tubecut_{which}_{k}", col, lit)
-                FX.set_mesh(o2, cv, cf, smooth=False)
-                obs += [o1, o2]
-            else:                       # the neighbours: dark ghosts
-                (sv, sf), _ = FX.half_tube(P(k * pitch, 0, 0), w_dir, n_dir, ax, r_i, r_o, L_t, back_only=False)
-                o1 = FX.new_object(f"v2_tube_{which}_{k}", col, dark)
-                FX.set_mesh(o1, sv, sf)
-                obs.append(o1)
-        for row, nn in ((1, pitch * 0.866), (2, pitch * 1.732)):
-            for k in range(-4, 5):
-                wk = (k + (0.5 if row % 2 else 0.0)) * pitch
-                (sv, sf), _ = FX.half_tube(P(wk, nn, 0), w_dir, n_dir, ax, r_i, r_o, L_t, back_only=False)
-                o = FX.new_object("v2_tube_back", col, dark)
-                FX.set_mesh(o, sv, sf)
-                obs.append(o)
-        for ob in obs:
-            for rc in (A.ST["recv_all"], A.ST["recv"]["nuclear"]):
-                if ob.name not in rc.objects:
-                    rc.objects.link(ob)
-        lens = rec["lens"]
-        frame_h = float(np.linalg.norm(cam - np.array(rec["tgt"]))) * 36.0 / lens
-        R_h = 0.0112 * frame_h
-        R_c = 0.8 * R_h
-        # gap side of the heroes: relay 1 outside on +w, relay 2 outside on -w (steam side)
-        gap_c = (pitch / 2) if which == 1 else -(pitch / 2)
-        centers = np.array([k * pitch for k in ks])
-
-        def acc_in(q):
-            return (np.hypot(q[:, 0], q[:, 1]) < r_i - 1.6 * R_c) & (q[:, 1] > R_c * 1.2)
-
-        def acc_out(q):
-            ok = q[:, 1] > R_c * 1.2
-            for c in centers:
-                ok &= np.hypot(q[:, 0] - c, q[:, 1]) > r_o + 1.5 * R_c
-            return ok
-        n_in, n_out = (70, 120) if which == 1 else (90, 38)
-        inside = FX.Crowd(f"in{which}", (-r_i, 0.0, -0.07), (r_i, r_i, 0.07), n_in, acc_in, flow=(0, 0, 1), seed=2, min_dist=R_c * 3.4)
-        outside = FX.Crowd(f"out{which}", (min(centers) - pitch, 0.0, -0.07), (max(centers) + pitch, 0.016, 0.07), n_out, acc_out, flow=(0, 0, 1), seed=4,
-                           min_dist=R_c * (3.6 if which == 1 else 5.0))
-        for cr in (inside, outside):
-            cr.P0 = np.array([P(*p) for p in cr.P0])
-            ax_i = int(np.argmax(np.abs(ax)))
-            cr.flow = ax.copy() if which == 2 else cr.flow
-            cr.lo = np.zeros(3)
-            cr.hi = np.zeros(3)
-            cr.lo[ax_i], cr.hi[ax_i] = base[ax_i] - 0.07, base[ax_i] + 0.07
-        hero_in = P(-0.0016 if which == 1 else 0.0016, R_h * 2.2, -0.004)
-        hero_out = P(gap_c, R_h * 2.2, 0.004)
-        rng = np.random.default_rng(6)
-
-        def acc_b(q, r):
-            loc = np.array([(q - base) @ w_dir, (q - base) @ n_dir])
-            if loc[1] < r * 0.8 or loc[1] > 0.012:
-                return False
-            for c in centers:
-                if np.hypot(loc[0] - c, loc[1]) < r_o + r * 0.9:
-                    return False
-            for hp in (hero_in, hero_out):
-                if np.linalg.norm(q - hp) < R_h * 6.0:
-                    return False
-            return min(centers) - pitch < loc[0] < max(centers) + pitch
-        nb, rmax = (26, 0.0011) if which == 1 else (9, 0.0016)
-        bp, br = FX.boil_bubbles(rng, nb, np.array([min(centers) - pitch, 0.0, -0.06]), np.array([max(centers) + pitch, 0.012, 0.06]),
-                                 lambda q, r: acc_b(base + w_dir * q[0] + n_dir * q[1] + ax * q[2], r), 0.0003, rmax)
-        bubbles = FX.Layer(f"v2_bubbles_{which}", strength=3.0, col=col)
-        wpx = FX.wpp(np.array(rec["tgt"]), cam, lens)
-        parts = [FX.ring_mesh(P(*q), cam, r, max(r * 0.16, 1.4 * wpx), FX.lin("#F7F3EA"), alpha=0.9, segs=40) for q, r in zip(bp, br)]
-        bubbles.fill(*FX.merge(parts))
-        return dict(obs=obs, inside=inside, outside=outside, bubbles=bubbles, hero_in=hero_in, hero_out=hero_out, P=P, r_o=r_o, r_i=r_i, pitch=pitch,
-                    R_h=R_h, base=base, w_dir=w_dir, n_dir=n_dir, ax=ax)
-
-    @staticmethod
-    def draw(F, fx_self, rec, fx, cam):
-        pass
-
-
 def _relay_draw(F, rec, fx, cam):
-    which = fx["which"]
-    key = ("relay", which)
+    """Hand-built tube close-ups (film_scenes.FlowScene): relay 1 (which 1), relay 2 (which 2), boiling (which 3)."""
+    from film_scenes import FlowScene
+    key = ("flow", fx["which"])
     if key not in F.cache:
-        F.cache[key] = RelayScene.build(F, which, rec, cam)
-    c = F.cache[key]
-    t = rec["t"]
-    u = fx["u"]
-    tt = fx["tt"]
-    for ob in c["obs"]:
-        ob.hide_render = False
-    c["bubbles"].ob.hide_render = False
-    fade = min(smooth(tt / 0.4), 1.0 - smooth((tt - 5.0) / 0.4))
-    c["inside"].ob.hide_render = False
-    c["outside"].ob.hide_render = False
-    speed = 0.012 if which == 1 else 0.02
-    c["inside"].update(t, speed, c["R_h"], lum=0.27, fade=fade, visible=FX.clear_line_of_sight(c["inside"].positions(t, speed), cam, c["hero_in"], c["R_h"] * 4.2))
-    c["outside"].update(t, speed * 1.5, c["R_h"], lum=0.27, fade=fade, visible=FX.clear_line_of_sight(c["outside"].positions(t, speed * 1.5), cam, c["hero_out"], c["R_h"] * 4.2))
-    TRK = F.TR
-    src, dst = ("m1", "m2") if which == 1 else ("m3", "m2")
-    # relay 1: the hero inside is m1 and the one outside appears (m2); relay 2: the hero outside is m2 (the droplet) and the one inside appears (m3)
-    inside_name, outside_name = ("m1", "m2") if which == 1 else ("m3", "m2")
-    born = {m["id"]: m for m in rec["mols"]}
-    new_name = outside_name if which == 1 else inside_name
-    b_new = born.get(new_name, {}).get("born", 0.0) if new_name in born else 0.0
-    sim_in = born.get(inside_name, {}).get("sim", 0.0)
-    ti = TRK[inside_name].temp_at(sim_in if inside_name in born else 0.0)
-    to = TRK[outside_name].temp_at(born.get(outside_name, {}).get("sim", 0.0))
-    R_h = c["R_h"]
-    old_in_vis = 1.0 if which == 1 else min(smooth((u - 0.45) / 0.15), 1.0)
-    h_in = F.heroes[inside_name]
-    h_out = F.heroes[outside_name]
-    cool = 1.0 - 0.7 * smooth((u - 0.5) / 0.4) if which == 1 else 1.0
-    if which == 1:
-        h_in.update(c["hero_in"], R_h, ti, cam, t=t, ring=0.0, halo=cool, ring_lift=4.0)
-        h_out.update(c["hero_out"], R_h * max(b_new, 1e-3), to, cam, t=t + 0.7, ring=0.9 * b_new * (1 - smooth((tt - 4.6) / 0.6)), halo=b_new, ring_lift=4.0)
-    else:
-        h_out.update(c["hero_out"], R_h * (1.0 - 0.15 * smooth((u - 0.3) / 0.3)), to, cam, t=t + 0.7, ring=0.0, halo=cool * (1.0 - 0.6 * smooth((u - 0.5) / 0.4)), ring_lift=4.0)
-        h_in.update(c["hero_in"], R_h * max(old_in_vis, 1e-3), ti, cam, t=t, ring=0.9 * old_in_vis * (1 - smooth((tt - 4.6) / 0.6)), halo=old_in_vis, ring_lift=4.0)
+        F.cache[key] = FlowScene(F, fx["which"])
+    F.cache[key].frame(rec, fx, cam)
 
 
 FilmFX.k_relay = lambda self, rec, fx, cam: _relay_draw(self, rec, fx, cam)

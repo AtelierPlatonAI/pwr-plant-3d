@@ -32,12 +32,14 @@ def wrap(x, w):
 class PlaneCrowd:
     """Crowd of a close-up: persistent positions (w, n) in the cut plane frame, flowing along the tube axis with the scene speed times (1 + eps)."""
 
-    def __init__(self, tag, wn, z0, dwall, seed, lum=0.2, tint=None):
+    def __init__(self, tag, wn, z0, dwall, seed, lum=0.5, tint=None, eps=None):
         self.n = len(wn)
         self.wn, self.z0, self.dwall = np.asarray(wn, float), np.asarray(z0, float), np.asarray(dwall, float)
         self.par = FL.Particles(max(self.n, 1), seed)
+        if eps is not None:                    # molecules of one lane share their speed, so that they never overlap (lane spacing >= molecule spacing)
+            self.par.eps = np.asarray(eps, float)
         self.lum, self.tint = lum, tint
-        self.ob = FX.new_object(f"crowd_{tag}", FX.fx_collection(), FX.molecule_material(f"h2o_crowd_{tag}", emit=0.27, rough=0.55))
+        self.ob = FX.new_object(f"crowd_{tag}", FX.fx_collection(), FX.molecule_material(f"h2o_crowd_{tag}", emit=0.55, rough=0.55))
 
     def world(self, lay, tt, v0, zc, zc0, cf, W, a_far, a_near, ph, R_h, d0=0.004):
         """Centres (n, 3), the in-window mask and the per-molecule agitation level."""
@@ -80,6 +82,21 @@ def dart(rng, n, sampler, accept, min_dist):
     return pts
 
 
+def chains(rng, q, dz_mean, z_lo=-0.09, z_hi=0.11):
+    """Repeat every lane (w, n) along the tube axis: z positions spaced by about dz_mean (a lane shares one speed offset)."""
+    out_q, out_z, out_e = [], [], []
+    for lane, p in enumerate(q):
+        dz = dz_mean * rng.uniform(0.85, 1.25)
+        z = z_lo + rng.uniform(0.0, dz)
+        e = rng.uniform(-FL.SPREAD, FL.SPREAD)
+        while z < z_hi:
+            out_q.append(p)
+            out_z.append(z)
+            out_e.append(e)
+            z += dz
+    return np.array(out_q), np.array(out_z), np.array(out_e)
+
+
 class FlowScene:
     """One tube close-up. which: 1 relay 1 (primary inside, secondary outside), 2 relay 2 (cooling water inside, steam outside), 3 boiling."""
 
@@ -91,7 +108,14 @@ class FlowScene:
         R, Rc = lay["R"], lay["Rc"]
         col = F.col
         self.obs = []
-        steel = bpy.data.materials.get("nuc_tube_hi") or bpy.data.materials.new("fx_steel")
+        steel = bpy.data.materials.get("v3_steel")
+        if steel is None:
+            steel = bpy.data.materials.new("v3_steel")
+            steel.use_nodes = True
+            bsdf = steel.node_tree.nodes["Principled BSDF"]
+            bsdf.inputs["Base Color"].default_value = (0.07, 0.08, 0.10, 1.0)
+            bsdf.inputs["Metallic"].default_value = 0.6
+            bsdf.inputs["Roughness"].default_value = 0.5
         from film_fx import ghost_material
         dark = bpy.data.materials.get("v2_ghost_dark") or ghost_material("v2_ghost_dark", 0.35, 0.03, 0.30, "#4A5866")
         P = lambda w_, n_, z_: FL.lay_P(lay, w_, n_, z_)
@@ -106,8 +130,8 @@ class FlowScene:
                 o = FX.new_object(f"v3_tube_{which}_{k}", col, dark)
                 FX.set_mesh(o, sv, sf)
             self.obs.append(o)
-        for row, nn in ((1, pitch * 0.866), (2, pitch * 1.732)):
-            for k in range(-4, 5):
+        for row, nn in ((1, pitch * 0.866),):
+            for k in range(-3, 3):
                 wk = (k + (0.5 if row % 2 else 0.0)) * pitch
                 (sv, sf), _ = FX.half_tube(P(wk, nn, 0), lay["w"], lay["n"], lay["ax"], r_i, r_o, lay["L"], back_only=False)
                 o = FX.new_object("v3_tube_back", col, dark)
@@ -120,32 +144,32 @@ class FlowScene:
         self.lat = FX.new_object("v3_lattice", col, FX.molecule_material("v3_lattice", emit=0.3, rough=0.35))
         for ob in (self.wall, self.lat):
             link_recv(A, ob)
-        self.wash = {k: FX.Layer(f"v3_wash_{k}", strength=1.6, col=col) for k in ("in", "out", "film")}
+        self.wash = {k: FX.Layer(f"v3_wash_{k}", strength=0.5, col=col) for k in ("in", "out", "film")}
         self.bub = FX.Layer("v3_bubbles", strength=3.0, col=col)
         self.bubmol = FX.new_object("crowd_bubble_mol", FX.fx_collection(), FX.molecule_material("h2o_bubble_mol", emit=0.27, rough=0.55))
         rng = np.random.default_rng(10 + which)
         ex = FL.H2O_EXT * Rc * 1.06
-        amp_max = 0.4 * 2.0 * R
+        amp_max = 0.3 * 2.0 * R
         mg = ex + amp_max + 0.12 * R
         # inside the tube: half disc behind the cut plane, strictly inside the inner wall
         r_max = r_i - mg
-        n_in = {1: 120, 2: 130, 3: 110}[which]
+        n_in = {1: 40, 2: 40, 3: 40}[which]
         if n_in:
             def samp(k):
                 rr = r_max * np.sqrt(rng.random(k))
                 th = rng.random(k) * math.pi
                 return np.stack([rr * np.cos(th), rr * np.sin(th)], axis=1)
-            q = dart(rng, n_in, samp, lambda q: q[:, 1] > Rc * 1.3, Rc * 3.4)
-            z0 = rng.uniform(-0.09, 0.11, len(q))
-            self.inside = PlaneCrowd(f"in{which}", q, z0, r_i - np.hypot(q[:, 0], q[:, 1]), 2, lum=0.2)
+            q = dart(rng, n_in, samp, lambda q: q[:, 1] > Rc * 1.3, Rc * 2.7)
+            q, z0, e0 = chains(rng, q, 0.017)
+            self.inside = PlaneCrowd(f"in{which}", q, z0, r_i - np.hypot(q[:, 0], q[:, 1]), 2, lum=0.5, eps=e0)
         else:
             self.inside = None
         # outside: between the tubes, behind the cut plane, never in a tube footprint (all rows) with the molecule extent
-        cent = [(k * pitch, 0.0) for k in lay["ks"]] + [((k + (0.5 if row % 2 else 0.0)) * pitch, nn) for row, nn in ((1, pitch * 0.866), (2, pitch * 1.732)) for k in range(-4, 5)]
+        cent = [(k * pitch, 0.0) for k in lay["ks"]] + [((k + (0.5 if row % 2 else 0.0)) * pitch, nn) for row, nn in ((1, pitch * 0.866),) for k in range(-3, 3)]
         cent = np.array(cent)
-        w_lo, w_hi = -1.45 * pitch, 3.4 * pitch
+        w_lo, w_hi = -0.95 * pitch, 1.9 * pitch
         if which == 2:
-            w_lo, w_hi = -3.4 * pitch, 1.45 * pitch
+            w_lo, w_hi = -1.9 * pitch, 0.95 * pitch
 
         def acc_out(q):
             ok = (q[:, 1] > Rc * 1.3) & (q[:, 1] < 0.040)
@@ -155,17 +179,17 @@ class FlowScene:
         n_out = {1: 170, 2: 70, 3: 190}[which]
         q = dart(rng, n_out, lambda k: np.stack([rng.uniform(w_lo, w_hi, k), rng.uniform(0.0, 0.040, k)], axis=1), acc_out, Rc * (3.4 if which != 2 else 5.5))
         z0 = rng.uniform(-0.09, 0.11, len(q))
-        self.outside = PlaneCrowd(f"out{which}", q, z0, np.maximum(np.hypot(q[:, 0], q[:, 1]) - r_o, 0.0), 4, lum=0.2)
+        self.outside = PlaneCrowd(f"out{which}", q, z0, np.maximum(np.hypot(q[:, 0], q[:, 1]) - r_o, 0.0), 4, lum=0.5)
         if which == 2:        # liquid film on the outer wall of the central tube: a dense thin layer of cold molecules
             s = lay["side"]
 
             def samp_f(k):
-                d = rng.uniform(2.6 * Rc, 6.2 * Rc, k)
-                th = rng.uniform(0.15, math.pi - 0.15, k)
-                return np.stack([s * (r_o + d * np.sin(th)) * 1.0, (r_o + d) * 0.0 + d * np.cos(th) * 0 + rng.uniform(Rc * 1.4, 0.012, k)], axis=1)
+                d = rng.uniform(1.8 * Rc, 4.2 * Rc, k)
+                th = rng.uniform(0.08, 1.2, k)
+                return np.stack([s * (r_o + d) * np.cos(th), (r_o + d) * np.sin(th)], axis=1)
             q = dart(rng, 48, samp_f, lambda q: np.ones(len(q), bool), Rc * 3.2)
             z0 = rng.uniform(-0.09, 0.11, len(q))
-            self.film = PlaneCrowd("film2", q, z0, np.full(len(q), 0.0), 6, lum=0.22, tint=np.array([0.7, 0.88, 1.0], np.float32))
+            self.film = PlaneCrowd("film2", q, z0, np.zeros(len(q)), 6, lum=0.5, tint=np.array([0.7, 0.88, 1.0], np.float32))
         else:
             self.film = None
         # boiling bubbles: sites on the tube surfaces (flow frame), growth then detachment and rise at 1.15 x the flow speed
@@ -221,7 +245,7 @@ class FlowScene:
         scale = None
         if which == 3:
             z_world = (P - lay["base"]) @ lay["ax"]
-            above = SMOOTH((z_world - (zc0 + fx.get("zb_rel", 0.012))) / 0.008)
+            above = FL.smoothstep((z_world - (zc0 + fx.get("zb_rel", 0.012))) / 0.008)
             surv = (np.arange(self.outside.n) % 3 == 0)
             scale = np.where(surv, 1.0, 1.0 - above)
             keep &= scale > 0.05
@@ -366,7 +390,7 @@ class FlowScene:
         else:
             self.wash["in"].hide()
             outer = "secondary"
-        wl, wh = (-1.45 * pitch, 3.4 * pitch) if which != 2 else (-3.4 * pitch, 1.45 * pitch)
+        wl, wh = (-0.95 * pitch, 1.9 * pitch) if which != 2 else (-1.9 * pitch, 0.95 * pitch)
         V = [FL.lay_P(lay, w, 0.040, z) for z in (z0, z1) for w in (wl, wh)]
         col = FX.lin(WASH_COLORS[outer])
         self.wash["out"].fill(np.array(V), np.array([[0, 1, 3], [0, 3, 2]], np.int32), np.tile(np.r_[col, 1.0], (4, 1)), np.full(4, 0.10 * fade))

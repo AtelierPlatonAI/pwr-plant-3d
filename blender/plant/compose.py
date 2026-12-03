@@ -840,14 +840,20 @@ def draw_strip2(img, rec, alpha):
     if alpha < 1.0:
         layer.putalpha(layer.getchannel("A").point(lambda v: int(v * alpha)))
     img.paste(layer, (0, 0), layer)
-    put_text(img, "1D model", (75 * K, y - 62 * K), font(30, True), LIGHT, alpha, shadow=0.8)
-    for u0, u1 in S["cfd"]:
-        cx = max(x0 + (u0 + u1) / 2 * (x1 - x0), 300 * K)
-        put_text(img, "3D CFD", (cx, y - 62 * K), font(30, True), (214, 220, 228), alpha, anchor="ma", shadow=0.8)
+    # each label is centred above ITS segment; the one that holds the dot is bright, the other at 45 %
+    cuts = [(0.0, 0.0)] + [tuple(h) for h in S["cfd"]] + [(1.0, 1.0)]
+    ones = [(cuts[i][1], cuts[i + 1][0]) for i in range(len(cuts) - 1) if cuts[i + 1][0] - cuts[i][1] > 1e-6]
+    f_ = font(30, True)
+    for (u0, u1), text in [(h, "3D CFD") for h in S["cfd"]] + [(o, "1D model") for o in ones]:
+        cx = x0 + (u0 + u1) / 2 * (x1 - x0)
+        tw_ = text_size(text, f_)[0]
+        cx = min(max(cx, x0 + tw_ / 2), x1 - tw_ / 2)
+        here = u0 - 1e-6 <= st["u"] <= u1 + 1e-6
+        put_text(img, text, (cx, y - 62 * K), f_, LIGHT, alpha * (1.0 if here else 0.45), anchor="ma", shadow=0.8)
 
 
 def draw_marker2(img, rec, alpha):
-    """'You are here': ring with a pulse, label offset by a thin leader line (never on the loop)."""
+    """'We are here': ring with a pulse, label offset by a thin leader line (never on the loop)."""
     mk = rec.get("marker")
     if not mk or alpha <= 0.004:
         return
@@ -870,7 +876,7 @@ def draw_marker2(img, rec, alpha):
     d = ImageDraw.Draw(img, "RGBA")
     ang = math.atan2(ey - y, ex - x)
     d.line([(x + math.cos(ang) * (r + 8 * K), y + math.sin(ang) * (r + 8 * K)), (ex, ey)], fill=(255, 247, 235, int(210 * alpha)), width=max(2, int(1.6 * K)))
-    put_text(img, "you are here", (ex + (10 * K if right else -10 * K), ey - 18 * K), font(30, True), INK, alpha, anchor="la" if right else "ra", shadow=0.8)
+    put_text(img, "we are here", (ex + (10 * K if right else -10 * K), ey - 18 * K), font(30, True), INK, alpha, anchor="la" if right else "ra", shadow=0.8)
 
 
 
@@ -904,6 +910,57 @@ def draw_legend2(img, rec, alpha):
         yy = y + i * 50 * K
         ImageDraw.Draw(img, "RGBA").rounded_rectangle((x, yy + 12 * K, x + 52 * K, yy + 20 * K), radius=4 * K, fill=(*CIRC_RGB[key], int(255 * a)))
         put_text(img, CIRC_NAME[key], (x + 72 * K, yy - 4 * K), font(30, key == act), INK if on else GREY, a, shadow=0.7)
+
+
+LEAD_RGB = dict(CIRC_RGB)
+LEAD_RGB["steam"] = (226, 232, 240)
+
+
+def draw_leader(img, text, x, y, dx, dy, rgb, alpha, size=30, dot=True, wrap_w=430):
+    """Label of a region: a dot inside the region (circuit colour), a thin leader line and the text on a soft backing (R6). Positions in 2160-frame
+    pixels for the tip and in 1080-frame pixels for the offset; the text box is kept inside the safe area of the frame."""
+    if alpha <= 0.004:
+        return
+    f_ = font(size, True)
+    lines = wrap(text, f_, wrap_w * K)
+    txt = "\n".join(lines)
+    tw, th = text_size(txt, f_)
+    x, y = x * W / 2160.0, y * W / 2160.0
+    right = dx >= 0
+    ax_, ay_ = x + dx * K, y + dy * K
+    lo_x, hi_x = 60 * K, 1020 * K
+    if right:
+        ax_ = min(max(ax_, lo_x), hi_x - tw)
+    else:
+        ax_ = min(max(ax_, lo_x + tw), hi_x)
+    ay_ = min(max(ay_, 250 * K), 930 * K - th)
+    ex = ax_ - 14 * K if right else ax_ + 14 * K
+    ey = ay_ + 20 * K
+    d = ImageDraw.Draw(img, "RGBA")
+    ang = math.atan2(ey - y, ex - x)
+    r0 = (9 * K + 3 * K) if dot else 40 * K
+    sx, sy = x + math.cos(ang) * r0, y + math.sin(ang) * r0
+    bx0, bx1 = (ax_ - 12 * K, ax_ + tw + 12 * K) if right else (ax_ - tw - 12 * K, ax_ + 12 * K)
+    backing(img, (bx0, ay_ - 8 * K, bx1, ay_ + th + 4 * K), 0.5 * alpha)
+    d.line([(sx, sy), (ex, ey)], fill=(*rgb, int(235 * alpha)), width=max(2, int(1.8 * K)))
+    if dot:
+        r = 9 * K
+        d.ellipse((x - r - 3 * K, y - r - 3 * K, x + r + 3 * K, y + r + 3 * K), fill=(6, 9, 13, int(230 * alpha)))
+        d.ellipse((x - r, y - r, x + r, y + r), fill=(*rgb, int(255 * alpha)))
+    put_text(img, txt, (ax_, ay_), f_, INK, alpha, anchor="la" if right else "ra", shadow=0.7)
+
+
+def draw_leaders(img, rec):
+    for ld in rec.get("leaders") or []:
+        draw_leader(img, ld["text"], ld["x"], ld["y"], ld["dx"], ld["dy"], LEAD_RGB[ld["col"]], ld["a"])
+
+
+def draw_hero_tag(img, rec):
+    """Temperature tag of the new hero of a relay: thin leader from the molecule, the value in the heat colour (rises while the heat arrives)."""
+    tg = rec.get("tag")
+    if not tg or tg["a"] <= 0.004:
+        return
+    draw_leader(img, f"{tg['T']:.0f}{NB}°C", tg["x"], tg["y"], tg["dx"], tg["dy"], temp_rgb(tg["T"]), tg["a"], dot=False, wrap_w=300)
 
 
 def draw_tag2(img, rec):
@@ -1063,7 +1120,7 @@ def compose_frame(f, raw_dir=RAW):
         a *= (1.0 - 0.62 * top_alpha * ramp_)[:, None, None]
     hud_a = smooth_alpha(t, rec["t"] - 1, rec["t"] + 1, fade=0.5) if rec["hud"] else 0.0
     hud_a = 1.0 if rec["hud"] else 0.0
-    leg_a = rec["fx"].get("alpha", 1.0) if rec["fx"]["kind"] == "loops" and rec["shot"] != "reveal" and rec["shot"] != "final" else 0.0
+    leg_a = 0.0                              # no region legend in a frame corner (R6)
     bot = max(hud_a, leg_a, smooth_alpha(t, END_T0 - 0.2, 1e9))
     if bot > 0:
         rampb = np.clip((np.arange(h, dtype=np.float32) - 0.70 * h) / (0.30 * h), 0, 1) ** 1.2
@@ -1092,9 +1149,9 @@ def compose_frame(f, raw_dir=RAW):
         draw_fission(im, rec["fission"], al)
     if rec["fx"]["kind"] == "loops" and rec.get("marker") and rec["shot"] in ("wide1", "wide2", "wide3"):
         draw_marker2(im, rec, rec["fx"].get("alpha", 1.0))
-    draw_legend2(im, rec, leg_a)
+    draw_leaders(im, rec)
+    draw_hero_tag(im, rec)
     draw_strip2(im, rec, 1.0 if rec.get("strip") else 0.0)
-    draw_side_tags(im, rec)
     draw_tag2(im, rec)
     draw_profile2(im, rec)
     draw_stage_labels(im, rec)
