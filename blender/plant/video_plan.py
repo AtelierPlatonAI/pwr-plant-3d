@@ -793,6 +793,10 @@ def module_gain(t, mod):
     return ramp(t, a, b)
 
 
+# Rotating markings on the turbine shaft (spec section 6): x range (m), radius of the sleeve (m), shot-relative window (s)
+SHAFT_CUES = {"hp": dict(x0=69.0, x1=78.0, r=1.0, a=0.4, b=8.6, dash=0.5, pitch=1.5, arc=15.0),
+              "sec_b3": dict(x0=84.5, x1=97.5, r=2.3, a=T_LP0 - 1.0, b=SHOT_BY_NAME["sec_b3"]["dur"] + 0.3, dash=1.6, pitch=3.2, arc=20.0),
+              "generator": dict(x0=84.5, x1=97.5, r=2.3, a=-1.0, b=0.5, dash=1.6, pitch=3.2, arc=20.0)}
 FLOW_TL = {}
 
 
@@ -817,6 +821,11 @@ def fx_state(t, s):
         if fx["kind"] == "crowd":
             fx["wt"] = round(SHOT_WT[s["name"]], 4)
             fx["sref"] = round(sim_of_video(h, s["t0"]), 5)
+    cue = SHAFT_CUES.get(s["name"])
+    if cue:
+        a_, b_ = cue["a"], cue["b"]
+        tt_ = t - s["t0"]
+        fx["shaft"] = dict(x0=cue["x0"], x1=cue["x1"], r=cue["r"], dash=cue["dash"], pitch=cue["pitch"], arc=cue["arc"], a=round(min(smoothstep((tt_ - a_) / 0.5), 1.0 - smoothstep((tt_ - (b_ - 0.5)) / 0.5)), 4))
     if fx["kind"] == "sub":
         fx["sim0"] = round(sim_of_video(h, s["t0"]), 5)
     if fx["kind"] == "relay":

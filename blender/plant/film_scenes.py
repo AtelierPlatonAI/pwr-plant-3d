@@ -469,3 +469,39 @@ def hero_name(hero, F):
         if v is hero:
             return k
     return "m1"
+
+
+class ShaftCue:
+    """Rotating marking of the turbine shaft (spec section 6): three emissive stripes on a thin sleeve around the rotor, turning with the rotor angle
+    of the plan (same angle as the rotor objects, so that the clock factor of the HUD applies). Stripes are bands of the cylinder surface."""
+
+    def __init__(self, col):
+        self.layer = FX.Layer("v3_shaft_cue", strength=5.0, col=col)
+
+    def draw(self, angle, x0, x1, r, alpha, y=0.0, z=12.5, arc_deg=15.0, n=3, dash=0.5, pitch=1.5):
+        """Short dashes (length dash, every pitch m along the shaft), n per ring, each ring turned a bit more than the previous one: a turning spiral."""
+        if alpha <= 0.004:
+            self.layer.hide()
+            return
+        V, F = [], []
+        col = FX.lin("#FFC25A")
+        segs = 4
+        off = 0
+        L = x1 - x0
+        n_rings = max(int(L / pitch), 1)
+        for i in range(n_rings):
+            xa = x0 + (i + 0.5) * L / n_rings - 0.5 * dash
+            for k in range(n):
+                a0 = angle + i * 0.6 + k * 2.0 * math.pi / n
+                phis = a0 + np.radians(arc_deg) * (np.arange(segs + 1) / segs - 0.5)
+                for x in (xa, xa + dash):
+                    for ph in phis:
+                        V.append((x, y + r * math.cos(ph), z + r * math.sin(ph)))
+                m = segs + 1
+                for j in range(segs):
+                    a, b, c, d = off + j, off + j + 1, off + m + j, off + m + j + 1
+                    F += [[a, b, d], [a, d, c]]
+                off += 2 * m
+        V = np.array(V, float)
+        n_v = len(V)
+        self.layer.fill(V, np.array(F, np.int32), np.tile(np.r_[col, 1.0], (n_v, 1)), np.full(n_v, 0.9 * alpha))
