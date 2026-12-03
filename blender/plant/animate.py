@@ -537,7 +537,7 @@ def render_frames(plan, frames, raw, skip):
 # Visibility check (ray cast from the camera to the molecule)
 # ---------------------------------------------------------------------------
 IGNORE_PREFIX = ("molecule", "mol_outline", "trail", "pulse", "stages_")
-IGNORE_PARTS = ("shaft_cue", "cherenkov", "bubble", "droplet", "water", "film", "plume", "template", "spray_cones")   # volumes and thin transparent details
+IGNORE_PARTS = ("shaft_cue", "v3_cond_tubes", "cherenkov", "bubble", "droplet", "water", "film", "plume", "template", "spray_cones")   # volumes and thin transparent details
 CONTAINERS = ("steam_piping", "cw_pipes", "tower_risers", "tower_mains_laterals", "rotor_lp_a", "stator_vanes_lp_a", "steam_line_loop1", "rotor_hp", "stator_vanes_hp")   # pipes that hold the molecule: not walls in the report
 
 
@@ -896,7 +896,7 @@ def hero_blocked(sc, dg, cam, pos, ghosts):
 # Film v3 checks (R8: nothing covers the subject of a shot), ray grid over the projection of the subject
 # ---------------------------------------------------------------------------
 _VESSEL = ("barrel", "fuel", "fuel_nozzles", "guide_tubes", "head", "lower_core_plate", "lower_support", "outlet_insert", "upper_core_plate", "upper_support", "vessel")
-SUBJECT_OBJECTS = {"containment": _VESSEL, "core_dolly": _VESSEL, "hp": ("rotor_hp", "stator_vanes_hp"), "condenser": ("v3_cond_tubes", "v3_cond_water"), "generator": ("generator",)}
+SUBJECT_OBJECTS = {"containment": _VESSEL, "core_dolly": _VESSEL, "hp": ("rotor_hp", "stator_vanes_hp"), "condenser": ("v3_cond_water",), "generator": ("generator",)}
 FL_H2O_EXT = 2.19
 HERO_SUBJECT_SHOTS = ("prim_b1", "prim_b2", "sec_b1", "sec_b2", "sec_b3", "cool_b1", "cool_b2", "fill", "fill2", "condenser")
 
@@ -1149,7 +1149,7 @@ def check_v3(plan):
                 d1 = s1.get(key)
                 if d1 is None or len(d0["idx"]) == 0:
                     continue
-                ratio, nn, straight = VC.r1_ratio(d0["P"] - d0["jg"], d0["idx"], d1["P"] - d1["jg"], d1["idx"], d0["hero"], d1["hero"], d0["diam"], tangent=d0.get("tan"), tan_c=d0.get("tan_c"))
+                ratio, nn, straight = (None, 0, 1.0) if d0.get("no_r1") else VC.r1_ratio(d0["P"] - d0["jg"], d0["idx"], d1["P"] - d1["jg"], d1["idx"], d0["hero"], d1["hero"], d0["diam"], tangent=d0.get("tan"), tan_c=d0.get("tan_c"))
                 if ratio is not None:
                     if "--verbose" in ARGV:
                         vh_ = np.asarray(d1["hero"]) - np.asarray(d0["hero"])
@@ -1214,7 +1214,8 @@ def snapshot_v3(rec, FFX):
         hp = hp + FFX.fill_scene.hero_shift(fx, hp, R)
         sy = FFX.fill_scene
         bad = int(np.sum((s["P"][:, 1] < sy.y_lo - 0.05) | (s["P"][:, 1] > sy.y_hi + 0.05) | (s["P"][:, 2] < sy.Z_LO - 0.12) | (s["P"][:, 2] > sy.Z_HI + 0.12)))
-        out["film"] = dict(P=s["P"], jg=s["jg"], idx=s["idx"], hero=hp, tan=tg, diam=2.0 * FL.H2O_EXT * R * FL.CROWD_SCALE, out=bad)
+        out["film"] = dict(P=s["P"], jg=s["jg"], idx=s["idx"], hero=hp, tan=tg, diam=2.0 * FL.H2O_EXT * R * FL.CROWD_SCALE, out=bad,
+                           no_r1=(fx["shot"] == "fill2"))      # fill2: the hero has left the film and rises with the air (arrows), there is no crowd to compare with
     elif fx.get("cond") and getattr(FFX, "cond_scene", None) is not None and hasattr(FFX.cond_scene, "last_steam"):
         s = FFX.cond_scene.last_steam
         c = FL.COND

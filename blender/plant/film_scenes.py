@@ -693,7 +693,7 @@ class FillScene:
 
     Z_LO, Z_HI = FL.FILL_Z_LO, FL.FILL_Z_HI
     V_FILM = 0.075                # m per simulated second (from the 1D model: the hero descends 0.675 m in 9.1 s)
-    V_AIR = 0.44                  # m/s on screen: speed of the air arrows (the hero's own speed in the air, 0.25 frame heights per second)
+    V_AIR = FL.FILL_AIR_V         # m/s on screen: speed of the air arrows (the hero's own speed in the air, 0.25 frame heights per second)
     SHEET_T = 0.03
 
     def __init__(self, F):

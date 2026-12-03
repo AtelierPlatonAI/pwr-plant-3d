@@ -182,6 +182,14 @@ def report():
           ", ".join(f"{h} {v * 100:.2f} %" for h, v in mx.items()) + ".",
           "The ratios above span the shots in between (hand-built close-ups, other heroes) and a change of circuit: no jump inside a shot or at a camera cut of the same molecule."]
     L += ["", "The mm to m scale changes (subchannel, relay and boiling close-ups against the pipe shots) are cuts between different scales: reported here, not smoothed.", ""]
+    fill2_vh = next(fr_["fx"]["vh"] for fr_ in frames if fr_.get("shot") == "fill2" and "vh" in fr_["fx"])
+    L += ["## Symbolic choices of the round 4 close-ups", "",
+          f"- Condenser tube ends: {FL.COND_SYM_OD * 1000:.0f} mm outer diameter drawn (the real tubes are 25.4 mm, 10 000 per bank): {len(FL.condenser_lattice(FL.COND_SYM_OD)[0])} ends per bank "
+          "on the real bank footprint, steel rim and teal water disc, cut at the cut plane. Shell interior drawn dark matt.",
+          f"- Fill: one flat sheet seen from the side in cut (the near clip plane is the cut, {FL.FILL_CUT} m in front of the hero), flutes not resolved; the gap to the next sheet "
+          f"is drawn {FL.FILL_GAP} m wide so that the air arrows read; the film is one layer of molecules (R3 size) sliding at the film speed; the hero moves {FL.FILL_DETACH} m "
+          f"sideways into the gap when it evaporates. The air is drawn as three soft arrows rising at {FL.FILL_AIR_V} m/s, the hero's own screen speed in the air (measured in the plan: "
+          f"{fill2_vh:.3f} m/s). R1 does not apply to fill2 (no crowd moves with the hero, the arrows are not molecules).", ""]
     open(os.path.join(VID, "v3_checks.md"), "w").write("\n".join(L) + "\n")
     print("wrote", os.path.join(VID, "v3_checks.md"))
 

@@ -411,6 +411,7 @@ def condenser_lattice(od=None):
 # ---------------------------------------------------------------------------
 FILL_GAP = 0.62           # distance between the front face of the film sheet and the next sheet (m)
 FILL_CUT = 0.30           # the near clip plane lies this far in front of the hero plane (m); no molecule is drawn in front of it plus a margin
+FILL_AIR_V = 0.44          # on-screen speed of the air arrows (m/s): the hero's own speed in the air
 FILL_STANDOFF = 0.05      # the film molecules float this far in front of the sheet face (m): their hydrogens never touch the slab
 FILL_DETACH = 0.20        # sideways move of the hero from the film surface into the gap when it evaporates (m)
 FILL_Z_LO, FILL_Z_HI = 7.2, 9.8

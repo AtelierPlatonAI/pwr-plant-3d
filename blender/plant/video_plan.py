@@ -167,7 +167,7 @@ SHOTS = [
          fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="turb", world="hall", loop="secondary"), rows=[
         R(0.0, None, -88, 56.0, 105.0, 35, lead=3.0, gain=1.5, rk=0.06, off=(36.0, 0.0, 0.0)), R(4.8, None, -88, 58.0, 110.0, 35, gain=1.8, rk=0.06, off=(38.0, 0.0, 0.0))]),
     dict(name="condenser", gfade="full", dur=7.2, scale="B", prof="inner", look=0.0, cut=True, hero="m2", sim=(S_COND0, S_H2 - 0.0008), hud=True,
-         fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="cond", world="cond", loop="secondary", cond=True, ghost=LP_INNER, hide=("condenser_tubes",)), rows=[
+         fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="cond", world="cond", loop="secondary", cond=True, ghost=LP_INNER, hide=("condenser_tubes", "detail_condenser_tubes", "detail_tube_water", "detail_condensate_film", "detail_droplets")), rows=[
         R(0.0, (89.8, 0.0, -2.5), -90, 5.0, 32.0, 35, gain=2.4, rk=0.12), R(1.0, (89.8, 0.0, -2.5), -90, 5.0, 31.0, 35, gain=2.4, rk=0.12),
         R(3.8, (89.8, 0.0, -2.5), -90, 6.0, 19.0, 35, gain=2.6, rk=0.12), R(4.1, (89.8, 0.0, -2.5), -90, 6.0, 19.0, 35, gain=2.6, rk=0.12),
         R(6.9, (89.8, 0.0, -13.2), -90, 5.0, 30.0, 35, gain=2.4, rk=0.12), R(7.2, (89.8, 0.0, -13.2), -90, 5.0, 30.0, 35, gain=2.4, rk=0.12)]),
