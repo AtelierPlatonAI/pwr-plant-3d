@@ -119,7 +119,7 @@ def interp_xyz(track, tau):
     return np.stack([np.interp(tau, track.t, track.xyz[:, k]) for k in range(3)], axis=1)
 
 
-def track_crowd(par, n, track, sim, sref, w_tau, rad_fn, R_h, cam, hero_pos, a_mean, ph_jig, t_video, crowd_scale=0.8, half_disc=True):
+def track_crowd(par, n, track, sim, sref, w_tau, rad_fn, R_h, cam, hero_pos, a_mean, ph_jig, t_video, crowd_scale=0.8, half_disc=True, win=None):
     """World positions of the crowd of a track follow. Returns a dict with the molecule centres P (with jiggle), the axis points C, the
     arclength s, the inner radius rl, the centre offset from the axis, the molecule radius, and the indices kept.
     Everything is a function of (sim, t_video): a frame never depends on another one."""
@@ -129,8 +129,11 @@ def track_crowd(par, n, track, sim, sref, w_tau, rad_fn, R_h, cam, hero_pos, a_m
     # at the hero's speed times (1 + eps), whatever the 1D model does to the local velocity (R1)
     s_h = float(np.interp(sim, track.t, track.s))
     s_r = float(np.interp(sref, track.t, track.s))
-    Wd = 0.5 * (float(np.interp(min(sim + w_tau, track.t_end), track.t, track.s)) - float(np.interp(max(sim - w_tau, 0.0), track.t, track.s)))
-    Wd = max(Wd, 0.6 * float(np.linalg.norm(np.asarray(hero_pos, float) - np.asarray(cam, float))), 1e-3)      # the window always covers the screen
+    if win is not None:
+        Wd = float(win)                      # half width of the window in arclength, one constant per shot (the plan): the crowd never breathes
+    else:
+        Wd = 0.5 * (float(np.interp(min(sim + w_tau, track.t_end), track.t, track.s)) - float(np.interp(max(sim - w_tau, 0.0), track.t, track.s)))
+        Wd = max(Wd, 0.6 * float(np.linalg.norm(np.asarray(hero_pos, float) - np.asarray(cam, float))), 1e-3)      # the window always covers the screen
     ds = (par.u0[idx] * Wd + par.eps[idx] * (s_h - s_r) + Wd) % (2.0 * Wd) - Wd
     s_i = s_h + ds
     valid = (s_i >= 0.0) & (s_i <= float(track.s[-1]))               # nothing before the start or beyond the end of the track (no pile up at the ends)
@@ -142,14 +145,20 @@ def track_crowd(par, n, track, sim, sref, w_tau, rad_fn, R_h, cam, hero_pos, a_m
     s = np.interp(tau, track.t, track.s)
     v = np.asarray(hero_pos, float) - np.asarray(cam, float)
     v /= np.linalg.norm(v)
-    e1 = v[None, :] - (tg @ v)[:, None] * tg                          # view direction projected on the cross-section (pointing away from the camera)
+    # the half disc facing away from the camera is fixed at the hero (view direction projected on the cross-section there) and carried along the track
+    # with the smallest rotation (parallel transport): in a bend the lanes of the crowd keep their place instead of spinning around the axis (R1)
+    th = interp_xyz(track, np.array([min(sim + d, track.t_end)]))[0] - interp_xyz(track, np.array([max(sim - d, 0.0)]))[0]
+    th /= max(float(np.linalg.norm(th)), 1e-12)
+    eh = v - (th @ v) * th
+    eh = eh / np.linalg.norm(eh) if np.linalg.norm(eh) > 1e-4 else np.cross(th, [0, 0, 1.0])
+    e1 = eh[None, :] - (tg @ eh)[:, None] * tg
     nrm = np.linalg.norm(e1, axis=1, keepdims=True)
     e1 = np.where(nrm > 1e-4, e1 / np.maximum(nrm, 1e-9), np.cross(tg, [0, 0, 1.0]))
     e2 = np.cross(tg, e1)
     rl = rad_fn(s)
     amp = float(agit_amp(a_mean)) * 2.0 * R_c
     margin = H2O_EXT * R_c * 1.03 + amp
-    r_max = np.maximum(0.93 * rl - margin, 0.0)
+    r_max = np.maximum(np.minimum(0.93 * rl - margin, 0.79 * rl - 1.75 * amp), 0.0)      # molecule centre plus jiggle stay within 0.8 of the inner radius (R2)
     dphi, rf = wander(par, idx, t_video)
     phi = par.phi[idx] * (1.0 if half_disc else 2.0) + dphi
     r = r_max * np.sqrt(par.rho[idx]) * np.clip(rf, 0.0, 1.0 / 0.93 * 0.93)

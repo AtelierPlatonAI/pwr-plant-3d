@@ -92,14 +92,14 @@ class FlowCrowd:
         self.n_max = n_max
         self.last = None
 
-    def update(self, track, sim, sref, w_tau, R_h, dens, hero_pos, cam, ag, t, rad_fn, fade=1.0, lum=0.2):
+    def update(self, track, sim, sref, w_tau, R_h, dens, hero_pos, cam, ag, t, rad_fn, fade=1.0, lum=0.2, win=None):
         n = int(self.n_max * dens)
         self.last = None
         if n < 3 or fade <= 0.004:
             self.ob.hide_render = True
             return
         a, ph, pt = ag
-        cr = FL.track_crowd(self.par, n, track, sim, sref, w_tau, rad_fn, R_h, cam, hero_pos, a, ph, t)
+        cr = FL.track_crowd(self.par, n, track, sim, sref, w_tau, rad_fn, R_h, cam, hero_pos, a, ph, t, win=win)
         P = cr["P"]
         R_c = cr["R_c"]
         keep = cr["ok"] & FL.clear_line(P, cam, hero_pos, R_h * 4.8) & (np.linalg.norm(P - hero_pos, axis=1) > R_h * 5.5)
@@ -288,10 +288,17 @@ class FilmFX:
             mode = fx["world"]
         if kind == "cfd":
             mode = "cfd_" + fx["zone"]
-        if mode != self.mode:
+        extra = (tuple(fx.get("ghost", ())), tuple(fx.get("hide", ())))      # R8: per shot occluders of the hero (ghosted or hidden)
+        if (mode, extra) != self.mode:
             self.restore()
             self.apply_mode(mode)
-            self.mode = mode
+            for nm in extra[0]:
+                if bpy.data.objects.get(nm) is not None and bpy.data.objects[nm] not in [o for o, _ in self.swapped]:
+                    self.ghostify(bpy.data.objects[nm])
+            for nm in extra[1]:
+                if bpy.data.objects.get(nm) is not None:
+                    self.hide(bpy.data.objects[nm])
+            self.mode = (mode, extra)
         self.begin()
         fn = getattr(self, "k_" + kind, None)
         if fn is not None:
@@ -419,7 +426,7 @@ class FilmFX:
         elif fx.get("fillfilm"):
             self.fill_scene.frame(rec, fx, cam, hero_pos, sim, ag, R, m["vis"])
         elif fx.get("dens", 1.0) > 0:
-            self.crowd.update(tr, sim, fx["sref"], fx["wt"], R, fx.get("dens", 1.0), hero_pos, cam, ag, rec["t"], lambda ss_: self.rad_at_s(hero, ss_), fade=m["vis"])
+            self.crowd.update(tr, sim, fx["sref"], fx["wt"], R, fx.get("dens", 1.0), hero_pos, cam, ag, rec["t"], lambda ss_: self.rad_at_s(hero, ss_), fade=m["vis"], win=fx.get("win"))
 
     # --- rod frame ----------------------------------------------------
     def rod_frame(self):

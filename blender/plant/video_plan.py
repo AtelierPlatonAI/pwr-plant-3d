@@ -66,6 +66,11 @@ H1 = TR["m1"].pos(TR["m1"].events["handoff_1"])
 H2 = TR["m2"].pos(TR["m2"].events["handoff_2"])
 
 
+# R8: objects between the camera and the hero in some shots (ghosted for the whole shot, see FilmFX.frame)
+LP_INNER = ("lp_inner_casing", "lp_inner_casing.001", "lp_inner_casing.002")
+LP_ROTORS = ("rotor_lp_a", "rotor_lp_b", "rotor_lp_c", "stator_vanes_lp_a", "stator_vanes_lp_b", "stator_vanes_lp_c")
+
+
 def _seg_t(track, name, which="t_enter_s"):
     """Simulated time (s) at which the molecule enters (or leaves) a segment: the shot sim ranges come from the data, never from literals."""
     return float(next(sg for sg in TR[track].segments if sg["name"] == name)[which])
@@ -110,7 +115,7 @@ SHOTS = [
         R(0.0, AER, A_AZ + 0, 20.0, A_DIST * 1.15, A_LENS), R(4.0, AER, A_AZ + 2, 24.0, A_DIST * 1.05, A_LENS), R(8.0, AER, A_AZ + 4, 27.0, A_DIST, A_LENS)]),
     dict(name="containment", dur=2.0, scale="B", prof="nuc", look=0.0, cut=True, fx=dict(kind="none", world="contain"), rows=[
         R(0.0, (3.0, 0.0, 1.0), -46, 20.0, 42.0, 35, gain=1.6, rk=0.045, cher=0.32), R(2.0, (2.0, 0.0, 0.0), -50, 19.0, 38.0, 35, gain=1.6, rk=0.045, cher=0.32)]),
-    dict(name="core_dolly", dur=3.0, scale="B", prof="nuc", look=0.0, cut=False, fx=dict(kind="none"), rows=[
+    dict(name="core_dolly", dur=3.0, scale="B", prof="nuc", look=0.0, cut=False, fx=dict(kind="none", world="contain"), rows=[
         R(0.0, (2.0, 0.0, 0.0), -50, 19.0, 38.0, 35, gain=1.6, rk=0.045, cher=0.32),
         R(3.0, (0.3, 0.0, -2.6), -70, 15.0, 22.0, 38, gain=1.5, rk=0.07, cher=0.3)]),
     dict(name="fuel_assembly", dur=2.6, scale="C", prof="nuc", look=0.0, cut=True, fx=dict(kind="fuelctx"), rows=[
@@ -133,7 +138,7 @@ SHOTS = [
         R(0.0, (0.0, 0.0, -3.55), -70, 8.0, 11.8, 35, gain=1.5, rk=0.15, cher=0.05, shift=-0.03),
         R(7.6, (0.0, 0.0, -3.55), -24, 14.0, 11.8, 35, gain=1.5, rk=0.15, cher=0.05, shift=-0.03)]),
     dict(name="prim_b2", dur=7.2, scale="B", prof="nuc", look=0.0, cut=True, hero="m1", sim=(2.305, 4.3200), hud=True,
-         fx=dict(kind="crowd", hero="m1", dens=1.0, pipe="hot_leg"), rows=[
+         fx=dict(kind="crowd", hero="m1", dens=1.0, pipe="hot_leg", ghost=("pump_motor", "pump_stand", "sg_head")), rows=[
         R(0.0, None, -80, 24.0, 20.0, 35, lead=1.5, gain=1.6, rk=0.07), R(3.0, None, -88, 26.0, 20.0, 35, lead=1.5, gain=1.6, rk=0.07),
         R(5.4, None, -100, 22.0, 17.0, 35, lead=1.0, gain=1.4, rk=0.07), R(7.2, None, -110, 18.0, 16.0, 35, lead=0.5, gain=1.4, rk=0.07)]),
     dict(name="relay1", dur=7.4, scale="C", prof="relay1", look=0.0, cut=True, hero="m1", sim=(4.3200, 4.3212), hud=True, handbuilt=True,
@@ -146,7 +151,7 @@ SHOTS = [
          fx=dict(kind="crowd", hero="m2", dens=1.0, pipe="sg"), rows=[
         R(0.0, None, -100, 16.0, 26.0, 35, lead=1.0, gain=1.8, rk=0.07), R(5.4, None, -110, 18.0, 26.0, 35, lead=3.0, gain=1.8, rk=0.07)]),
     dict(name="sec_b2", dur=7.2, scale="B", prof="inner", look=0.0, cut=True, hero="m2", sim=(S_STEAMLINE, S_HP0), hud=True,
-         fx=dict(kind="crowd", hero="m2", dens=0.33, pipe="steam", world="hall", loop="secondary"), rows=[
+         fx=dict(kind="crowd", hero="m2", dens=0.33, pipe="steam", world="hall", loop="secondary", ghost=("operating_deck",)), rows=[
         R(0.0, None, -100, 36.0, 52.0, 35, lead=4.0, gain=1.8, rk=0.06), R(3.6, None, -90, 42.0, 58.0, 35, lead=4.0, gain=1.6, rk=0.06),
         R(7.2, None, -92, 40.0, 56.0, 35, lead=3.0, gain=1.5, rk=0.06)]),
     dict(name="hp", dur=8.8, scale="C", prof="turb", look=0.0, cut=True, hero="m2", sim=(S_HP0, S_HP1), hud=True, fx=dict(kind="hp1d"), rows=[
@@ -158,15 +163,15 @@ SHOTS = [
          fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="turb", world="hall", loop="secondary"), rows=[
         R(0.0, None, -88, 56.0, 105.0, 35, lead=3.0, gain=1.5, rk=0.06, off=(36.0, 0.0, 0.0)), R(4.8, None, -88, 58.0, 110.0, 35, gain=1.8, rk=0.06, off=(38.0, 0.0, 0.0))]),
     dict(name="condenser", gfade="full", dur=7.2, scale="B", prof="inner", look=0.0, cut=True, hero="m2", sim=(S_COND0, S_H2 - 0.0008), hud=True,
-         fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="cond", world="cond", loop="secondary", cond=True), rows=[
+         fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="cond", world="cond", loop="secondary", cond=True, ghost=LP_INNER), rows=[
         R(0.0, None, -90, 3.0, 28.0, 35, gain=2.2, rk=0.12, lead=0.0), R(3.8, (91.5, 0.0, -7.1), -90, 13.0, 40.0, 35, gain=2.6, rk=0.12),
         R(4.6, (91.5, 0.0, -7.1), -90, 13.0, 40.0, 35, gain=2.6, rk=0.12), R(7.2, None, -90, 3.0, 26.0, 35, gain=2.2, rk=0.12, lead=0.0)]),
     dict(name="relay2", dur=7.0, scale="C", prof="relay2", look=0.0, cut=True, hero="m2", sim=(S_H2 - 0.0008, S_H2), hud=True, handbuilt=True,
          fx=dict(kind="relay", which=2), rows=flow_rows(2, 7.0, -14.0, -10.0, RELAY2_EL, 0.105, 62, w_t=-0.0065, gain=0.8, rk=0.07)),
     dict(name="wide3", dur=4.2, scale="A", prof="all", look=1.0, cut=True, hero="m3", sim=(0.0, 0.0), fx=dict(kind="loops", active="cooling"), rows=[
         R(0.0, AER, A_AZ + 0, 28.0, A_DIST, A_LENS), R(4.2, AER, A_AZ + 3, 29.0, A_DIST * 0.96, A_LENS)]),
-    dict(name="cool_b1", dur=9.2, scale="B", prof="tower", look=0.3, cut=True, hero="m3", sim=(0.0, 161.0), hud=True, gfade=True,
-         fx=dict(kind="crowd", hero="m3", dens=1.0, pipe="cw", world="cond", loop="cooling"), rows=[
+    dict(name="cool_b1", dur=9.2, scale="B", prof="tower", look=0.3, cut=True, hero="m3", sim=(0.0, 161.0), hud=True, gfade="full",
+         fx=dict(kind="crowd", hero="m3", dens=1.0, pipe="cw", world="cond", loop="cooling", ghost=LP_INNER + LP_ROTORS + ("tower_mains_laterals", "tower_risers", "detail_condenser_tubes"), hide=("tower_rain", "tower_foam")), rows=[
         R(0.0, None, -32, 42.0, 72.0, 35, gain=1.8, rk=0.07), R(5.0, None, -75, 40.0, 230.0, 35, lead=20.0, gain=1.6, rk=0.07),
         R(9.2, None, -75, 40.0, 260.0, 35, lead=25.0, gain=1.6, rk=0.07)]),
     dict(name="fill", dur=2.8, scale="B", prof="fill", look=0.17, cut=True, hero="m3", sim=(161.0, S_EVAP), hud=True, ffade=True,
@@ -1039,6 +1044,19 @@ def plan():
             rec["xfade"] = round(1.0 - smoothstep((t - sg["t0"]) / XFADE), 4)       # weight of the previous segment
             rec["dip"] = bool(shot.get("handbuilt"))                               # hand-built scenes: dip through black instead of a double exposure
         frames.append(rec)
+    for s in SHOTS:                      # crowd window of every follow: one constant half width in arclength per shot (no breathing of the crowd, R1)
+        if not (s.get("hero") and s["fx"]["kind"] == "crowd" and not s["fx"].get("fillfilm") and not s["fx"].get("cond")):
+            continue
+        a, b = int(round(s["t0"] * FPS)), min(int(round(s["t1"] * FPS)), N_FRAMES)
+        tr = TR[s["hero"]]
+        win = 1e-3
+        for f in range(a, b):
+            m = next((m for m in frames[f]["mols"] if m["id"] == s["hero"]), None)
+            if m is None:
+                continue
+            win = max(win, 0.6 * float(np.linalg.norm(np.asarray(tr.pos(m["sim"])) - np.asarray(frames[f]["cam"]))))      # covers the screen
+        for f in range(a, b):
+            frames[f]["fx"]["win"] = round(win, 4)
     meta = dict(fps=FPS, n=N_FRAMES, width=W, height=H, t_total=T_TOTAL, captions=CAPTIONS,
                 labels=[dict(key=k, text=x, t0=a, t1=b) for k, x, a, b, _p, _r in LABELS],
                 end_t0=END_T0, end=END, honesty=HONESTY, simulated=SIMULATED, fission=[fs_["t0"] for fs_ in [SHOT_BY_NAME[FISSION_SHOT]]] + [SHOT_BY_NAME[FISSION_SHOT]["t1"]],

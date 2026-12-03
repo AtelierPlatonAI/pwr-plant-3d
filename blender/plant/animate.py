@@ -535,7 +535,7 @@ def render_frames(plan, frames, raw, skip):
 # Visibility check (ray cast from the camera to the molecule)
 # ---------------------------------------------------------------------------
 IGNORE_PREFIX = ("molecule", "mol_outline", "trail", "pulse", "stages_")
-IGNORE_PARTS = ("cherenkov", "bubble", "droplet", "water", "film", "plume", "template", "spray_cones")   # volumes and thin transparent details
+IGNORE_PARTS = ("shaft_cue", "cherenkov", "bubble", "droplet", "water", "film", "plume", "template", "spray_cones")   # volumes and thin transparent details
 CONTAINERS = ("steam_piping", "cw_pipes", "tower_risers", "tower_mains_laterals", "rotor_lp_a", "stator_vanes_lp_a", "steam_line_loop1", "rotor_hp", "stator_vanes_hp")   # pipes that hold the molecule: not walls in the report
 
 
@@ -796,7 +796,7 @@ def check_walls(plan):
         who = {}
         for f in range(a + 1, b):
             rec = fr[f]
-            state = (rec["prof"], tuple(sorted(rec["reveal"].items())), rec.get("gfade", 0) >= 1.0, rec.get("ffade", 0) >= 1.0, rec["fx"].get("world"), rec["fx"].get("kind"))
+            state = (rec["prof"], tuple(sorted(rec["reveal"].items())), rec.get("gfade", 0) >= 1.0, rec.get("ffade", 0) >= 1.0, rec["fx"].get("world"), rec["fx"].get("kind"), tuple(rec["fx"].get("ghost", ())), tuple(rec["fx"].get("hide", ())))
             if state != last_state:                  # the film modes (cut-away hall, ghosts) change the visible objects: apply them as rendered
                 set_frame(rec)
                 mirror_viewport()
@@ -937,7 +937,7 @@ def subject_occlusion(sc, dg, cam_ob, subject_names, ghosts, n=14):
             ok, loc, nrm, idx, ob, mat = sc.ray_cast(dg, o, d)
             if not ok:
                 break
-            if ob.name in ghosts or ob.name.startswith(IGNORE_PREFIX + FX_PREFIX) or any(k in ob.name for k in IGNORE_PARTS):
+            if ob.name in ghosts or see_through(ob) or ob.name.startswith(IGNORE_PREFIX + FX_PREFIX) or any(k in ob.name for k in IGNORE_PARTS):
                 o = loc + d * 1e-3
                 continue
             if ob.name in names:
@@ -950,8 +950,13 @@ def subject_occlusion(sc, dg, cam_ob, subject_names, ghosts, n=14):
     return (occl / tot if tot else None), who
 
 
-def hero_occlusion(sc, dg, cam_ob, hero_pos, R, ghosts, n=8):
-    """Fraction of 9 rays (centre and a ring of n) from the camera to the hero disc that meet a visible foreground object first (R8, hero as subject)."""
+def see_through(ob):
+    """Objects that are mostly faded out (fade >= 0.5, the ground and fill sheets in their dissolve) do not hide anything."""
+    return ob.get("fade", 0.0) >= 0.5
+
+
+def hero_occlusion(sc, dg, cam_ob, hero_pos, R, ghosts, n=16):
+    """Fraction of 17 rays (centre and a ring of n) from the camera to the hero disc that meet a visible foreground object first (R8, hero as subject)."""
     org = cam_ob.matrix_world.translation.copy()
     hp = Vector(hero_pos)
     v = (hp - org)
@@ -964,7 +969,7 @@ def hero_occlusion(sc, dg, cam_ob, hero_pos, R, ghosts, n=8):
     e2 = u.cross(e1)
     r = FL_H2O_EXT * R * 0.9
     targets = [hp] + [hp + (e1 * math.cos(2 * math.pi * k / n) + e2 * math.sin(2 * math.pi * k / n)) * r for k in range(n)]
-    blocked = 0
+    blocked, who = 0, {}
     for T in targets:
         d = (T - org)
         L = d.length
@@ -974,12 +979,13 @@ def hero_occlusion(sc, dg, cam_ob, hero_pos, R, ghosts, n=8):
             ok, loc, nrm, idx, ob, mat = sc.ray_cast(dg, o, d)
             if not ok or (loc - org).length > L - 0.02 * dist:
                 break
-            if ob.name in ghosts or ob.name.startswith(IGNORE_PREFIX + FX_PREFIX) or any(k in ob.name for k in IGNORE_PARTS):
+            if ob.name in ghosts or see_through(ob) or ob.name.startswith(IGNORE_PREFIX + FX_PREFIX) or any(k in ob.name for k in IGNORE_PARTS):
                 o = loc + d * 1e-3
                 continue
             blocked += 1
+            who[ob.name] = who.get(ob.name, 0) + 1
             break
-    return blocked / len(targets)
+    return blocked / len(targets), who
 
 
 def check_subjects(plan):
@@ -995,7 +1001,7 @@ def check_subjects(plan):
         if not (subj or hero_mode) or (only and sh["name"] not in only.split(",")):
             continue
         a, b = int(round(sh["t0"] * meta["fps"])), min(int(round(sh["t1"] * meta["fps"])), len(fr) - 1)
-        worst, who_all, series = 0.0, {}, []
+        worst, who_all, series, by_frame = 0.0, {}, [], {}
         for f in range(a, b, 6):
             set_frame(fr[f])
             mirror_viewport()
@@ -1012,16 +1018,18 @@ def check_subjects(plan):
                     continue
                 hp_ = TRACKS[sh["hero"]].pos(ms_[0]["sim"])
                 R_ = FL_.ZONE_R[sh["hero"]]["tower_fill"] if rec_["fx"].get("fillfilm") else rec_["fx"].get("R", 0.1)
-                frac, who = hero_occlusion(sc, dg, sc.camera, hp_, R_, {ob.name for ob, _ in FFX.swapped}), {}
+                frac, who = hero_occlusion(sc, dg, sc.camera, hp_, R_, {ob.name for ob, _ in FFX.swapped})
             else:
                 frac, who = subject_occlusion(sc, dg, sc.camera, subj, {ob.name for ob, _ in FFX.swapped})
             if frac is None:
                 continue
             series.append(round(frac, 3))
             worst = max(worst, frac)
+            if frac > 0.1:
+                by_frame[f] = (round(frac, 2), sorted(who))
             for k, v in who.items():
                 who_all[k] = who_all.get(k, 0) + v
-        out[sh["name"]] = dict(worst=round(worst, 3), series=series, who=dict(sorted(who_all.items(), key=lambda kv: -kv[1])[:6]))
+        out[sh["name"]] = dict(worst=round(worst, 3), series=series, by_frame=by_frame, who=dict(sorted(who_all.items(), key=lambda kv: -kv[1])[:6]))
         log("subject", sh["name"], out[sh["name"]]["worst"], list(out[sh["name"]]["who"])[:4])
     p = os.path.join(ROOT, "out", "video", "v3_subjects.json")
     old = json.load(open(p)) if os.path.exists(p) and only else {}
@@ -1127,8 +1135,8 @@ def check_v3(plan):
         kind = fx0.get("kind")
         if kind not in ("crowd", "relay"):
             continue
-        fs = sorted({int(v) for v in np.linspace(a + 10, b - 12, 7)})
-        r1, n1, r2n, r2t, ncrowd = [], [], 0, 0, 0
+        fs = sorted({int(v) for v in np.linspace(a + 10, b - 12, 14)})
+        r1, r1b, n1, r2n, r2t, ncrowd = [], [], [], 0, 0, 0
         for f in fs:
             snaps = []
             for ff in (f, f + 1):
@@ -1139,7 +1147,7 @@ def check_v3(plan):
                 d1 = s1.get(key)
                 if d1 is None or len(d0["idx"]) == 0:
                     continue
-                ratio, nn = VC.r1_ratio(d0["P"] - d0["jg"], d0["idx"], d1["P"] - d1["jg"], d1["idx"], d0["hero"], d1["hero"], d0["diam"], tangent=d0.get("tan"), tan_c=d0.get("tan_c"))
+                ratio, nn, straight = VC.r1_ratio(d0["P"] - d0["jg"], d0["idx"], d1["P"] - d1["jg"], d1["idx"], d0["hero"], d1["hero"], d0["diam"], tangent=d0.get("tan"), tan_c=d0.get("tan_c"))
                 if ratio is not None:
                     if "--verbose" in ARGV:
                         vh_ = np.asarray(d1["hero"]) - np.asarray(d0["hero"])
@@ -1150,13 +1158,16 @@ def check_v3(plan):
                             log("  vh", np.round(vh_ / d0["diam"], 3), "tan", np.round(d0["tan"], 2), "v samples", np.round(vv[sel_][:6] / d0["diam"], 3).tolist(),
                                 "tan_c", np.round(d0["tan_c"][a_][sel_][:4], 2).tolist() if d0.get("tan_c") is not None else None)
                         log("  r1", sh["name"], f, key, round(ratio, 3), nn, "hero step/diam", round(float(np.linalg.norm(vh_)) / d0["diam"], 4),
-                            "crowd median step/diam", round(float(np.median(np.linalg.norm(vv, axis=1))) / d0["diam"], 4), "tan.vh", round(float(vh_ @ d0["tan"]) / max(float(np.linalg.norm(vh_)), 1e-12), 3))
-                    r1.append(ratio)
-                    n1.append(nn)
+                            "crowd median step/diam", round(float(np.median(np.linalg.norm(vv, axis=1))) / d0["diam"], 4), "p10/p90", np.round(np.percentile(np.linalg.norm(vv, axis=1) / d0["diam"], [10, 90]), 3).tolist(), "n", len(vv), "tan.vh", round(float(vh_ @ d0["tan"]) / max(float(np.linalg.norm(vh_)), 1e-12), 3) if d0.get("tan") is not None else None)
+                    if straight < 0.98:
+                        r1b.append(ratio)         # the track bends within 4 diameters (swirl, elbow): listed apart
+                    else:
+                        r1.append(ratio)
+                        n1.append(nn)
                 ncrowd += len(d0["idx"])
                 r2n += d0["out"]
         res[sh["name"]] = dict(kind=kind, frames=len(fs), r1_worst=(max(r1) if r1 else None), r1_median=(float(np.median(r1)) if r1 else None), r1_measured=len(r1),
-                               r1_n=(int(np.min(n1)) if n1 else 0),
+                               r1_n=(int(np.min(n1)) if n1 else 0), r1_bend=len(r1b), r1_bend_worst=(max(r1b) if r1b else None),
                                crowd=int(ncrowd), r2_out=int(r2n))
         log("v3 check", sh["name"], res[sh["name"]])
     p = os.path.join(ROOT, "out", "video", "v3_checks.json")
@@ -1179,6 +1190,8 @@ def snapshot_v3(rec, FFX):
         lay, snap = sc_.lay, sc_.snap
         ext = FL.H2O_EXT * lay["Rc"]
         for s in snap["sets"]:
+            if fx["which"] == 3 and s["name"] == "inside":      # boiling: the hero lives outside the tubes, the water inside the tube is not its stream
+                continue
             idx = np.nonzero(s["keep"])[0]
             hero = snap["h_old"] if s["hero"] == "old" else snap["h_new"]
             hero = np.array(hero[1] if isinstance(hero, tuple) and len(hero) == 2 and not np.isscalar(hero[0]) and False else hero, float)
@@ -1216,6 +1229,9 @@ def snapshot_v3(rec, FFX):
         idx = np.clip(np.searchsorted(tr.s, cr["s"]), 0, len(tr.s) - 1)
         d = np.linalg.norm(cr["P"] - cr["C"], axis=1)
         bad = int(((cr["rl"] <= 0.0) | (d > 0.8 * cr["rl"] + 1e-6) | (d + cr["mol_r"] > cr["rl"] + 1e-6)).sum())
+        if bad and "--verbose" in ARGV:
+            ib = np.nonzero((cr["rl"] <= 0.0) | (d > 0.8 * cr["rl"] + 1e-6) | (d + cr["mol_r"] > cr["rl"] + 1e-6))[0]
+            log("  r2 bad", fx["shot"], round(float(rec["t"] * 30)), [(round(float(d[i] / max(cr["rl"][i], 1e-9)), 3), round(float(cr["rl"][i]), 3), round(float(cr["s"][i]), 2), round(float(cr["mol_r"]), 4)) for i in ib[:4]])
         out["track"] = dict(P=cr["P"], jg=cr["jig"], idx=cr["idx"], hero=hp, tan=tg, tan_c=cr["tg"], diam=2.0 * cr["mol_r"], out=bad)
     return out
 
