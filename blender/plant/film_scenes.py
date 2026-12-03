@@ -1,0 +1,447 @@
+"""Film v3: hand-built close-ups drawn by animate.py (tube wall relays 1 and 2, boiling on the tube bundle).
+
+Everything is a pure function of the frame record (rec["fx"]["st"] comes from flow.FlowTimeline): no state between frames.
+Spec: R1 (crowd and hero flow together, the camera follows the flow), R2 (crowd strictly inside its volume), R5 (heat = molecular agitation, the
+wall is a solid section with a warm-to-cold gradient and a vibrating lattice of metal atoms, a front crosses it), R6 (labels with leaders: drawn by
+compose.py), section 4 (regions tinted 8 to 12 %) and section 3 (boiling). Code and comments in English.
+"""
+import math
+
+import bpy
+import numpy as np
+
+import common as C
+import flow as FL
+import fx as FX
+
+SMOOTH = FX.smoothstep
+WASH_COLORS = {"primary": "#F08A4B", "secondary": "#E9C46A", "cooling": "#5BC0C8", "steam": "#DCE6EE"}
+
+
+def link_recv(A, ob):
+    for rc in (A.ST["recv_all"], A.ST["recv"]["nuclear"]):
+        if ob.name not in rc.objects:
+            rc.objects.link(ob)
+
+
+def wrap(x, w):
+    """Wrap x into [-w, w)."""
+    return (x + w) % (2.0 * w) - w
+
+
+class PlaneCrowd:
+    """Crowd of a close-up: persistent positions (w, n) in the cut plane frame, flowing along the tube axis with the scene speed times (1 + eps)."""
+
+    def __init__(self, tag, wn, z0, dwall, seed, lum=0.2, tint=None):
+        self.n = len(wn)
+        self.wn, self.z0, self.dwall = np.asarray(wn, float), np.asarray(z0, float), np.asarray(dwall, float)
+        self.par = FL.Particles(max(self.n, 1), seed)
+        self.lum, self.tint = lum, tint
+        self.ob = FX.new_object(f"crowd_{tag}", FX.fx_collection(), FX.molecule_material(f"h2o_crowd_{tag}", emit=0.27, rough=0.55))
+
+    def world(self, lay, tt, v0, zc, zc0, cf, W, a_far, a_near, ph, R_h, d0=0.004):
+        """Centres (n, 3), the in-window mask and the per-molecule agitation level."""
+        par, idx = self.par, np.arange(self.n)
+        a_i = a_far + (a_near - a_far) * np.exp(-self.dwall / d0)
+        amp = FL.agit_amp(a_i) * 2.0 * R_h
+        dz = wrap(self.z0 - zc0 + (1.0 + par.eps[idx] - cf) * v0 * tt, W)
+        dphi, rf = FL.wander(par, idx, tt)
+        wn = self.wn + 0.12 * R_h * np.stack([np.sin(dphi * 3.0), np.cos(dphi * 3.0)], axis=1)
+        jg = FL.jiggle(par.jph[idx], ph, amp)
+        P = lay["base"] + lay["w"] * wn[:, 0:1] + lay["n"] * wn[:, 1:2] + lay["ax"] * (zc + dz)[:, None] + jg
+        return P, dz, a_i
+
+    def draw(self, P, mask, R_c, pt, fade, scale=None):
+        ii = np.nonzero(mask)[0]
+        if len(ii) == 0 or fade <= 0.004:
+            self.ob.hide_render = True
+            return
+        self.ob.hide_render = False
+        par = self.par
+        sc = np.full(len(ii), 1.0) if scale is None else np.asarray(scale)[ii]
+        R = FX.rodrigues(par.axes[ii], par.ang0[ii] + par.spin[ii] * 0.9 * pt)
+        V, F, Cc = FX.molecule_mesh(P[ii], R_c * par.size[ii] * fade * sc, R, self.lum, subdiv=2, sides=8, tint=self.tint)
+        FX.set_mesh(self.ob, V, F, {"col": (Cc, "FLOAT_COLOR")})
+
+
+def dart(rng, n, sampler, accept, min_dist):
+    """Blue noise points: sampler(k) -> candidate (k, 2), accept(q) -> bool mask, min spacing min_dist."""
+    pts = np.zeros((0, 2))
+    for _ in range(60):
+        q = sampler(max(4 * n, 600))
+        q = q[accept(q)]
+        for p in q:
+            if len(pts) >= n:
+                break
+            if len(pts) == 0 or np.min(np.sum((pts - p) ** 2, axis=1)) > min_dist ** 2:
+                pts = np.vstack([pts, p])
+        if len(pts) >= n:
+            break
+    return pts
+
+
+class FlowScene:
+    """One tube close-up. which: 1 relay 1 (primary inside, secondary outside), 2 relay 2 (cooling water inside, steam outside), 3 boiling."""
+
+    def __init__(self, F, which):
+        self.F, self.which = F, which
+        A = F.A
+        self.lay = lay = FL.flow_layout(which, F.TR)
+        r_o, r_i, pitch = lay["r_o"], lay["r_i"], lay["pitch"]
+        R, Rc = lay["R"], lay["Rc"]
+        col = F.col
+        self.obs = []
+        steel = bpy.data.materials.get("nuc_tube_hi") or bpy.data.materials.new("fx_steel")
+        from film_fx import ghost_material
+        dark = bpy.data.materials.get("v2_ghost_dark") or ghost_material("v2_ghost_dark", 0.35, 0.03, 0.30, "#4A5866")
+        P = lambda w_, n_, z_: FL.lay_P(lay, w_, n_, z_)
+        # tubes: the central one cut lengthwise (steel, its wall is drawn by the wall section), neighbours and back rows as dark ghosts
+        for k in lay["ks"]:
+            if k == 0:
+                (sv, sf), _ = FX.half_tube(P(0.0, 0, 0), lay["w"], lay["n"], lay["ax"], r_i, r_o, lay["L"])
+                o = FX.new_object(f"v3_tube_{which}_0", col, steel, shadow=True)
+                FX.set_mesh(o, sv, sf)
+            else:
+                (sv, sf), _ = FX.half_tube(P(k * pitch, 0, 0), lay["w"], lay["n"], lay["ax"], r_i, r_o, lay["L"], back_only=False)
+                o = FX.new_object(f"v3_tube_{which}_{k}", col, dark)
+                FX.set_mesh(o, sv, sf)
+            self.obs.append(o)
+        for row, nn in ((1, pitch * 0.866), (2, pitch * 1.732)):
+            for k in range(-4, 5):
+                wk = (k + (0.5 if row % 2 else 0.0)) * pitch
+                (sv, sf), _ = FX.half_tube(P(wk, nn, 0), lay["w"], lay["n"], lay["ax"], r_i, r_o, lay["L"], back_only=False)
+                o = FX.new_object("v3_tube_back", col, dark)
+                FX.set_mesh(o, sv, sf)
+                self.obs.append(o)
+        for ob in self.obs:
+            link_recv(A, ob)
+        self.wall_mat = FX.emission_attr_material("v3_wall", 0.8)
+        self.wall = FX.new_object("v3_wall", col, self.wall_mat)
+        self.lat = FX.new_object("v3_lattice", col, FX.molecule_material("v3_lattice", emit=0.3, rough=0.35))
+        for ob in (self.wall, self.lat):
+            link_recv(A, ob)
+        self.wash = {k: FX.Layer(f"v3_wash_{k}", strength=1.6, col=col) for k in ("in", "out", "film")}
+        self.bub = FX.Layer("v3_bubbles", strength=3.0, col=col)
+        self.bubmol = FX.new_object("crowd_bubble_mol", FX.fx_collection(), FX.molecule_material("h2o_bubble_mol", emit=0.27, rough=0.55))
+        rng = np.random.default_rng(10 + which)
+        ex = FL.H2O_EXT * Rc * 1.06
+        amp_max = 0.4 * 2.0 * R
+        mg = ex + amp_max + 0.12 * R
+        # inside the tube: half disc behind the cut plane, strictly inside the inner wall
+        r_max = r_i - mg
+        n_in = {1: 120, 2: 130, 3: 110}[which]
+        if n_in:
+            def samp(k):
+                rr = r_max * np.sqrt(rng.random(k))
+                th = rng.random(k) * math.pi
+                return np.stack([rr * np.cos(th), rr * np.sin(th)], axis=1)
+            q = dart(rng, n_in, samp, lambda q: q[:, 1] > Rc * 1.3, Rc * 3.4)
+            z0 = rng.uniform(-0.09, 0.11, len(q))
+            self.inside = PlaneCrowd(f"in{which}", q, z0, r_i - np.hypot(q[:, 0], q[:, 1]), 2, lum=0.2)
+        else:
+            self.inside = None
+        # outside: between the tubes, behind the cut plane, never in a tube footprint (all rows) with the molecule extent
+        cent = [(k * pitch, 0.0) for k in lay["ks"]] + [((k + (0.5 if row % 2 else 0.0)) * pitch, nn) for row, nn in ((1, pitch * 0.866), (2, pitch * 1.732)) for k in range(-4, 5)]
+        cent = np.array(cent)
+        w_lo, w_hi = -1.45 * pitch, 3.4 * pitch
+        if which == 2:
+            w_lo, w_hi = -3.4 * pitch, 1.45 * pitch
+
+        def acc_out(q):
+            ok = (q[:, 1] > Rc * 1.3) & (q[:, 1] < 0.040)
+            for c in cent:
+                ok &= np.hypot(q[:, 0] - c[0], q[:, 1] - c[1]) > r_o + mg
+            return ok
+        n_out = {1: 170, 2: 70, 3: 190}[which]
+        q = dart(rng, n_out, lambda k: np.stack([rng.uniform(w_lo, w_hi, k), rng.uniform(0.0, 0.040, k)], axis=1), acc_out, Rc * (3.4 if which != 2 else 5.5))
+        z0 = rng.uniform(-0.09, 0.11, len(q))
+        self.outside = PlaneCrowd(f"out{which}", q, z0, np.maximum(np.hypot(q[:, 0], q[:, 1]) - r_o, 0.0), 4, lum=0.2)
+        if which == 2:        # liquid film on the outer wall of the central tube: a dense thin layer of cold molecules
+            s = lay["side"]
+
+            def samp_f(k):
+                d = rng.uniform(2.6 * Rc, 6.2 * Rc, k)
+                th = rng.uniform(0.15, math.pi - 0.15, k)
+                return np.stack([s * (r_o + d * np.sin(th)) * 1.0, (r_o + d) * 0.0 + d * np.cos(th) * 0 + rng.uniform(Rc * 1.4, 0.012, k)], axis=1)
+            q = dart(rng, 48, samp_f, lambda q: np.ones(len(q), bool), Rc * 3.2)
+            z0 = rng.uniform(-0.09, 0.11, len(q))
+            self.film = PlaneCrowd("film2", q, z0, np.full(len(q), 0.0), 6, lum=0.22, tint=np.array([0.7, 0.88, 1.0], np.float32))
+        else:
+            self.film = None
+        # boiling bubbles: sites on the tube surfaces (flow frame), growth then detachment and rise at 1.15 x the flow speed
+        if which == 3:
+            nb = 14
+            combos = [(0, 1), (1, -1), (1, 1), (0, -1), (2, -1), (-1, 1)]
+            self.sites = []
+            for i in range(nb):
+                k, side_ = combos[i % len(combos)]
+                self.sites.append(dict(k=k, side=side_, z=rng.uniform(-0.03, 0.05), t0=rng.uniform(-6, 5.0), per=rng.uniform(3.6, 5.2), rmax=rng.uniform(0.0012, 0.0026)))
+            self.bm_off = rng.uniform(-0.55, 0.55, (nb + 1, 4, 2))          # molecules inside a bubble (offsets in bubble radii)
+            self.bm_par = FL.Particles(nb * 4 + 4, 12)
+
+    # ------------------------------------------------------------------
+    def show(self, on):
+        for ob in self.obs + [self.wall, self.lat, self.bubmol]:
+            ob.hide_render = not on
+        for lay in self.wash.values():
+            lay.hide()
+        self.bub.hide()
+        for c in (self.inside, self.outside, self.film):
+            if c is not None:
+                c.ob.hide_render = not on
+
+    def frame(self, rec, fx, cam):
+        F, which, lay = self.F, self.which, self.lay
+        st = fx["st"]
+        tt, fade = fx["tt"], st["fade"]
+        v0, cf = st["v0"], st["cf"]
+        R, Rc = lay["R"], lay["Rc"]
+        self.show(True)
+        self.lens = rec["lens"]
+        zc0 = float(fx.get("zc0", 0.004))
+        zc = zc0 + cf * v0 * tt
+        fh = np.linalg.norm(cam - np.array(rec["tgt"])) * 36.0 / rec["lens"]
+        W = max(0.62 * fh, 0.04)
+        h_old_pos, h_new_pos = self.hero_paths(tt, zc0, v0)
+        if which == 3:
+            hero_main = h_new_pos
+            bub = self.bubbles(tt, zc0, v0)
+        else:
+            hero_main = h_new_pos if which == 1 else h_old_pos            # the hero on the outside is the one the shot is about for the line of sight tests
+            bub = []
+        # inside crowd (relays only)
+        if self.inside is not None:
+            P, dz, a_i = self.inside.world(lay, tt, v0, zc, zc0, cf, W, st["in_far"][0], st["in_near"][0], st["in_far"][1], R)
+            focus = h_old_pos if which == 1 else h_new_pos
+            keep = FL.clear_line(P, cam, focus, R * 4.6) & (np.abs(dz) < W * 0.98)
+            self.inside.draw(P, keep, Rc, st["in_far"][2], fade)
+        # outside crowd
+        P, dz, a_i = self.outside.world(lay, tt, v0, zc, zc0, cf, W, st["out_far"][0], st["out_near"][0], st["out_far"][1], R)
+        keep = (np.abs(dz) < W * 0.98) & FL.clear_line(P, cam, hero_main, R * 4.6)
+        scale = None
+        if which == 3:
+            z_world = (P - lay["base"]) @ lay["ax"]
+            above = SMOOTH((z_world - (zc0 + fx.get("zb_rel", 0.012))) / 0.008)
+            surv = (np.arange(self.outside.n) % 3 == 0)
+            scale = np.where(surv, 1.0, 1.0 - above)
+            keep &= scale > 0.05
+            for (bw, bz, br, bvis) in bub:                       # no liquid molecule inside a bubble
+                pw = (P - lay["base"]) @ lay["w"]
+                pz = (P - lay["base"]) @ lay["ax"]
+                keep &= np.hypot(pw - bw, pz - bz) > br * 1.05 + Rc * FL.H2O_EXT * 0.8
+        self.outside.draw(P, keep, Rc, st["out_far"][2], fade, scale)
+        if self.film is not None:
+            fv = SMOOTH((tt - 1.6) / 1.6)
+            P, dz, a_i = self.film.world(lay, tt, v0, zc, zc0, cf, W, st["m_old"][0] * 0.4, st["m_old"][0] * 0.4, st["m_old"][1], R)
+            keep = (np.abs(dz) < W * 0.98) & FL.clear_line(P, cam, h_old_pos, R * 4.6)
+            self.film.draw(P, keep, Rc, st["m_old"][2], fade * fv)
+        # heroes
+        ring_new = 0.9 * st["born"] * (1 - SMOOTH((tt - 4.6) / 0.6))
+        if which == 1:
+            self.draw_hero(F.heroes["m1"], h_old_pos, st, "m_old", "T_old", cam, rec, fade, 0.0)
+            self.draw_hero(F.heroes["m2"], h_new_pos, st, "m_new", "T_new", cam, rec, fade * st["born"], ring_new, st["born"])
+        elif which == 2:
+            self.draw_hero(F.heroes["m2"], h_old_pos, st, "m_old", "T_old", cam, rec, fade, 0.0)
+            self.draw_hero(F.heroes["m3"], h_new_pos, st, "m_new", "T_new", cam, rec, fade * st["born"], ring_new, st["born"])
+        else:
+            self.draw_hero(F.heroes["m2"], h_new_pos, st, "m_new", "T_new", cam, rec, fade, 0.9 * SMOOTH(tt / 0.4) * (1 - SMOOTH((tt - 2.0) / 0.6)))
+        # wall section, lattice, tints, bubbles
+        self.draw_wall(st, tt, zc, cam, fade)
+        self.draw_washes(st, zc, W, fade, tt)
+        if which == 3:
+            self.draw_bubbles(st, tt, cam, fade, bub)
+
+    # ------------------------------------------------------------------
+    def hero_paths(self, tt, zc0, v0):
+        return FL.hero_paths(self.lay, self.which, tt, zc0, v0)
+
+    def boil_bubble(self, tt, zc0, v0):
+        return FL.boil_bubble(self.lay, tt, zc0, v0)
+
+    def hero_bubble_r(self, tt):
+        return FL.hero_bubble_r(tt)
+
+    def draw_hero(self, hero, pos, st, ch, tkey, cam, rec, vis, ring, halo_vis=None):
+        R = self.lay["R"]
+        a, ph, pt = st[ch]
+        if vis <= 0.004:
+            hero.hide()
+            return
+        pos = np.asarray(pos, float) + FL.jiggle(self.F.hero_jph[hero_name(hero, self.F)], ph, float(FL.agit_amp(a)) * 2.0 * R)[0]
+        fh = np.linalg.norm(cam - np.array(rec["tgt"])) * 36.0 / rec["lens"]
+        hero.update(pos, R * min(1.0, vis * 1.5), st[tkey], cam, t=pt, ring=ring, halo=vis if halo_vis is None else halo_vis, halo_scale=3.0,
+                    ring_lift=1.0, ring_scale=4.0, ring_w=max(0.12 * R, 0.0008 * fh))
+
+    # ------------------------------------------------------------------
+    def draw_wall(self, st, tt, zc, cam, fade):
+        lay = self.lay
+        r_o, r_i = lay["r_o"], lay["r_i"]
+        tw = r_o - r_i
+        which = self.which
+        hot_inner = which != 2
+        if which != 2:
+            colf = lambda T: np.array(C.temp_color_lin(T), np.float32)
+            T_hot, T_cold = 318.0, 285.0
+        else:
+            T_hot, T_cold = 41.0, 30.0
+            colf = lambda T: FX.stretched_temp_color(T, 27.0, 43.0)
+        c_hot, c_cold = colf(T_hot), colf(T_cold)
+        M = 10
+        u = np.linspace(0.0, 1.0, M + 1)
+        front_c = (st["front_ph"] * 1.5 - 0.25)
+        wave = np.exp(-((u - front_c) / 0.16) ** 2) * st["front"]
+        V, Fc, Cc = [], [], []
+        off = 0
+        zA, zB = zc - 0.10, zc + 0.10
+        for s in (-1.0, 1.0):
+            ws = s * (r_i + u * tw) if hot_inner else s * (r_o - u * tw)
+            for z in (zA, zB):
+                for w in ws:
+                    V.append(FL.lay_P(lay, w, -0.00004, z))
+            col = (c_hot[None, :] * (1 - u[:, None]) + c_cold[None, :] * u[:, None]) * (0.55 + 1.3 * wave[:, None]) * fade
+            col4 = np.c_[col, np.ones(M + 1)]
+            Cc += [col4, col4]
+            for j in range(M):
+                a0, a1 = off + j, off + j + 1
+                b0, b1 = off + M + 1 + j, off + M + 1 + j + 1
+                Fc += [[a0, a1, b1], [a0, b1, b0]]
+            off += 2 * (M + 1)
+        self.wall.hide_render = False
+        FX.set_mesh(self.wall, np.array(V), np.array(Fc, np.int32), {"col": (np.concatenate(Cc), "FLOAT_COLOR")}, smooth=False)
+        # lattice of metal atoms: 4 rows across the wall, vibrating more on the hot side, boosted by the front
+        rows = 4
+        dz = 0.00068
+        rho = 0.00025
+        z_lo, z_hi = zc - 0.052, zc + 0.052
+        j0 = int(math.ceil((z_lo - lay["base"][2] * 0.0) / dz)) if False else None
+        zs = np.arange(math.floor(z_lo / dz), math.ceil(z_hi / dz)) * dz
+        a_w, ph_w, _pt = st["wall"]
+        pts, cols = [], []
+        rng = np.random.default_rng(5)
+        for s in (-1.0, 1.0):
+            for k in range(rows):
+                hot_k = 1.0 - 0.75 * k / (rows - 1)
+                uk = (k + 0.5) / rows
+                wk = s * (r_i + uk * tw) if hot_inner else s * (r_o - uk * tw)
+                stag = 0.5 * dz if (k % 2) else 0.0
+                jph = np.random.default_rng(100 + k + int(s + 1)).uniform(0, 2 * math.pi, (len(zs), 3, 3))
+                boost = 1.0 + 1.5 * st["front"] * float(np.exp(-((uk - front_c) / 0.2) ** 2))
+                amp = (0.06 + 0.28 * a_w * hot_k) * dz * boost
+                jg = FL.jiggle(jph + 0.0, ph_w * 0.6, amp)
+                for i, z in enumerate(zs):
+                    pts.append(FL.lay_P(lay, wk + jg[i, 0], jg[i, 1] - 0.00012, z + stag + jg[i, 2]))
+                    mix = hot_k * 0.45
+                    base_c = np.array([0.62, 0.66, 0.72]) * (1 - mix) + (c_hot if hot_inner or True else c_cold) * mix * np.array([1.0, 0.9, 0.8])
+                    cols.append(base_c * (0.8 + 0.5 * boost * 0.5))
+        pts = np.array(pts)
+        cols = np.array(cols, np.float32)
+        sv, sf = FX.unit_sphere(1)
+        n = len(pts)
+        Vv = (sv[None] * rho + pts[:, None, :]).reshape(-1, 3)
+        Ff = (sf[None] + (np.arange(n) * len(sv))[:, None, None]).reshape(-1, 3)
+        Cc = np.repeat(np.c_[cols * fade, np.ones(n)][:, None, :], len(sv), axis=1).reshape(-1, 4)
+        self.lat.hide_render = False
+        FX.set_mesh(self.lat, Vv, Ff, {"col": (Cc, "FLOAT_COLOR")})
+
+    # ------------------------------------------------------------------
+    def draw_washes(self, st, zc, W, fade, tt):
+        """Region tints (8 to 12 % of the circuit colour) behind the molecules."""
+        lay = self.lay
+        r_i, r_o, pitch = lay["r_i"], lay["r_o"], lay["pitch"]
+        which = self.which
+        z0, z1 = zc - 0.10, zc + 0.10
+        if which != 3:
+            inner = "primary" if which == 1 else "cooling"
+            outer = "secondary" if which == 1 else "steam"
+            segs = 24
+            th = np.linspace(0.0, math.pi, segs + 1)
+            V, Fc = [], []
+            for z in (z0, z1):
+                for q in th:
+                    V.append(FL.lay_P(lay, 0.985 * r_i * math.cos(q), 0.985 * r_i * math.sin(q), z))
+            for j in range(segs):
+                Fc += [[j, j + 1, segs + 1 + j + 1], [j, segs + 1 + j + 1, segs + 1 + j]]
+            col = FX.lin(WASH_COLORS[inner])
+            self.wash["in"].fill(np.array(V), np.array(Fc, np.int32), np.tile(np.r_[col, 1.0], (len(V), 1)), np.full(len(V), 0.10 * fade))
+        else:
+            self.wash["in"].hide()
+            outer = "secondary"
+        wl, wh = (-1.45 * pitch, 3.4 * pitch) if which != 2 else (-3.4 * pitch, 1.45 * pitch)
+        V = [FL.lay_P(lay, w, 0.040, z) for z in (z0, z1) for w in (wl, wh)]
+        col = FX.lin(WASH_COLORS[outer])
+        self.wash["out"].fill(np.array(V), np.array([[0, 1, 3], [0, 3, 2]], np.int32), np.tile(np.r_[col, 1.0], (4, 1)), np.full(4, 0.10 * fade))
+        if which == 2:        # the liquid film on the tube: a thin band along the outer wall, growing while the steam molecule lands
+            gth = 0.0012 + 0.0016 * SMOOTH((tt - 1.6) / 2.0)
+            s = lay["side"]
+            ang = np.linspace(0.0, math.pi, 24)
+            V, Fc, A = [], [], []
+            for z in (z0, z1):
+                for q in ang:
+                    for rr, al in ((r_o + 0.0002, 0.0), (r_o + 0.0004 + 0.5 * gth, 1.0), (r_o + 0.0004 + gth, 0.0)):
+                        V.append(FL.lay_P(lay, s * rr * math.cos(q) * 1.0, rr * math.sin(q), z))
+                        A.append(al)
+            nA = len(ang) * 3
+            for j in range(len(ang) - 1):
+                for m in range(2):
+                    a0, a1 = j * 3 + m, (j + 1) * 3 + m
+                    b0, b1 = nA + j * 3 + m, nA + (j + 1) * 3 + m
+                    Fc += [[a0, a1, b1], [a0, b1, b0]]
+            colf = FX.lin("#BFE3F2")
+            Av = np.array(A) * 0.20 * fade * SMOOTH((tt - 1.4) / 1.6)
+            self.wash["film"].fill(np.array(V), np.array(Fc, np.int32), np.tile(np.r_[colf, 1.0], (len(V), 1)), Av)
+        else:
+            self.wash["film"].hide()
+
+    # ------------------------------------------------------------------
+    def bubbles(self, tt, zc0, v0):
+        """All bubbles at scene time tt: list of (centre w, centre z, radius, visibility); the last one is the hero's."""
+        lay = self.lay
+        out = []
+        for s in self.sites:
+            u = ((tt - s["t0"]) / s["per"]) % 1.0
+            grow = 0.62
+            r = s["rmax"] * math.sqrt(min(u / grow, 1.0))
+            z = zc0 + s["z"] + (0.0 if u < grow else 1.15 * v0 * (u - grow) * s["per"])
+            w = s["k"] * lay["pitch"] + s["side"] * (lay["r_o"] + 0.85 * r)
+            vis = float(SMOOTH(u / 0.08) * (1.0 - SMOOTH((u - 0.96) / 0.04)))
+            if r > 0.0002 and vis > 0.02:
+                out.append((w, z, r, vis))
+        wb, zb, rb = self.boil_bubble(tt, zc0, v0)
+        if rb > 0.0002:
+            out.append((wb, zb, rb, 1.0))
+        return out
+
+    def draw_bubbles(self, st, tt, cam, fade, bub):
+        lay = self.lay
+        wpx = FX.wpp(lay["base"], cam, self.lens)
+        parts, mpos, msz = [], [], []
+        for i, (w, z, r, vis) in enumerate(bub):
+            c = FL.lay_P(lay, w, max(0.9 * r, 2.6 * lay["R"]), z)
+            last = i == len(bub) - 1 and r > 0.0
+            parts.append(FX.ring_mesh(c, cam, r, max(r * (0.05 if last else 0.12), 1.4 * wpx), FX.lin("#F7F3EA"), alpha=0.85 * vis * fade, segs=48))
+            if i < len(self.sites) * 1 and not last:
+                for k in range(3):
+                    mpos.append(c + lay["w"] * self.bm_off[i % len(self.bm_off), k, 0] * r * 0.55 + lay["ax"] * self.bm_off[i % len(self.bm_off), k, 1] * r * 0.55)
+                    msz.append(vis)
+        if parts:
+            self.bub.fill(*FX.merge(parts))
+        else:
+            self.bub.hide()
+        if mpos:
+            n = len(mpos)
+            par = self.bm_par
+            a = st["out_near"][0]
+            jg = FL.jiggle(par.jph[:n], st["out_near"][1], float(FL.agit_amp(a)) * 2.0 * lay["R"])
+            R = FX.rodrigues(par.axes[:n], par.ang0[:n] + par.spin[:n] * 0.9 * st["out_near"][2])
+            V, Fm, Cc = FX.molecule_mesh(np.array(mpos) + jg, lay["Rc"] * par.size[:n] * np.array(msz) * fade, R, 0.24, subdiv=2, sides=8)
+            self.bubmol.hide_render = False
+            FX.set_mesh(self.bubmol, V, Fm, {"col": (Cc, "FLOAT_COLOR")})
+        else:
+            self.bubmol.hide_render = True
+
+
+def hero_name(hero, F):
+    for k, v in F.heroes.items():
+        if v is hero:
+            return k
+    return "m1"

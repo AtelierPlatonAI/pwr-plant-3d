@@ -164,3 +164,183 @@ def clear_line(P, cam, target, radius):
     t = w @ u
     perp = np.linalg.norm(w - t[:, None] * u, axis=1)
     return ~((t < L + radius * 1.2) & (perp < radius))
+
+
+# ---------------------------------------------------------------------------
+# Hand-built close-ups (relay 1, relay 2, boiling): layout and timeline (shared by the plan, the renderer and the checks)
+# ---------------------------------------------------------------------------
+TUBE_OD, TUBE_WALL = 0.01748, 0.00102          # data/geometry.json steam_generator.tube_od, tube_wall (WC p182)
+WALL_SCALE = 2.5                               # the wall is drawn 2.5 times thicker than the real one, so that its gradient and lattice read
+R_REL = 0.00075                                # oxygen radius of every molecule of the tube close-ups (about 6 % of the tube inner diameter)
+CROWD_SCALE = 0.8
+ZC0 = 0.004                                    # scene axial origin: the camera starts there and moves with the flow
+
+
+def unit(v):
+    v = np.asarray(v, float)
+    return v / np.linalg.norm(v)
+
+
+def flow_layout(which, TR):
+    """Frame of a tube close-up: base point, w (across the tubes), n (normal to the cut plane, away from the camera), ax (tube axis), tube radii,
+    pitch, the side of the outside water (+1 relay 1 and boiling: +w, -1 relay 2: -w) and the tube columns."""
+    r_o = TUBE_OD / 2
+    r_i = r_o - WALL_SCALE * TUBE_WALL
+    pitch = 1.4 * TUBE_OD
+    if which == 2:
+        base = TR["m2"].pos(TR["m2"].events["handoff_2"])
+        el = math.radians(32.0)
+        c_dir = np.array([math.cos(el), 0.0, math.sin(el)])
+        ax = np.array([0.0, 1.0, 0.0])
+        n_dir = -c_dir
+        w_dir = unit(np.cross(ax, n_dir))
+        side = -1.0
+    else:
+        base = TR["m1"].pos(TR["m1"].events["handoff_1"])
+        c_dir = np.array([math.cos(math.radians(-62.0)), math.sin(math.radians(-62.0)), 0.0])
+        ax = np.array([0.0, 0.0, 1.0])
+        n_dir = -c_dir
+        w_dir = unit(np.cross([0, 0, 1.0], c_dir))
+        side = 1.0
+    ks = (-1, 0, 1, 2) if which != 2 else (-2, -1, 0, 1)
+    lay = dict(which=which, base=np.asarray(base, float), w=w_dir, n=n_dir, ax=ax, r_o=r_o, r_i=r_i, pitch=pitch, side=side, ks=ks,
+               R=R_REL, Rc=CROWD_SCALE * R_REL, L=0.30)
+    lay["gap_c"] = side * (r_o + 0.5 * (pitch - 2 * r_o))          # centre of the water gap between the central tube and its neighbour on the outside
+    return lay
+
+
+def lay_P(lay, w, n, z):
+    return lay["base"] + lay["w"] * w + lay["n"] * n + lay["ax"] * z
+
+
+def pulse(x, a, b, c):
+    """0 before a, rises to 1 at b, falls back to 0 at c."""
+    return float(smoothstep((x - a) / max(b - a, 1e-9)) * (1.0 - smoothstep((x - b) / max(c - b, 1e-9))))
+
+
+class FlowTimeline:
+    """State of a tube close-up at scene time tt (s): visibility, temperatures, agitation of the two sides (near the wall and far from it),
+    the wall, the tags. All the agitation phases are integrated over the frames of the scene (no phase jump, no flicker)."""
+    V0 = {1: 0.0085, 2: 0.0085, 3: 0.0085}        # world flow speed of the scene (m/s of video time): 0.12 frame heights per second at fh 0.07 m
+    CFOL = {1: 1.0, 2: 1.0, 3: 0.6}               # fraction of the flow speed followed by the camera
+    HERO_BORN = (3.0, 3.8)
+
+    def __init__(self, which, dur, num, fps=30.0):
+        self.which, self.dur, self.fps, self.num = which, dur, fps, num
+        n = int(round(dur * fps)) + 1
+        self.tt = np.arange(n) / fps
+        ch = {k: np.zeros(n) for k in ("in_far", "in_near", "out_far", "out_near", "m_old", "m_new", "wall")}
+        self.T = {k: np.zeros(n) for k in ("old", "new")}
+        for i, t in enumerate(self.tt):
+            st = self._raw(t)
+            for k in ch:
+                ch[k][i] = st["a"][k]
+            for k in self.T:
+                self.T[k][i] = st["T"][k]
+        self.tab = {k: agit_tables(v, fps) for k, v in ch.items()}
+
+    # temperatures and levels (the scene ranges of the spec: relay 1 230 to 327 degC, relay 2 27 to 43, boiling uses the relay 1 scale)
+    def _raw(self, t):
+        w, num = self.which, self.num
+        if w == 1:
+            lo, hi = 230.0, 327.0
+            T_p, T_m2_in, T_m2_out = num["m1_handoff_T"], num["m2_in_T"], num["t_sat"]
+            a_in = agit_level(T_p, lo, hi)
+            near = pulse(t, 0.3, 1.2, 2.6)
+            a_in_far = a_in * 0.85
+            a_in_near = a_in_far + (1.0 - a_in_far) * near
+            base = agit_level(T_m2_in, lo, hi)
+            a_out_near = base + (0.95 - base) * float(smoothstep((t - 2.8) / 1.4))
+            a_out_far = base + 0.25 * float(smoothstep((t - 3.4) / 2.0))
+            T_old = T_p - 22.0 * float(smoothstep((t - 3.4) / 2.2))
+            T_new = T_m2_in + (T_m2_out - T_m2_in) * float(smoothstep((t - 3.2) / 3.2))
+            a_wall = a_in
+        elif w == 2:
+            lo, hi = 27.0, 43.0
+            T_steam, T_c_in, T_c_out = num["m2_cond_T"], num["cw_in_T"], num["m3_start_T"]
+            a_out = agit_level(T_steam, lo, hi)
+            near = pulse(t, 0.3, 1.2, 2.6)
+            a_out_far = a_out * 0.85
+            a_out_near = a_out_far + (1.0 - a_out_far) * near
+            base = agit_level(T_c_in, lo, hi)
+            a_in_near = base + (0.85 - base) * float(smoothstep((t - 2.8) / 1.4))
+            a_in_far = base + 0.25 * float(smoothstep((t - 3.4) / 2.0))
+            T_old = T_steam - 7.0 * float(smoothstep((t - 2.2) / 1.8))                       # the steam molecule lands on the film and cools
+            T_new = T_c_in + (T_c_out - T_c_in) * float(smoothstep((t - 3.2) / 3.2))
+            a_wall = a_out
+        else:
+            lo, hi = 230.0, 327.0
+            T_in, T_sat = num["m2_in_T"], num["t_sat"]
+            T_old = T_in
+            T_new = T_in + (T_sat - T_in) * float(smoothstep((t - 0.2) / 3.0))
+            a_in_far = a_in_near = 0.8
+            a_out_far = agit_level(T_in, lo, hi) + 0.1 * float(smoothstep(t / 3.0))
+            a_out_near = a_out_far + 0.25 * float(smoothstep((t - 0.5) / 2.5))
+            a_wall = 0.5
+        a = dict(in_far=a_in_far, in_near=a_in_near, out_far=a_out_far, out_near=a_out_near, wall=a_wall,
+                 m_old=agit_level(T_old, lo, hi), m_new=agit_level(T_new, lo, hi) if w != 3 else min(1.0, agit_level(T_new, lo, hi) + 0.25 * float(smoothstep((t - 0.5) / 3.0))))
+        return dict(a=a, T=dict(old=T_old, new=T_new))
+
+    def at(self, tt):
+        i = int(min(max(round(tt * self.fps), 0), len(self.tt) - 1))
+        d = self.dur
+        t = self.tt[i]
+        st = dict(fade=float(min(smoothstep(t / 0.5), 1.0 - smoothstep((t - (d - 0.5)) / 0.5))), zt=self.V0[self.which] * t, v0=self.V0[self.which],
+                  cf=self.CFOL[self.which])
+        for k, (a, ph, pt) in self.tab.items():
+            st[k] = [round(float(a[i]), 4), round(float(ph[i]), 4), round(float(pt[i]), 4)]
+        st["T_old"], st["T_new"] = round(float(self.T["old"][i]), 2), round(float(self.T["new"][i]), 2)
+        b0, b1 = self.HERO_BORN
+        st["born"] = float(smoothstep((t - b0) / (b1 - b0))) if self.which != 3 else 1.0
+        st["front"] = float(smoothstep((t - 1.4) / 0.5) * (1.0 - 0.6 * smoothstep((t - 3.4) / 1.0))) if self.which != 3 else 0.0
+        st["front_ph"] = (t / 1.5) % 1.0
+        st["old_vis"] = 1.0
+        st["tag_a"] = float(smoothstep((t - 3.4) / 0.3) * (1.0 - smoothstep((t - (3.4 + 3.2)) / 0.3))) if self.which != 3 else 0.0
+        return st
+
+
+# ---------------------------------------------------------------------------
+# Hero paths of the close-ups (pure functions: the plan puts the temperature tags on them, the checks measure R1 on them)
+# ---------------------------------------------------------------------------
+BT_N, BT_D, BT_M0, BT_M1, B_RMAX = 0.6, 2.4, 3.2, 4.3, 0.0034      # boiling: nucleation, detachment, merge start and end (s), final bubble radius (m)
+
+
+def hero_bubble_r(tt):
+    if tt < BT_N:
+        return 0.0
+    return B_RMAX * math.sqrt(min((tt - BT_N) / (BT_D - BT_N), 1.0))
+
+
+def boil_z_site(zc0, v0):
+    v_b = 1.15 * v0
+    return zc0 - 0.020 + v0 * BT_M1 - v_b * (BT_M1 - BT_D)
+
+
+def boil_bubble(lay, tt, zc0, v0):
+    """(centre w, centre z, radius) of the hero's bubble: nucleates on the tube, grows, detaches at BT_D and rises at 1.15 x the flow speed."""
+    r = hero_bubble_r(tt)
+    z = boil_z_site(zc0, v0)
+    if tt > BT_D:
+        z += 1.15 * v0 * (tt - BT_D)
+    return lay["r_o"] + 0.85 * r, z, r
+
+
+def boil_hero(lay, tt, zc0, v0):
+    wb, zb, rb = boil_bubble(lay, tt, zc0, v0)
+    w_free, z_free = lay["gap_c"], zc0 - 0.020 + v0 * tt
+    g = float(smoothstep((tt - BT_M0) / (BT_M1 - BT_M0)))
+    return lay_P(lay, w_free * (1 - g) + wb * g, 2.6 * lay["R"], z_free * (1 - g) + zb * g)
+
+
+def hero_paths(lay, which, tt, zc0, v0):
+    """World centres (before the jiggle) of the old and the new hero of a close-up. Everything travels with the flow (R1): z = z0 + v0 t."""
+    R, Rc, r_o, side = lay["R"], lay["Rc"], lay["r_o"], lay["side"]
+    zt = v0 * tt
+    if which == 1:
+        return lay_P(lay, -0.0011, 2.6 * R, zc0 - 0.016 + zt), lay_P(lay, lay["gap_c"], 2.6 * R, zc0 + 0.004 + zt)
+    if which == 2:
+        g = float(smoothstep((tt - 0.8) / 2.6))
+        w_start, w_end = side * (r_o + 0.0105), side * (r_o + 4.2 * Rc)
+        return (lay_P(lay, w_start + (w_end - w_start) * g, 2.6 * R, zc0 + 0.008 + zt), lay_P(lay, 0.0009, 2.6 * R, zc0 - 0.012 + zt))
+    p = boil_hero(lay, tt, zc0, v0)
+    return p, p
