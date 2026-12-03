@@ -769,7 +769,8 @@ def poster(path):
     sc.render.resolution_x, sc.render.resolution_y = 2400, 1256
     sc.render.resolution_percentage = 100
     plan = json.load(open(PLAN_PATH))
-    rec = json.loads(json.dumps(plan["frames"][int(opt("--poster-frame", 2950))]))
+    fin = next(s_ for s_ in plan["meta"]["shots"] if s_["name"] == "final")      # default: 2 s into the final wide shot (three loops lit)
+    rec = json.loads(json.dumps(plan["frames"][int(opt("--poster-frame", int((fin["t0"] + 2.0) * plan["meta"]["fps"])))]))
     tgt = Vector((250.0, 100.0, C.GRADE_Z + 70.0))
     cam = tgt + Vector((math.cos(math.radians(-84)) * 640.0, math.sin(math.radians(-84)) * 640.0, 190.0))
     rec["cam"], rec["tgt"], rec["lens"], rec["shift"], rec["dist"] = list(cam), list(tgt), 30.0, 0.0, (cam - tgt).length

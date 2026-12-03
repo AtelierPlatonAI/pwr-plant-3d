@@ -136,7 +136,7 @@ SHOTS = [
     dict(name="generator", dur=2.2, scale="B", prof="inner", look=0.0, cut=False, hero="m2", sim=(12.0, 12.0), hud=True,
          fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="turb", world="hall", loop="secondary"), rows=[
         R(0.0, None, -88, 56.0, 105.0, 35, lead=3.0, gain=1.5, rk=0.06, off=(36.0, 0.0, 0.0)), R(2.2, None, -88, 58.0, 110.0, 35, gain=1.8, rk=0.06, off=(38.0, 0.0, 0.0))]),
-    dict(name="condenser", dur=6.8, scale="B", prof="inner", look=0.0, cut=False, hero="m2", sim=(12.0, 12.3480), hud=True,
+    dict(name="condenser", dur=6.8, scale="B", prof="inner", look=0.0, cut=True, hero="m2", sim=(12.0, 12.3480), hud=True,
          fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="cond", world="cond", loop="secondary"), rows=[
         R(0.0, None, -88, 58.0, 110.0, 35, gain=1.8, rk=0.07, off=(38.0, 0.0, 0.0)), R(3.4, None, -90, 28.0, 70.0, 35, gain=1.8, rk=0.07, off=(10.0, 0.0, -3.0)),
         R(6.8, None, -90, 10.0, 50.0, 38, gain=1.8, rk=0.07, off=(0.0, 0.0, -3.0))]),
@@ -545,7 +545,7 @@ PLACE_EN = {
 PLACE = {k: {i: PLACE_EN.get(s["label_fr"], s["label_fr"]) for i, s in enumerate(v.segments)} for k, v in TR.items()}
 FISSION_SHOT = "fission"
 KEY_STILLS = {f"t{int(t):03d}": float(t) for t in np.arange(1.0, T_TOTAL, 2.0)}      # one frame every 2 s (review package)
-ROLL_MAX = 90.0
+ROLL_MAX = 0.0          # the 90 deg roll of the fission shot spun the image at ~100 deg/s (limit 20 deg/s): the rod stays vertical
 M2_BIRTH = (SHOT_BY_NAME["relay1"]["t0"] + 2.6, SHOT_BY_NAME["relay1"]["t0"] + 3.4)
 M3_BIRTH = (SHOT_BY_NAME["relay2"]["t0"] + 2.6, SHOT_BY_NAME["relay2"]["t0"] + 3.4)
 REVEAL = {"nuclear": (7.0, 8.8), "turbine": (9.3, 11.0), "site": (11.2, 12.8)}
