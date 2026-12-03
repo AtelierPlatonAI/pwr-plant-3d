@@ -811,6 +811,12 @@ def draw_hud(img, rec, alpha):
         return
     x0 = 75 * K
     y = (1350 - 222) * K
+    # soft dark backing under the whole block, darker where the background is bright (same rule as the leader labels, same look as the strip plate)
+    box = (x0 - 30 * K, y - 14 * K, x0 + 650 * K, y + (84 + (46 + 34 if h.get("clock") else 44)) * K)
+    backing(img, box, adaptive_alpha(img, box, 0.45) * alpha)
+    if os.environ.get("LABEL_CHECK") and alpha > 0.95:
+        crop = np.asarray(img.crop((int(x0), int(y), int(x0 + 620 * K), int(y + 120 * K))).convert("RGB"))
+        LABEL_LOG.append(("HUD block (grey line)", (float(_rel_lum(np.array(GREY, float))) + 0.05) / (float(np.percentile(_rel_lum(crop), 85)) + 0.05)))
     put_text(img, h["circuit"], (x0, y), font(30, True), LIGHT, alpha, shadow=0.6)
     place = h["place"]
     put_text(img, place[:1].upper() + place[1:], (x0, y + 40 * K), font(30), GREY, alpha, shadow=0.6)
