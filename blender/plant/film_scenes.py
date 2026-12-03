@@ -477,39 +477,61 @@ def hero_name(hero, F):
 
 
 class ShaftCue:
-    """Rotating marking of the turbine shaft (spec section 6): three emissive stripes on a thin sleeve around the rotor, turning with the rotor angle
-    of the plan (same angle as the rotor objects, so that the clock factor of the HUD applies). Stripes are bands of the cylinder surface."""
+    """Rotation cue of the turbine shaft (spec section 6, revised): three thin emissive stripes painted on the bare shaft (the journals between the casings,
+    outside the casing), turning with the rotor angle of the plan, and one thin curved arrow (120 degree arc, warm white) around the shaft that shows the
+    direction. Nothing floats: the stripes sit 1.5 cm above the shaft surface, the arrow hugs it. Widths have a floor of a few pixels so that they read."""
+
+    STRIPE_COL, ARROW_COL = "#FFC25A", "#FFF1D6"
 
     def __init__(self, col):
         self.layer = FX.Layer("v3_shaft_cue", strength=5.0, col=col)
 
-    def draw(self, angle, x0, x1, r, alpha, y=0.0, z=12.5, arc_deg=15.0, n=3, dash=0.5, pitch=1.5):
-        """Short dashes (length dash, every pitch m along the shaft), n per ring, each ring turned a bit more than the previous one: a turning spiral."""
+    @staticmethod
+    def _strip(V, F, C, A, x0, x1, r, phis, col, alphas, y, z):
+        """Quad strip on the cylinder surface between x0 and x1 along the angles phis."""
+        off = len(V)
+        for ph, al in zip(phis, alphas):
+            for xx in (x0, x1):
+                V.append((xx, y + r * math.cos(ph), z + r * math.sin(ph)))
+                C.append(np.r_[col, 1.0])
+                A.append(al)
+        for j in range(len(phis) - 1):
+            a, b, c, d = off + 2 * j, off + 2 * j + 1, off + 2 * j + 2, off + 2 * j + 3
+            F += [[a, b, d], [a, d, c]]
+
+    def draw(self, angle, spans, arrow, cam, alpha, lens, y=0.0, z=12.5, n=3):
+        """spans: [(x0, x1, shaft radius)] of the bare shaft; arrow: dict(x, r, w, arc_deg) or None; cam: camera position (the arrow faces it)."""
         if alpha <= 0.004:
             self.layer.hide()
             return
-        V, F = [], []
-        col = FX.lin("#FFC25A")
-        segs = 4
-        off = 0
-        L = x1 - x0
-        n_rings = max(int(L / pitch), 1)
-        for i in range(n_rings):
-            xa = x0 + (i + 0.5) * L / n_rings - 0.5 * dash
+        V, F, C, A = [], [], [], []
+        col_s, col_a = FX.lin(self.STRIPE_COL), FX.lin(self.ARROW_COL)
+        cam = np.asarray(cam, float)
+        for (x0, x1, r) in spans:
+            mid = np.array([0.5 * (x0 + x1), y, z])
+            px = FX.wpp(mid, cam, lens)                                      # metres per pixel of the 2700 px frame
+            half = max(0.125 * r, 4.5 * px) / r                              # half width of a stripe (rad): a quarter of the shaft radius, never under 9 px
             for k in range(n):
-                a0 = angle + i * 0.6 + k * 2.0 * math.pi / n
-                phis = a0 + np.radians(arc_deg) * (np.arange(segs + 1) / segs - 0.5)
-                for x in (xa, xa + dash):
-                    for ph in phis:
-                        V.append((x, y + r * math.cos(ph), z + r * math.sin(ph)))
-                m = segs + 1
-                for j in range(segs):
-                    a, b, c, d = off + j, off + j + 1, off + m + j, off + m + j + 1
-                    F += [[a, b, d], [a, d, c]]
-                off += 2 * m
-        V = np.array(V, float)
-        n_v = len(V)
-        self.layer.fill(V, np.array(F, np.int32), np.tile(np.r_[col, 1.0], (n_v, 1)), np.full(n_v, 0.9 * alpha))
+                c = angle + 2.0 * math.pi * k / n
+                self._strip(V, F, C, A, x0, x1, r + 0.015, c + half * np.linspace(-1.0, 1.0, 4), col_s, [0.95 * alpha] * 4, y, z)
+        if arrow:
+            xa, ra, w, arc = arrow["x"], arrow["r"], arrow["w"], math.radians(arrow["arc_deg"])
+            px = FX.wpp(np.array([xa, y, z]), cam, lens)
+            w = max(w, 7.0 * px)
+            phi_c = math.atan2(cam[2] - z, cam[1] - y)
+            m = 28
+            phis = phi_c + arc * (np.linspace(0.0, 1.0, m) - 0.5)
+            al = alpha * (0.25 + 0.75 * np.linspace(0.0, 1.0, m))             # the tail fades: the arrow runs toward increasing angle (the rotation)
+            self._strip(V, F, C, A, xa - 0.5 * w, xa + 0.5 * w, ra, phis, col_a, al, y, z)
+            ph_end = phis[-1]
+            head = 0.34 * arc / 1.0 * 0.5
+            off = len(V)
+            for xx, ph in ((xa - 2.4 * w, ph_end), (xa + 2.4 * w, ph_end), (xa, ph_end + head)):
+                V.append((xx, y + ra * math.cos(ph), z + ra * math.sin(ph)))
+                C.append(np.r_[col_a, 1.0])
+                A.append(alpha)
+            F.append([off, off + 1, off + 2])
+        self.layer.fill(np.array(V, float), np.array(F, np.int32), np.array(C, float), np.array(A, float))
 
 
 class CondenserScene:

@@ -85,6 +85,7 @@ S_PLUME0 = _seg_t("m3", "plume")
 S_FILL0 = _seg_t("m3", "tower_fill")
 S_FILL2 = float(TR["m3"].t_at_s(TR["m3"].s_at(S_EVAP) + 0.62))      # 0.62 m of the exit path above the film
 HP_CTR = (75.35, 0.0, 12.62)
+HP_VIEW = (76.3, 0.0, 12.62)         # hp camera target: the stage rows of the shot and the bare shaft end with the rotation cue
 TOWER_AXIS = (330.0, 170.0)
 WIND = math.radians(20.0)
 TOWER_CENTER = (TOWER_AXIS[0] + 75.0 * math.cos(WIND), TOWER_AXIS[1] + 75.0 * math.sin(WIND), 150.0)
@@ -155,7 +156,7 @@ SHOTS = [
         R(0.0, None, -100, 36.0, 52.0, 35, lead=4.0, gain=1.8, rk=0.06), R(3.6, None, -90, 42.0, 58.0, 35, lead=4.0, gain=1.6, rk=0.06),
         R(7.2, None, -92, 40.0, 56.0, 35, lead=3.0, gain=1.5, rk=0.06)]),
     dict(name="hp", dur=8.8, scale="C", prof="turb", look=0.0, cut=True, hero="m2", sim=(S_HP0, S_HP1), hud=True, fx=dict(kind="hp1d"), rows=[
-        R(0.0, HP_CTR, -90, 22.0, 8.8, 40, shift=0.05, gain=1.1, rk=0.2), R(8.8, HP_CTR, -86, 22.0, 8.8, 40, shift=0.05, gain=1.1, rk=0.2)]),
+        R(0.0, HP_VIEW, -90, 22.0, 10.4, 40, shift=0.05, gain=1.1, rk=0.2), R(8.8, HP_VIEW, -86, 22.0, 10.4, 40, shift=0.05, gain=1.1, rk=0.2)]),
     dict(name="sec_b3", dur=7.6, scale="B", prof="inner", look=0.0, cut=True, hero="m2", sim=(S_HP1, S_COND0), hud=True,
          fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="turb", world="hall", loop="secondary"), rows=[
         R(0.0, None, -92, 52.0, 56.0, 35, lead=3.0, gain=1.4, rk=0.06), R(7.6, None, -88, 56.0, 105.0, 35, lead=3.0, gain=1.4, rk=0.06, off=(36.0, 0.0, 0.0))]),
@@ -820,10 +821,14 @@ def module_gain(t, mod):
     return ramp(t, a, b)
 
 
-# Rotating markings on the turbine shaft (spec section 6): x range (m), radius of the sleeve (m), shot-relative window (s)
-SHAFT_CUES = {"hp": dict(x0=69.0, x1=78.0, r=1.0, a=0.4, b=8.6, dash=0.5, pitch=1.5, arc=15.0),
-              "sec_b3": dict(x0=84.5, x1=97.5, r=2.3, a=T_LP0 - 1.0, b=SHOT_BY_NAME["sec_b3"]["dur"] + 0.3, dash=1.6, pitch=3.2, arc=20.0),
-              "generator": dict(x0=84.5, x1=97.5, r=2.3, a=-1.0, b=0.5, dash=1.6, pitch=3.2, arc=20.0)}
+# Rotation cue of the turbine shaft (spec section 6, revised): stripes on the bare shaft between the casings (x0, x1, radius of the journal, m),
+# one curved arrow (x, radius, ribbon width, arc), shot-relative window (s). Turbine geometry: HP casing x 67.9 to 78.1, LP outer casings x 84.75 to 97.25,
+# 102.75 to 115.25, 120.75 to 133.25, journal radius 0.38 (HP) and 0.5 (LP).
+HP_SPANS = [(77.7, 80.7, 0.40)]                         # bare HP journal (radius 0.38 measured on the rotor mesh) between the casing and the coupling
+LP_SPANS = [(81.6, 84.6, 0.52), (97.35, 99.6, 0.52), (100.45, 102.7, 0.52), (115.35, 117.6, 0.52), (118.3, 120.6, 0.52)]      # bare LP journals (radius 0.50 measured) + 2 cm
+SHAFT_CUES = {"hp": dict(spans=HP_SPANS, arrow=dict(x=78.75, r=0.58, w=0.12, arc_deg=120.0), a=0.4, b=8.6),
+              "sec_b3": dict(spans=LP_SPANS, arrow=dict(x=98.4, r=1.0, w=0.3, arc_deg=120.0), a=T_LP0 - 1.0, b=SHOT_BY_NAME["sec_b3"]["dur"] + 0.3),
+              "generator": dict(spans=LP_SPANS, arrow=dict(x=98.4, r=1.0, w=0.3, arc_deg=120.0), a=-1.0, b=0.5)}
 FLOW_TL = {}
 
 
@@ -852,7 +857,7 @@ def fx_state(t, s):
     if cue:
         a_, b_ = cue["a"], cue["b"]
         tt_ = t - s["t0"]
-        fx["shaft"] = dict(x0=cue["x0"], x1=cue["x1"], r=cue["r"], dash=cue["dash"], pitch=cue["pitch"], arc=cue["arc"], a=round(min(smoothstep((tt_ - a_) / 0.5), 1.0 - smoothstep((tt_ - (b_ - 0.5)) / 0.5)), 4))
+        fx["shaft"] = dict(spans=cue["spans"], arrow=cue["arrow"], a=round(min(smoothstep((tt_ - a_) / 0.5), 1.0 - smoothstep((tt_ - (b_ - 0.5)) / 0.5)), 4))
     if fx["kind"] == "sub":
         fx["sim0"] = round(sim_of_video(h, s["t0"]), 5)
     if fx["kind"] == "relay":

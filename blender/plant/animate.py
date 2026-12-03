@@ -1253,6 +1253,19 @@ def main():
     if "--check" in ARGV:
         check_occlusion(plan)
         return
+    if "--radius-profile" in ARGV:        # debug: max distance to the shaft axis of an object per x bin: --radius-profile name x0,x1,step
+        import numpy as np
+        nm, rng_ = opt("--radius-profile").split(" ")
+        x0, x1, st = [float(v) for v in rng_.split(",")]
+        ob = bpy.data.objects[nm]
+        P = np.array([tuple(ob.matrix_world @ v.co) for v in ob.data.vertices])
+        R_ = np.hypot(P[:, 1], P[:, 2] - 12.5)
+        seen = set()
+        for xv, rv in sorted(zip(np.round(P[:, 0], 2), np.round(R_, 3))):
+            if x0 <= xv <= x1 and rv > 0.1 and (xv, rv) not in seen and len(seen) < 80:
+                seen.add((xv, rv))
+                print("RADIUS", nm, xv, rv)
+        return
     if "--dump-near" in ARGV:        # debug: mesh objects whose bounding box centre is in a box x0,x1,y0,y1,z0,z1
         x0, x1, y0, y1, z0, z1 = [float(v) for v in opt("--dump-near").split(",")]
         for ob in bpy.data.objects:

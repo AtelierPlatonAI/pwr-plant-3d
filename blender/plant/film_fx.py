@@ -313,7 +313,7 @@ class FilmFX:
             if getattr(self, "shaft_cue", None) is None:
                 from film_scenes import ShaftCue
                 self.shaft_cue = ShaftCue(self.col)
-            self.shaft_cue.draw(rec["rotor"], sh["x0"], sh["x1"], sh["r"], sh["a"], arc_deg=sh["arc"], dash=sh["dash"], pitch=sh["pitch"])
+            self.shaft_cue.draw(rec["rotor"], sh["spans"], sh["arrow"], cam, sh["a"], rec["lens"], n=sh.get("n", 3))
 
     # ------------------------------------------------------------------
     # heroes
