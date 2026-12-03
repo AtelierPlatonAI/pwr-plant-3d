@@ -628,12 +628,12 @@ class FillScene:
     on-screen speed for the whole air crowd). Every position is a pure function of the hero's simulated time and of the video time."""
 
     Z_LO, Z_HI = 7.5, 9.0
-    SIM_ENTER = 160.7125          # the film starts (end of the spray)
     V_FILM = 0.075                # m per simulated second (from the 1D model: the hero descends 0.675 m in 9.1 s)
-    V_AIR = 0.75                  # m/s on screen
+    V_AIR = 0.44                  # m/s on screen: the hero's own speed in the air (0.25 frame heights per second at the fill close-up)
 
     def __init__(self, F):
         self.F = F
+        self.SIM_ENTER = float(next(sg for sg in F.TR["m3"].segments if sg["name"] == "tower_fill")["t_enter_s"])      # the film starts (end of the spray)
         ob = bpy.data.objects["fill_insert_film"]
         n = len(ob.data.vertices)
         co = np.empty(n * 3, np.float32)
@@ -729,4 +729,4 @@ class FillScene:
             FX.set_mesh(self.a_ob, Vv, Ff, {"col": (colv, "FLOAT_COLOR")})
         else:
             self.a_ob.hide_render = True
-        self.last_air = Pa[ia]
+        self.last_air = dict(P=Pa[ia], idx=ia, jg=FL.jiggle(pa.jph[:na], 2.0 * math.pi * 2.0 * tt, 0.6 * Rc)[ia])

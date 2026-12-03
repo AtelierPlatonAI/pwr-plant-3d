@@ -893,7 +893,10 @@ def hero_blocked(sc, dg, cam, pos, ghosts):
 # ---------------------------------------------------------------------------
 # Film v3 checks (R8: nothing covers the subject of a shot), ray grid over the projection of the subject
 # ---------------------------------------------------------------------------
-SUBJECT_OBJECTS = {"containment": ("barrel", "fuel", "fuel_nozzles", "guide_tubes", "head", "lower_core_plate", "lower_support", "outlet_insert", "upper_core_plate", "upper_support", "vessel")}
+_VESSEL = ("barrel", "fuel", "fuel_nozzles", "guide_tubes", "head", "lower_core_plate", "lower_support", "outlet_insert", "upper_core_plate", "upper_support", "vessel")
+SUBJECT_OBJECTS = {"containment": _VESSEL, "core_dolly": _VESSEL, "hp": ("rotor_hp", "stator_vanes_hp"), "condenser": ("detail_condenser_tubes",), "generator": ("generator",)}
+FL_H2O_EXT = 2.19
+HERO_SUBJECT_SHOTS = ("prim_b1", "prim_b2", "sec_b1", "sec_b2", "sec_b3", "cool_b1", "cool_b2", "fill", "fill2", "condenser")
 
 
 def ray_dirs(sc, cam_ob, pts_xy):
@@ -947,6 +950,38 @@ def subject_occlusion(sc, dg, cam_ob, subject_names, ghosts, n=14):
     return (occl / tot if tot else None), who
 
 
+def hero_occlusion(sc, dg, cam_ob, hero_pos, R, ghosts, n=8):
+    """Fraction of 9 rays (centre and a ring of n) from the camera to the hero disc that meet a visible foreground object first (R8, hero as subject)."""
+    org = cam_ob.matrix_world.translation.copy()
+    hp = Vector(hero_pos)
+    v = (hp - org)
+    dist = v.length
+    u = v.normalized()
+    e1 = u.cross(Vector((0, 0, 1)))
+    if e1.length < 1e-6:
+        e1 = u.cross(Vector((1, 0, 0)))
+    e1.normalize()
+    e2 = u.cross(e1)
+    r = FL_H2O_EXT * R * 0.9
+    targets = [hp] + [hp + (e1 * math.cos(2 * math.pi * k / n) + e2 * math.sin(2 * math.pi * k / n)) * r for k in range(n)]
+    blocked = 0
+    for T in targets:
+        d = (T - org)
+        L = d.length
+        d.normalize()
+        o = org.copy()
+        for _ in range(10):
+            ok, loc, nrm, idx, ob, mat = sc.ray_cast(dg, o, d)
+            if not ok or (loc - org).length > L - 0.02 * dist:
+                break
+            if ob.name in ghosts or ob.name.startswith(IGNORE_PREFIX + FX_PREFIX) or any(k in ob.name for k in IGNORE_PARTS):
+                o = loc + d * 1e-3
+                continue
+            blocked += 1
+            break
+    return blocked / len(targets)
+
+
 def check_subjects(plan):
     """R8 per shot: worst fraction of the subject covered (every 6th frame). Writes out/video/v3_subjects.json."""
     sc = ST["sc"]
@@ -956,7 +991,8 @@ def check_subjects(plan):
     only = opt("--only")
     for sh in meta["shots"]:
         subj = SUBJECT_OBJECTS.get(sh["name"])
-        if not subj or (only and sh["name"] not in only.split(",")):
+        hero_mode = sh["name"] in HERO_SUBJECT_SHOTS
+        if not (subj or hero_mode) or (only and sh["name"] not in only.split(",")):
             continue
         a, b = int(round(sh["t0"] * meta["fps"])), min(int(round(sh["t1"] * meta["fps"])), len(fr) - 1)
         worst, who_all, series = 0.0, {}, []
@@ -968,7 +1004,17 @@ def check_subjects(plan):
                     bpy.data.objects[nm].hide_viewport = True
             bpy.context.view_layer.update()
             dg = bpy.context.evaluated_depsgraph_get()
-            frac, who = subject_occlusion(sc, dg, sc.camera, subj, {ob.name for ob, _ in FFX.swapped})
+            if hero_mode:
+                import flow as FL_
+                rec_ = fr[f]
+                ms_ = [m for m in rec_["mols"] if m["id"] == sh["hero"] and m["vis"] > 0.5]
+                if not ms_:
+                    continue
+                hp_ = TRACKS[sh["hero"]].pos(ms_[0]["sim"])
+                R_ = FL_.ZONE_R[sh["hero"]]["tower_fill"] if rec_["fx"].get("fillfilm") else rec_["fx"].get("R", 0.1)
+                frac, who = hero_occlusion(sc, dg, sc.camera, hp_, R_, {ob.name for ob, _ in FFX.swapped}), {}
+            else:
+                frac, who = subject_occlusion(sc, dg, sc.camera, subj, {ob.name for ob, _ in FFX.swapped})
             if frac is None:
                 continue
             series.append(round(frac, 3))
@@ -1153,7 +1199,11 @@ def snapshot_v3(rec, FFX):
         hp = hp + np.array([FFX.fill_scene.x_front(hp[1], R) - hp[0], 0.0, 0.0])
         sy = FFX.fill_scene
         bad = int(np.sum((s["P"][:, 1] < sy.y_lo - 0.05) | (s["P"][:, 1] > sy.y_hi + 0.05) | (s["P"][:, 2] < sy.Z_LO - 0.12) | (s["P"][:, 2] > sy.Z_HI + 0.12)))
-        out["film"] = dict(P=s["P"], jg=s["jg"], idx=s["idx"], hero=hp, tan=tg, diam=2.0 * FL.H2O_EXT * R * FL.CROWD_SCALE, out=bad)
+        if fx["shot"] == "fill2":       # the hero has left the film: its stream is the air that rises through the sheets
+            sa = FFX.fill_scene.last_air
+            out["air"] = dict(P=sa["P"], jg=sa["jg"], idx=sa["idx"], hero=hp, tan=tg, diam=2.0 * FL.H2O_EXT * R * FL.CROWD_SCALE, out=0)
+        else:
+            out["film"] = dict(P=s["P"], jg=s["jg"], idx=s["idx"], hero=hp, tan=tg, diam=2.0 * FL.H2O_EXT * R * FL.CROWD_SCALE, out=bad)
     elif fx.get("cond") and getattr(FFX, "cond_scene", None) is not None and hasattr(FFX.cond_scene, "last_steam"):
         s = FFX.cond_scene.last_steam
         c = FL.COND
