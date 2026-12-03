@@ -772,6 +772,31 @@ def field_rgb(u):
     return tuple(int(a_[k] * (1 - w) + b_[k] * w) for k in range(3))
 
 
+LABEL_LOG = []        # (text, contrast ratio of the label text over what is behind it), filled by draw_leader when LABEL_CHECK is set
+TEXT_LUM = 0.88       # relative luminance of the INK colour of the labels
+
+
+def _rel_lum(rgb):
+    """Relative luminance (WCAG) of an array of sRGB pixels, 0..255."""
+    c = rgb.astype(np.float64) / 255.0
+    c = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * c[..., 0] + 0.7152 * c[..., 1] + 0.0722 * c[..., 2]
+
+
+def adaptive_alpha(img, box, alpha, target=0.0125):
+    """Backing opacity for a label: at least `alpha`, raised when the pixels behind the text are bright so that the 85th percentile of their luminance,
+    once darkened by the plate, stays under `target` (about 7:1 contrast for white text)."""
+    x0, y0, x1, y1 = [int(round(v)) for v in box]
+    x0, y0 = max(x0, 0), max(y0, 0)
+    x1, y1 = min(x1, img.size[0]), min(y1, img.size[1])
+    if x1 <= x0 or y1 <= y0:
+        return alpha
+    lum = float(np.percentile(_rel_lum(np.asarray(img.crop((x0, y0, x1, y1)).convert("RGB"))), 85))
+    if lum <= 1e-6:
+        return alpha
+    return float(min(max(alpha, 1.0 - target / lum), 0.94))
+
+
 def backing(img, box, alpha=0.5, blur=6, radius=18):
     """Soft dark backing plate for overlay texts."""
     layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
@@ -941,7 +966,12 @@ def draw_leader(img, text, x, y, dx, dy, rgb, alpha, size=30, dot=True, wrap_w=4
     r0 = (9 * K + 3 * K) if dot else 40 * K
     sx, sy = x + math.cos(ang) * r0, y + math.sin(ang) * r0
     bx0, bx1 = (ax_ - 12 * K, ax_ + tw + 12 * K) if right else (ax_ - tw - 12 * K, ax_ + 12 * K)
-    backing(img, (bx0, ay_ - 8 * K, bx1, ay_ + th + 4 * K), 0.5 * alpha)
+    box = (bx0, ay_ - 8 * K, bx1, ay_ + th + 4 * K)
+    backing(img, box, adaptive_alpha(img, box, 0.5) * alpha)
+    if os.environ.get("LABEL_CHECK") and alpha > 0.95:
+        tx0, ty0, tx1, ty1 = (ax_, ay_, ax_ + tw, ay_ + th) if right else (ax_ - tw, ay_, ax_, ay_ + th)
+        crop = np.asarray(img.crop((int(tx0), int(ty0), int(tx1), int(ty1))).convert("RGB"))
+        LABEL_LOG.append((text, (TEXT_LUM + 0.05) / (float(np.percentile(_rel_lum(crop), 85)) + 0.05)))
     d.line([(sx, sy), (ex, ey)], fill=(*rgb, int(235 * alpha)), width=max(2, int(1.8 * K)))
     if dot:
         r = 9 * K
@@ -1206,6 +1236,9 @@ def main():
         im.save(p)
         im.resize((W // 2, H // 2), Image.LANCZOS).save(os.path.join(args.out, f"comp_{f:04d}_1080.png"))
         print("wrote", p)
+        while LABEL_LOG:
+            txt_, ratio_ = LABEL_LOG.pop()
+            print(f"LABEL frame {f} contrast {ratio_:.1f} : {txt_}")
 
 
 if __name__ == "__main__":

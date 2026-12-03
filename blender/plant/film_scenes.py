@@ -677,78 +677,112 @@ def steam_frame(self, rec, fx, cam, hero_pos, hz_ref, ag, vis):
 CondenserScene.steam = steam_frame
 
 
-class FillScene:
-    """Water film on the fill sheet seen from outside (spec section 7): the molecules of the film slide down on the sheet surface at the film speed
-    (the hero's speed, +-10 %), the hero sits in the same layer and jiggles hardest, the air comes up through the gaps (small blue dumbbells, one
-    on-screen speed for the whole air crowd). Every position is a pure function of the hero's simulated time and of the video time."""
+def box_mesh(x0, x1, y0, y1, z0, z1):
+    """Closed axis aligned box as (V, F)."""
+    V = np.array([[x, y, z] for z in (z0, z1) for y in (y0, y1) for x in (x0, x1)], float)
+    F = np.array([[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1], [2, 3, 7], [2, 7, 6], [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]], np.int32)
+    return V, F
 
-    Z_LO, Z_HI = 7.5, 9.0
+
+class FillScene:
+    """Water film on one fill sheet, seen from the side in cut (spec section 7, revised). The camera looks along +y; its near clip plane cuts the scene
+    FL.FILL_CUT in front of the hero plane. The sheet is a flat slab (flutes not resolved), the film is a thin dense layer of water molecules (all the
+    same world size) sliding down on its front face at the film speed, the hero sits on the film surface and jiggles hardest, then leaves the surface
+    into the gap in the next shot. The air that rises in the gap is drawn as three soft upward arrows (no air molecules). Every position is a pure
+    function of the hero's simulated time and of the video time."""
+
+    Z_LO, Z_HI = FL.FILL_Z_LO, FL.FILL_Z_HI
     V_FILM = 0.075                # m per simulated second (from the 1D model: the hero descends 0.675 m in 9.1 s)
-    V_AIR = 0.44                  # m/s on screen: the hero's own speed in the air (0.25 frame heights per second at the fill close-up)
+    V_AIR = 0.44                  # m/s on screen: speed of the air arrows (the hero's own speed in the air, 0.25 frame heights per second)
+    SHEET_T = 0.03
 
     def __init__(self, F):
         self.F = F
-        self.SIM_ENTER = float(next(sg for sg in F.TR["m3"].segments if sg["name"] == "tower_fill")["t_enter_s"])      # the film starts (end of the spray)
-        ob = bpy.data.objects["fill_insert_film"]
-        n = len(ob.data.vertices)
-        co = np.empty(n * 3, np.float32)
-        ob.data.vertices.foreach_get("co", co)
-        mw = np.array(ob.matrix_world)
-        V = co.reshape(-1, 3) @ mw[:3, :3].T + mw[:3, 3]
-        self.yb = np.linspace(V[:, 1].min(), V[:, 1].max(), 90)
-        k = np.clip(np.digitize(V[:, 1], self.yb) - 1, 0, len(self.yb) - 1)
-        xp = np.full(len(self.yb), np.nan)
-        for i in range(len(self.yb)):
-            sel = V[k == i, 0]
-            if len(sel):
-                xp[i] = sel.max()
-        ok = ~np.isnan(xp)
-        self.xp = np.interp(self.yb, self.yb[ok], xp[ok])
-        self.y_lo, self.y_hi = float(self.yb[0]) + 0.05, float(self.yb[-1]) - 0.05
+        lay = FL.fill_layout(F.TR)
+        self.lay = lay
+        self.SIM_ENTER = lay["sim_enter"]
+        self.y_c, self.x_sheet = lay["y_c"], lay["x_sheet"]
+        self.y_cut = self.y_c - FL.FILL_CUT
         R = FL.ZONE_R["m3"]["tower_fill"]
         self.Rc = R * FL.CROWD_SCALE
         rng = np.random.default_rng(53)
-        # film molecules: lanes along y, chains along z (a lane shares its speed offset)
+        # film molecules: lanes along y (depth behind the cut plane), chains along z; a lane shares its speed offset
         ext = FL.H2O_EXT * self.Rc
-        lanes = np.arange(self.y_lo + ext, self.y_hi - ext + 1e-6, 2.35 * ext)
+        self.y_lo = self.y_cut + 3.0 * ext
+        lanes = self.y_lo + np.arange(5) * 2.35 * ext
+        self.y_hi = float(lanes[-1]) + ext
         q = np.stack([lanes, np.zeros(len(lanes))], axis=1)
         qq, z0, e0 = chains(rng, q, 2.4 * ext, self.Z_LO, self.Z_HI)
         self.f_y, self.f_z0, self.f_e = qq[:, 0], z0, e0
         self.f_par = FL.Particles(len(z0), 61)
-        # air: dumbbells in the gap in front of the film
-        na = 46
-        self.a_y = rng.uniform(self.y_lo, self.y_hi, na)
-        self.a_gap = rng.uniform(0.05, 0.22, na)
-        self.a_z0 = rng.uniform(self.Z_LO - 0.2, self.Z_HI + 0.4, na)
-        self.a_e = rng.uniform(-FL.SPREAD, FL.SPREAD, na)
-        self.a_par = FL.Particles(na, 67)
         col = F.col
         self.f_ob = FX.new_object("crowd_fill_film", col, FX.molecule_material("h2o_crowd_fill", emit=0.55, rough=0.5))
-        self.a_ob = FX.new_object("crowd_fill_air", col, FX.molecule_material("air_crowd_fill", emit=0.6, rough=0.5))
+        # the sheet and the next one (darker: it only shows the gap), flat slabs cut by the near clip plane
+        y0, y1 = self.y_cut - 0.1, self.y_c + 0.5
+        mat1 = F.flat_material("v3_fill_sheet", (0.022, 0.026, 0.032), 0.0, 0.75)
+        mat2 = F.flat_material("v3_fill_sheet_next", (0.010, 0.012, 0.015), 0.0, 0.85)
+        self.sheets = []
+        for nm, x0, mat in (("v3_fill_sheet", lay["x_sheet"] - self.SHEET_T, mat1), ("v3_fill_sheet_next", lay["x_next"], mat2)):
+            V, Fa = box_mesh(x0, x0 + self.SHEET_T, y0, y1, self.Z_LO - 0.8, self.Z_HI + 0.8)
+            ob = FX.new_object(nm, col, mat)
+            FX.set_mesh(ob, V, Fa, {}, smooth=False)
+            link_recv(F.A, ob)
+            self.sheets.append(ob)
+        self.air = FX.Layer("v3_fill_air", strength=2.6, col=col)
         self.last = None
 
     def x_surface(self, y):
-        return np.interp(y, self.yb, self.xp)
+        return self.x_sheet + FL.FILL_STANDOFF + 0.0 * np.asarray(y, float)
 
     def x_front(self, y, R):
-        """x of the molecules of the film: just in front of the highest crest of the corrugated sheet (the film is thin at this scale)."""
+        """x of the film molecules (and of the hero on the film): the sheet is flat, so it does not depend on y."""
         return self.x_surface(y) + 1.1 * R
 
+    def hero_shift(self, fx, p0, R):
+        """Move of the hero from its track position to the film layer, then into the gap when it leaves the film (fill2)."""
+        return np.array([self.x_front(p0[1], R) + FL.fill_detach(fx["shot"], fx["tt"]) - p0[0], 0.0, 0.0])
+
+    def arrows(self, tt, alpha=1.0):
+        """Three soft arrows rising in the gap: (x, z) of each arrow follows the video time; they fade in and out at the ends of the window."""
+        lay = self.lay
+        xg = lay["x_gap"]
+        H = 2.4
+        V, Fa, Cc, A = [], [], [], []
+        col = FX.lin("#A9D2FF")
+        for k in range(3):
+            zc = (self.Z_LO - 0.2) + ((k * H / 3.0 + self.V_AIR * tt) % H)
+            fade = float(FL.smoothstep((zc - (self.Z_LO - 0.2)) / 0.3) * FL.smoothstep(((self.Z_LO - 0.2) + H - zc) / 0.3))
+            L, w, hw, hl = 0.40, 0.016, 0.052, 0.085
+            y = self.y_c + 0.02
+            off = len(V)
+            # shaft: tail (bottom, transparent) to the base of the head, then the head triangle
+            pts = [(xg - 0.5 * w, zc - L), (xg + 0.5 * w, zc - L), (xg - 0.5 * w, zc - hl), (xg + 0.5 * w, zc - hl),
+                   (xg - hw, zc - hl), (xg + hw, zc - hl), (xg, zc)]
+            als = [0.0, 0.0, 0.62, 0.62, 0.7, 0.7, 0.7]
+            for (xx, zz), al in zip(pts, als):
+                V.append((xx, y, zz))
+                Cc.append(np.r_[col, 1.0])
+                A.append(al * fade * alpha)
+            Fa += [[off, off + 1, off + 3], [off, off + 3, off + 2], [off + 4, off + 5, off + 6]]
+        self.air.fill(np.array(V, float), np.array(Fa, np.int32), np.array(Cc, float), np.array(A, float))
+
     def frame(self, rec, fx, cam, hero_pos, sim, ag, R_h, vis):
-        """hero_pos: hero centre (m), already in the film layer."""
+        """hero_pos: hero centre (m), already in the film layer (or in the gap)."""
+        for ob in self.sheets:
+            ob.hide_render = False
         a_h, ph, pt = ag
-        a_c = 0.55 * a_h                                                  # the crowd of the film is less agitated than the hero at the surface
+        a_c = 0.55 * a_h                                                  # the film is less agitated than the hero at its surface
         ph_c = 2.0 * math.pi * float(FL.agit_freq(a_c)) * rec["t"]
         tt = rec["t"]
         Rc = R_h * FL.CROWD_SCALE
-        # film molecules
         par = self.f_par
         n = len(self.f_z0)
         H = self.Z_HI - self.Z_LO
         disp = self.V_FILM * (sim - self.SIM_ENTER) * (1.0 + self.f_e)
         z = self.Z_HI - ((self.Z_HI - self.f_z0) + disp) % H
-        P = np.stack([self.x_front(self.f_y, Rc), self.f_y, z], axis=1)
-        P = P + FL.jiggle(par.jph[:n], ph_c, float(FL.agit_amp(a_c)) * 2.0 * Rc)
+        P = np.stack([self.x_front(self.f_y, Rc / FL.CROWD_SCALE), self.f_y, z], axis=1)
+        jg = FL.jiggle(par.jph[:n], ph_c, float(FL.agit_amp(a_c)) * 2.0 * Rc)
+        P = P + jg
         keep = FL.clear_line(P, cam, hero_pos, R_h * 4.6) & (np.linalg.norm(P - hero_pos, axis=1) > R_h * 3.2)
         ii = np.nonzero(keep)[0]
         if len(ii):
@@ -758,30 +792,5 @@ class FillScene:
             FX.set_mesh(self.f_ob, V, Fm, {"col": (Cc, "FLOAT_COLOR")})
         else:
             self.f_ob.hide_render = True
-        self.last_film = dict(P=P[ii], idx=ii, jg=FL.jiggle(par.jph[:n], ph_c, float(FL.agit_amp(a_c)) * 2.0 * Rc)[ii])
-        # air
-        pa = self.a_par
-        na = len(self.a_y)
-        Ha = self.Z_HI + 0.4 - (self.Z_LO - 0.2)
-        za = (self.Z_LO - 0.2) + ((self.a_z0 - (self.Z_LO - 0.2)) + self.V_AIR * (1.0 + self.a_e) * tt) % Ha
-        Pa = np.stack([self.x_surface(self.a_y) + 2.0 * Rc + self.a_gap, self.a_y, za], axis=1)
-        Pa = Pa + FL.jiggle(pa.jph[:na], 2.0 * math.pi * 2.0 * tt, 0.6 * Rc)
-        fade = FL.smoothstep((za - (self.Z_LO - 0.2)) / 0.3) * FL.smoothstep((self.Z_HI + 0.4 - za) / 0.3)
-        keepa = FL.clear_line(Pa, cam, hero_pos, R_h * 4.6) & (fade > 0.05) & (np.linalg.norm(Pa - hero_pos, axis=1) > R_h * 3.0)
-        ia = np.nonzero(keepa)[0]
-        if len(ia):
-            axes = FX.rodrigues(pa.axes[ia], pa.ang0[ia] + pa.spin[ia] * 1.2 * tt)
-            ax = axes[:, :, 0]
-            r = 0.42 * Rc * pa.size[ia] * fade[ia]
-            sv, sf = FX.unit_sphere(1)
-            cen = np.concatenate([Pa[ia] + ax * (0.8 * r)[:, None], Pa[ia] - ax * (0.8 * r)[:, None]])
-            rr = np.concatenate([r, r])
-            m = len(cen)
-            Vv = (sv[None] * rr[:, None, None] + cen[:, None, :]).reshape(-1, 3)
-            Ff = (sf[None] + (np.arange(m) * len(sv))[:, None, None]).reshape(-1, 3)
-            colv = np.broadcast_to(np.array([0.50, 0.68, 0.90, 1.0]), (m * len(sv), 4)).copy()
-            self.a_ob.hide_render = False
-            FX.set_mesh(self.a_ob, Vv, Ff, {"col": (colv, "FLOAT_COLOR")})
-        else:
-            self.a_ob.hide_render = True
-        self.last_air = dict(P=Pa[ia], idx=ia, jg=FL.jiggle(pa.jph[:na], 2.0 * math.pi * 2.0 * tt, 0.6 * Rc)[ia])
+        self.last_film = dict(P=P[ii], idx=ii, jg=jg[ii])
+        self.arrows(tt, 1.0)

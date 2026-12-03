@@ -320,6 +320,8 @@ def set_camera(rec):
     cam.data.shift_y = rec["shift"]
     c0, c1 = BP.clip_for(rec["dist"])
     cam.data.clip_start, cam.data.clip_end = min(c0, 0.5), c1     # never clip the road under the street camera
+    if rec.get("fx", {}).get("fillfilm"):                          # fill close-up: the near clip plane is the cut plane of the sheet
+        cam.data.clip_start = max(rec["dist"] - FF.FL.FILL_CUT, 0.05)
 
 
 def track_trail(ob, name, sim, length_m, radius, cam, lift_fn):
@@ -1209,14 +1211,10 @@ def snapshot_v3(rec, FFX):
     if fx.get("fillfilm") and getattr(FFX, "fill_scene", None) is not None and hasattr(FFX.fill_scene, "last_film"):
         s = FFX.fill_scene.last_film
         R = FL.ZONE_R[fx["hero"]]["tower_fill"]
-        hp = hp + np.array([FFX.fill_scene.x_front(hp[1], R) - hp[0], 0.0, 0.0])
+        hp = hp + FFX.fill_scene.hero_shift(fx, hp, R)
         sy = FFX.fill_scene
         bad = int(np.sum((s["P"][:, 1] < sy.y_lo - 0.05) | (s["P"][:, 1] > sy.y_hi + 0.05) | (s["P"][:, 2] < sy.Z_LO - 0.12) | (s["P"][:, 2] > sy.Z_HI + 0.12)))
-        if fx["shot"] == "fill2":       # the hero has left the film: its stream is the air that rises through the sheets
-            sa = FFX.fill_scene.last_air
-            out["air"] = dict(P=sa["P"], jg=sa["jg"], idx=sa["idx"], hero=hp, tan=tg, diam=2.0 * FL.H2O_EXT * R * FL.CROWD_SCALE, out=0)
-        else:
-            out["film"] = dict(P=s["P"], jg=s["jg"], idx=s["idx"], hero=hp, tan=tg, diam=2.0 * FL.H2O_EXT * R * FL.CROWD_SCALE, out=bad)
+        out["film"] = dict(P=s["P"], jg=s["jg"], idx=s["idx"], hero=hp, tan=tg, diam=2.0 * FL.H2O_EXT * R * FL.CROWD_SCALE, out=bad)
     elif fx.get("cond") and getattr(FFX, "cond_scene", None) is not None and hasattr(FFX.cond_scene, "last_steam"):
         s = FFX.cond_scene.last_steam
         c = FL.COND

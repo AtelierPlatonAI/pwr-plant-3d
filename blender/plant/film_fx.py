@@ -266,9 +266,11 @@ class FilmFX:
             for nm in ("tower_fill_modules", "tower_spray_cones", "tower_nozzles", "tower_mains_laterals", "tower_eliminators", "tower_rain", "tower_supports", "tower_risers"):
                 if D.get(nm) is not None:
                     self.hide(D[nm])
-            for nm in ("tower_fill_insert_neighbors", "fill_insert_plates", "fill_insert_sheet_18", "fill_insert_sheet_19"):
+            # the close-up draws its own flat sheet (FillScene): none of the real insert is shown
+            for nm in ("tower_fill_insert_neighbors", "fill_insert_plates", "fill_insert_sheet_18", "fill_insert_sheet_19", "fill_insert_sheet_20",
+                       "fill_insert_film", "fill_insert_drops"):
                 if D.get(nm) is not None:
-                    self.ghostify(D[nm], weak=True)
+                    self.hide(D[nm])
         elif mode == "cfd_vessel":
             for ob in self.base_objects():
                 if ob.name in VESSEL_PARTS:
@@ -427,7 +429,7 @@ class FilmFX:
                 from film_scenes import FillScene
                 self.fill_scene = FillScene(self)
             p0 = np.array(tr.pos(sim))
-            shift = np.array([self.fill_scene.x_front(p0[1], R) - p0[0], 0.0, 0.0])
+            shift = self.fill_scene.hero_shift(fx, p0, R)
             hero_pos = hero_pos + shift
         ring_t = fx["tt"] if fx["u"] < 0.5 and fx["shot"] in ("prim_b1", "sec_b1", "cool_b1", "prim_b2") else None
         # a molecule at its true size is tiny in the wide views: a thin ring stays on it as a locator (never a line along its path)

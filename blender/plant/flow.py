@@ -403,3 +403,34 @@ def condenser_lattice(od=None):
     x_east = c["lane"] / 2 + pts[:, 0]
     z = c["bundle_top"] + pts[:, 1] - tube / 2
     return np.concatenate([c["xc"] + x_east, c["xc"] - x_east]), np.concatenate([z, z])
+
+
+# ---------------------------------------------------------------------------
+# Fill close-up (spec section 7, revised): one fill sheet seen from the side, in cut. Symbolic choices (documented in the check report):
+# the sheet is drawn flat (its 2 cm flutes are not resolved at the molecule size), the gap to the next sheet is 0.62 m so that the air arrows read.
+# ---------------------------------------------------------------------------
+FILL_GAP = 0.62           # distance between the front face of the film sheet and the next sheet (m)
+FILL_CUT = 0.30           # the near clip plane lies this far in front of the hero plane (m); no molecule is drawn in front of it plus a margin
+FILL_STANDOFF = 0.05      # the film molecules float this far in front of the sheet face (m): their hydrogens never touch the slab
+FILL_DETACH = 0.20        # sideways move of the hero from the film surface into the gap when it evaporates (m)
+FILL_Z_LO, FILL_Z_HI = 7.2, 9.8
+
+
+def fill_layout(TR):
+    """Geometry of the fill close-up from the track of m3: hero plane y, front face of the sheet, x of the film layer, middle of the gap."""
+    tr = TR["m3"]
+    seg = next(sg for sg in tr.segments if sg["name"] == "tower_fill")
+    p = np.asarray(tr.pos(float(seg["t_enter_s"])), float)
+    R = ZONE_R["m3"]["tower_fill"]
+    x_front = float(p[0])                         # centre of the film molecules (and of the hero while it sits on the film)
+    x_sheet = x_front - 1.1 * R - FILL_STANDOFF   # front face of the sheet
+    return dict(y_c=float(p[1]), x_front=x_front, x_sheet=x_sheet, x_gap=x_sheet + 0.46, x_next=x_sheet + FILL_GAP,
+                sim_enter=float(seg["t_enter_s"]))
+
+
+def fill_detach(shot, tt):
+    """Sideways offset of the hero from the film layer (m): zero on the film (shot 'fill'), then it leaves the surface during the first second of 'fill2'."""
+    if shot != "fill2":
+        return 0.0
+    u = min(max((tt - 0.1) / 0.8, 0.0), 1.0)
+    return FILL_DETACH * u * u * (3.0 - 2.0 * u)

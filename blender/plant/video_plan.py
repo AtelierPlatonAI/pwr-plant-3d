@@ -84,6 +84,9 @@ S_EVAP = float(TR["m3"].events["evaporation"])              # m3 leaves the fill
 S_PLUME0 = _seg_t("m3", "plume")
 S_FILL0 = _seg_t("m3", "tower_fill")
 S_FILL2 = float(TR["m3"].t_at_s(TR["m3"].s_at(S_EVAP) + 0.62))      # 0.62 m of the exit path above the film
+FILL_LAY = FL.fill_layout(TR)
+FILL_TGT = (FILL_LAY["x_sheet"] + 0.32, FILL_LAY["y_c"], 8.45)            # camera target of the fill close-up: sheet on the left, gap in the middle
+FILL_TGT2 = (FILL_LAY["x_sheet"] + 0.32, FILL_LAY["y_c"], 8.72)
 HP_CTR = (75.35, 0.0, 12.62)
 HP_VIEW = (76.3, 0.0, 12.62)         # hp camera target: the stage rows of the shot and the bare shaft end with the rotation cue
 TOWER_AXIS = (330.0, 170.0)
@@ -178,10 +181,10 @@ SHOTS = [
         R(9.2, None, -75, 40.0, 260.0, 35, lead=25.0, gain=1.6, rk=0.07)]),
     dict(name="fill", dur=2.8, scale="B", prof="fill", look=0.17, cut=True, hero="m3", sim=(161.0, S_EVAP), hud=True, ffade=True,
          fx=dict(kind="crowd", hero="m3", dens=1.0, pipe="fill", world="fillz", fillfilm=True), rows=[
-        R(0.0, (338.15, 133.3, 8.45), -10, 5.0, 1.8, 35, gain=4.0, rk=0.07), R(2.8, (338.15, 133.3, 8.45), -4, 5.0, 1.75, 35, gain=4.0, rk=0.07)]),
+        R(0.0, FILL_TGT, -90, 0.0, 4.9, 85, gain=4.0, rk=0.07), R(2.8, FILL_TGT, -90, 0.0, 4.9, 85, gain=4.0, rk=0.07)]),
     dict(name="fill2", dur=1.4, scale="B", prof="fill", look=0.17, cut=True, hero="m3", sim=(S_EVAP, S_FILL2), hud=True,
          fx=dict(kind="crowd", hero="m3", dens=1.0, pipe="fill", world="fillz", fillfilm=True), rows=[
-        R(0.0, (338.15, 133.3, 8.45), -4, 5.0, 1.75, 35, gain=4.0, rk=0.07), R(1.4, (338.15, 133.3, 8.72), 2, 6.0, 1.75, 35, gain=4.0, rk=0.07)]),
+        R(0.0, FILL_TGT, -90, 0.0, 4.9, 85, gain=4.0, rk=0.07), R(1.4, FILL_TGT2, -90, 0.0, 4.9, 85, gain=4.0, rk=0.07)]),
     dict(name="cfd_tower", dur=7.6, scale="C", prof="tower", look=1.0, cut=True, hero="m3", sim=(S_EVAP, S_PLUME0), hud=True, fx=dict(kind="cfd", zone="tower"), rows=[
         R(0.0, TOWER_CENTER, -80.0, 24.0, 440.0, 35, rk=0.07), R(7.6, TOWER_CENTER, -112.0, 28.0, 440.0, 35, rk=0.07)]),
     dict(name="cool_b2", dur=5.0, scale="B", prof="plume", look=1.0, cut=True, hero="m3", sim=(S_PLUME0, 290.0), hud=True,
@@ -681,6 +684,8 @@ LEADERS = [
     dict(key="cond_steam", text="steam from the turbine", shot="condenser", a=0.6, b=3.0, col="secondary", tip=lambda tt: np.asarray(COND_TIPS["steam"]), dx=120, dy=-150),
     dict(key="cond_tubes", text="cold water tubes", shot="condenser", a=3.4, b=5.4, col="cooling", tip=lambda tt: np.asarray(COND_TIPS["tubes"]), dx=-120, dy=-60),
     dict(key="cond_liq", text="liquid water", shot="condenser", a=6.2, b=7.2, col="secondary", tip=lambda tt: np.asarray(COND_TIPS["liquid"]), dx=120, dy=90),
+    dict(key="fill_film", text="water film flowing down", shot="fill", a=0.2, b=2.4, col="cooling", tip=lambda tt: np.array([FILL_LAY["x_front"], FILL_LAY["y_c"] + 0.05, 8.15]), dx=150, dy=60),
+    dict(key="fill_air", text="air rising", shot="fill", a=0.8, b=2.7, col="cooling", tip=lambda tt: np.array([FILL_LAY["x_gap"], FILL_LAY["y_c"] + 0.02, 8.75]), dx=70, dy=-70),
     dict(key="tower", text="Cooling tower: the water cools by evaporating", shot="wide3", a=0.8, b=4.0, col="cooling", tip=lambda tt: np.asarray(TOWER_CENTER) * np.array([1, 1, 0.55]), dx=-300, dy=-120),
 ]
 def _cond_tube_tip():
@@ -994,7 +999,7 @@ def make_rec(f, seg, shot, clock, owners):
         roll=round(ROLL_MAX * min(ramp(t, fa - 1.0, fa - 0.1), 1.0 - ramp(t, fb - 0.5, fb + 0.4)), 3) if fa - 1.0 <= t <= fb + 0.4 else 0.0,
         exposure=round(0.7 * (1.0 - ramp(t, 4.0, 7.0)), 3) if shot["name"] in ("street", "rise") else 0.0,
         samples=40 if shot["name"] in ("fill", "fill2") else 0,
-        ffade=round(min(ramp(t, shot["t0"], shot["t0"] + 0.3), 1.0 - ramp(t, shot["t1"] - 0.3, shot["t1"])), 4) if shot.get("ffade") else 0.0,
+        ffade=1.0 if shot["name"] in ("fill", "fill2") else 0.0,           # the close-up draws its own flat sheet: the real insert is gone (hidden by the fade logic)
         mols=mol_states(t) if shot["scale"] != "A" or shot["name"] in ("wide1", "wide2", "wide3", "final") else [],
         rotor=round(float(ROT[f]), 5), drift=round(0.04 * t, 4), shadows=120.0 if t < 4.6 else 0.0, pulse=None,
         fission=round((t - fa) / (fb - fa), 4) if fa - 0.3 <= t <= fb + 0.3 else -1.0,
@@ -1026,6 +1031,17 @@ def make_rec(f, seg, shot, clock, owners):
             if pr_ is not None:
                 rec["tag"] = dict(x=round((pr_[0] * 0.5 + 0.5) * W, 1), y=round((0.5 - pr_[1] * 0.5) * H, 1), T=st_["T_new"], a=round(st_["tag_a"], 4),
                                   dx=130, dy=-150)
+    if shot["name"] in ("fill", "fill2"):
+        # temperature tag of the hero on the film (then in the gap): the value follows the 1D track of m3
+        sim_h = sim_of_video("m3", t)
+        p_h = np.asarray(TR["m3"].pos(sim_h), float).copy()
+        tt_h = t - shot["t0"]
+        p_h[0] = FILL_LAY["x_front"] + FL.fill_detach(shot["name"], tt_h)
+        pr_h = project(pos, tgt, lens, shift, p_h)
+        a_h = smoothstep((tt_h - 0.25) / 0.5) if shot["name"] == "fill" else 1.0 - smoothstep((tt_h - (shot["dur"] - 0.3)) / 0.3)
+        if pr_h is not None and a_h > 0.004:
+            rec["tag"] = dict(x=round((pr_h[0] * 0.5 + 0.5) * W, 1), y=round((0.5 - pr_h[1] * 0.5) * H, 1), T=round(float(TR["m3"].temp_at(sim_h)), 1), a=round(a_h, 4),
+                              dx=130, dy=-110)
     h = shot.get("hero")
     if h and rec["fx"]["kind"] in ("crowd", "sub", "cfd"):
         dt = 1.0 / 30.0
