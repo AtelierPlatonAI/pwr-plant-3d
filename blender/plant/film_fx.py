@@ -14,6 +14,7 @@ import numpy as np
 from mathutils import Vector
 
 import common as C
+import flow as FL
 import fx as FX
 
 HEAT = FX.lin(FX.HEAT)
@@ -23,14 +24,7 @@ PELLET_RAMP = [(1253.0, "#FFF6D8"), (1030.0, "#FFD27A"), (800.0, "#F4A261"), (64
 VESSEL_PARTS = ("barrel", "cherenkov", "fuel", "fuel_nozzles", "guide_tubes", "head", "lower_core_plate", "lower_support",
                 "outlet_insert", "upper_core_plate", "upper_support", "vessel")
 TOWER_KEEP = ("tower_shell_kept", "tower_shell_removable")
-# inner radius (m) of the flow volume per molecule segment: the crowd lives in the half of it facing away from the camera (cut-away)
-RAD = {
-    "m1": {"core": 0.0, "upper_plenum": 0.0, "outlet_nozzle": 0.37, "hot_leg": 0.37, "sg_inlet_plenum": 0.0, "sg_tubes": 0.0},
-    "m2": {"sg_bundle": 1.3, "sg_separators": 1.2, "sg_dryers": 1.2, "sg_steam_outlet": 0.5, "main_steam_line": 0.38, "steam_valves": 0.38,
-           "hp_turbine": 0.0, "crossunder": 0.7, "msr": 0.0, "crossover": 1.1, "lp_turbine": 0.0, "condenser_shell": 1.6},
-    "m3": {"condenser_tube": 0.0, "cw_outlet_box": 1.0, "cw_return_pipe": 1.0, "tower_riser": 0.9, "tower_distribution": 0.7, "tower_spray": 0.0,
-           "tower_fill": 0.0, "tower_air": 0.0, "plume": 0.0},
-}
+RAD = FL.ZONE_RAD            # inner radius (m) of the flow volume per molecule segment (0 where the segment is an equipment without a crowd volume)
 
 
 def smooth(x):
@@ -82,63 +76,40 @@ def ghost_material(name="v2_ghost", strength=0.5, lo=0.06, hi=0.55, color="#9FC3
     return m
 
 
-class TrackCrowd:
-    """Crowd of dimmer molecules around the hero, flowing along the molecule track inside the local pipe (half-pipe facing away from the
-    camera: the cut-away). Low-discrepancy sequences give an even spread, the positions are a function of time only."""
+class FlowCrowd:
+    """Crowd of H2O molecules of the same flow as the hero, on a molecule track (spec v3 R1, R2, R3, R5).
 
-    def __init__(self, tag, n_max=260, seed=3):
-        k = np.arange(1, n_max + 1)
-        self.u0 = (k * 0.6180339887) % 1.0
-        self.rho = (k * 0.7548776662) % 1.0
-        self.phi = ((k * 0.5698402910) % 1.0 - 0.5) * math.pi
-        self.rel = ((k * 0.3247179572) % 1.0 - 0.5) * 2.0
-        rng = np.random.default_rng(seed)
-        self.axes = FX.random_axes(rng, n_max)
-        self.ang0 = rng.uniform(0, 2 * np.pi, n_max)
-        self.spin = rng.uniform(0.4, 1.4, n_max)
-        self.size = rng.uniform(0.9, 1.1, n_max)
+    Each molecule follows the hero's own trajectory with a time offset (so it moves at the local 1D speed in every segment), a speed spread of
+    +-10 %, a slow lateral wander and the jiggle of its agitation. It lives in the half of the fluid volume facing away from the camera
+    (the cut-away), strictly inside the inner wall (full molecule extent plus jiggle). The positions come from flow.track_crowd, the same code
+    as the checks."""
+
+    def __init__(self, tag, n_max=700, seed=3):
+        self.par = FL.Particles(n_max, seed)
         self.ob = FX.new_object(f"crowd_{tag}", FX.fx_collection(), FX.molecule_material(f"h2o_crowd_{tag}", emit=0.27, rough=0.55))
         self.n_max = n_max
         self.last = None
 
-    def update(self, track, s_hero, hero_pos, length, r_pipe, dens, t, R_h, cam, vh, fade=1.0, fast=1.0, rad_fn=None):
+    def update(self, track, sim, sref, w_tau, R_h, dens, hero_pos, cam, ag, t, rad_fn, fade=1.0, lum=0.2):
         n = int(self.n_max * dens)
+        self.last = None
         if n < 3 or fade <= 0.004:
             self.ob.hide_render = True
             return
-        idx = np.arange(n)
-        W = length
-        drift = self.rel[idx] * 0.28 * max(vh, 0.05) * fast / W
-        s = s_hero + W * (((self.u0[idx] + drift * t) % 1.0) - 0.5)
-        s = np.clip(s, 0.0, track.s[-1])
-        P = np.stack([np.interp(s, track.s, track.xyz[:, k]) for k in range(3)], axis=1)
-        d = 0.15
-        Pa = np.stack([np.interp(np.clip(s + d, 0, track.s[-1]), track.s, track.xyz[:, k]) for k in range(3)], axis=1)
-        Pb = np.stack([np.interp(np.clip(s - d, 0, track.s[-1]), track.s, track.xyz[:, k]) for k in range(3)], axis=1)
-        tg = Pa - Pb
-        tg /= np.maximum(np.linalg.norm(tg, axis=1, keepdims=True), 1e-9)
-        v = np.asarray(hero_pos, float) - np.asarray(cam, float)
-        v /= np.linalg.norm(v)
-        e1 = v[None, :] - (tg @ v)[:, None] * tg                       # view direction projected on the cross-section
-        nrm = np.linalg.norm(e1, axis=1, keepdims=True)
-        e1 = np.where(nrm > 1e-4, e1 / np.maximum(nrm, 1e-9), np.cross(tg, [0, 0, 1.0]))
-        e2 = np.cross(tg, e1)
-        # strictly inside the fluid volume of the segment the molecule is in: distance to the axis <= 0.8 x inner radius (molecule radius included)
-        rl_s = rad_fn(s) if rad_fn is not None else np.full(n, r_pipe)
-        mol_r = 0.8 * R_h * 1.1
-        r_max = np.minimum(0.8 * rl_s, 0.93 * rl_s - mol_r)
-        r = np.maximum(r_max, 0.0) * np.sqrt(self.rho[idx])
-        off = r[:, None] * (np.cos(self.phi[idx])[:, None] * e1 + np.sin(self.phi[idx])[:, None] * e2)
-        P = P + off
-        keep = FX.clear_line_of_sight(P, cam, hero_pos, R_h * 4.8) & (np.linalg.norm(P - hero_pos, axis=1) > R_h * 5.5) & (r_max > 0.15)
+        a, ph, pt = ag
+        cr = FL.track_crowd(self.par, n, track, sim, sref, w_tau, rad_fn, R_h, cam, hero_pos, a, ph, t)
+        P = cr["P"]
+        R_c = cr["R_c"]
+        keep = cr["ok"] & FL.clear_line(P, cam, hero_pos, R_h * 4.8) & (np.linalg.norm(P - hero_pos, axis=1) > R_h * 5.5)
         ii = np.nonzero(keep)[0]
-        self.last = dict(P=P[ii], C=P[ii] - off[ii], s=s[ii], rl=rl_s[ii], mol_r=mol_r)       # kept for the automatic crowd check
+        self.last = dict(P=P[ii], C=cr["C"][ii], s=cr["s"][ii], rl=cr["rl"][ii], mol_r=cr["R_c"] * FL.H2O_EXT, jig=cr["jig"][ii], R_c=R_c, margin=cr["margin"])
         if len(ii) == 0:
             self.ob.hide_render = True
             return
         self.ob.hide_render = False
-        R = FX.rodrigues(self.axes[idx][ii], self.ang0[idx][ii] + self.spin[idx][ii] * t * 0.9)
-        V, F, Cc = FX.molecule_mesh(P[ii], 0.8 * R_h * self.size[idx][ii] * fade, R, 0.2, subdiv=2, sides=8)
+        par = self.par
+        R = FX.rodrigues(par.axes[ii], par.ang0[ii] + par.spin[ii] * 0.9 * pt)
+        V, F, Cc = FX.molecule_mesh(P[ii], R_c * par.size[ii] * fade, R, lum, subdiv=2, sides=8)
         FX.set_mesh(self.ob, V, F, {"col": (Cc, "FLOAT_COLOR")})
 
 
@@ -149,9 +120,8 @@ class FilmFX:
         self.TR = A.TRACKS
         self.col = FX.fx_collection()
         self.heroes = {n: FX.Hero(n) for n in ("m1", "m2", "m3")}
-        self.crowd = TrackCrowd("track")
-        self.waves = FX.Layer("v2_waves", strength=3.2, col=self.col)
-        self.waves_core = FX.Layer("v2_waves_core", strength=6.0, col=self.col)
+        self.crowd = FlowCrowd("track")
+        self.hero_jph = {n: np.random.default_rng(40 + i).uniform(0, 2 * math.pi, (1, 3, 3)) for i, n in enumerate(("m1", "m2", "m3"))}
         self.loops = None
         self.ghost = ghost_material()
         self.ghost_weak = ghost_material("v2_ghost_weak", 0.15, 0.01, 0.14)
@@ -228,6 +198,11 @@ class FilmFX:
             for nm in ("hall_frame", "bridge_crane", "deck_columns_rails", "hall_exterior_equipment", "turbine_pedestal"):
                 if D.get(nm) is not None:
                     self.hide(D[nm])
+            if mode == "hall":
+                # the pipes that hold the molecule read as glass: the molecule and its crowd are seen INSIDE the real pipe (R2, R4)
+                for nm in ("steam_piping", "msr_shells", "msr_nozzles", "msr_chevron_plates"):
+                    if D.get(nm) is not None:
+                        self.ghostify(D[nm], strong=(nm == "steam_piping"))
             if mode == "cond":
                 for nm in os.environ.get("HIDE_EXTRA", "").split(","):
                     if nm and D.get(nm) is not None:
@@ -298,38 +273,6 @@ class FilmFX:
     def fh(self, rec):
         return rec["kdist"] * 36.0 / rec["lens"]
 
-    def hall_aids(self, rec, cam, hero, tr, s_h, fh):
-        """Top views of the hall: a clean lit path of the circuit around the hero (smoothed track) and a local glass sleeve around the hero, so that it
-        reads as inside the pipe. The sleeve is a magnified section of the pipe (the real pipe is far thinner than the hero at this scale)."""
-        if getattr(self, "path_layer", None) is None:
-            self.path_layer = FX.Layer("v2_track_path", strength=3.6, col=self.col)
-            self.sleeve = FX.Layer("v2_glass_sleeve", strength=1.6, col=self.col)
-        lens = rec["lens"]
-        n = 260
-        half = 2.4 * fh
-        ss_ = np.clip(np.linspace(s_h - half, s_h + half, n), 0.0, tr.s[-1])
-        Q = np.stack([np.interp(ss_, tr.s, tr.xyz[:, k]) for k in range(3)], axis=1)
-        sig = max((0.16 if self.mode == "cond" else 0.07) * fh / (2 * half / n), 1.0)                      # smoothing in samples: rounds the small wiggles, keeps the real bends
-        kx = np.arange(-int(3 * sig), int(3 * sig) + 1)
-        ker = np.exp(-0.5 * (kx / sig) ** 2)
-        ker /= ker.sum()
-        pad = int(3 * sig)
-        Qs = np.stack([np.convolve(np.pad(Q[:, k], pad, mode="edge"), ker, mode="valid") for k in range(3)], axis=1)
-        d = np.linalg.norm(Qs - cam[None, :], axis=1)
-        wpp = d * (FX.SENSOR_H / 2.0 / lens) / (FX.FRAME_H / 2.0)
-        al = np.exp(-(((ss_ - s_h) / ((0.3 if self.mode == "cond" else 1.3) * fh)) ** 2))
-        V, F, Cc, A = FX.tube_mesh(Qs, 0.5 * 7.0 * wpp, 8, color=FX.lin("#FFD38A"), alpha=al)
-        self.path_layer.fill(V, F, Cc, A * 0.9)
-        # glass sleeve around the hero: radius 2.6 hero radii, length +-9 radii, fade to 0 at both ends
-        R_h = 0.015 * fh
-        r_s = 2.3 * R_h
-        m = 40
-        s2 = np.clip(np.linspace(s_h - 9 * R_h, s_h + 9 * R_h, m), 0.0, tr.s[-1])
-        P2 = np.stack([np.interp(s2, ss_, Qs[:, k]) for k in range(3)], axis=1)
-        fade = np.sin(np.linspace(0.0, np.pi, m)) ** 1.5
-        V2, F2, C2, A2 = FX.tube_mesh(P2, r_s, 20, color=FX.lin("#CFEAF7"), alpha=fade)
-        self.sleeve.fill(V2, F2, C2, A2 * 0.11)
-
     def rad_at_s(self, name, s):
         """Inner radius of the flow volume at arclength s (array) of the molecule track (0 where the segment is an equipment, not a pipe)."""
         tr = self.TR[name]
@@ -342,7 +285,14 @@ class FilmFX:
         tr = self.TR[name]
         return RAD[name].get(tr.segments[tr.seg_at(sim)]["name"], 0.0)
 
-    def draw_heroes(self, rec, cam, only=None, scale_k=0.0108, ring_t=None, cap=True, lift=0.0):
+    def hero_jiggle(self, name, R, ag):
+        """Offset (m) of the hero from its mean position: the jiggle of its agitation (smooth, band limited)."""
+        a, ph, _pt = ag
+        return FL.jiggle(self.hero_jph[name], ph, float(FL.agit_amp(a)) * 2.0 * R)[0]
+
+    def draw_heroes(self, rec, cam, only=None, scale_k=0.0108, ring_t=None, cap=True, lift=0.0, R_world=None, ag=None, ring_const=0.0):
+        """Heroes. R_world (m) is the fixed world size of the molecule of the zone (R3); without it the hero is a beacon of fixed screen size
+        (wide shots: the 'we are here' marker). ag = (a, jiggle phase, tumble phase) of the agitation (R5)."""
         fh = self.fh(rec)
         for m in rec["mols"]:
             if only and m["id"] not in only:
@@ -353,24 +303,27 @@ class FilmFX:
             vis = m["vis"] * m.get("born", 1.0)
             if vis <= 0.004:
                 continue
-            k = scale_k * (0.55 if m.get("lap") else 1.0)
-            R = k * fh
-            rl = self.seg_radius(m["id"], sim) if cap and not m.get("lap") else 0.0
-            if rl > 0.0:
-                R = min(R, 0.29 * rl)
-            if lift > 0.0:            # a small shift toward the camera (in radii of the hero): stays inside the glass sleeve, visible above the pipe wall
-                u_c = cam - pos
-                pos = pos + u_c / max(np.linalg.norm(u_c), 1e-9) * lift * R
+            if R_world is not None:
+                R = R_world
+            else:
+                R = scale_k * fh * (0.55 if m.get("lap") else 1.0)
+                rl = self.seg_radius(m["id"], sim) if cap and not m.get("lap") else 0.0
+                if rl > 0.0:
+                    R = min(R, 0.29 * rl)
+            t_rot = rec["t"]
+            if ag is not None:
+                pos = pos + self.hero_jiggle(m["id"], R, ag)
+                t_rot = ag[2]
             halo_r = max(3.0 * R, 0.02 * fh)
-            ring = 0.0
-            ring_r, ring_w = 4.0 * R, None
+            ring = ring_const * vis
+            ring_r, ring_w = max(4.0 * R, 0.025 * fh), max(0.12 * R, 0.0012 * fh)
             if ring_t is not None:
                 tt = ring_t
                 ring = min(smooth(tt / 0.3), 1.0 - smooth((tt - 1.4) / 0.5)) if 0 <= tt < 2.0 else 0.0
                 ring_r = max(4.0 * R, 0.03 * fh)
                 ring_w = max(0.12 * R, 0.0012 * fh)
             h = self.heroes[m["id"]]
-            h.update(pos, R * min(1.0, vis * 1.5), tr.temp_at(sim), cam, t=rec["t"], ring=ring, halo=vis, halo_scale=halo_r / R,
+            h.update(pos, R * min(1.0, vis * 1.5), tr.temp_at(sim), cam, t=t_rot, ring=ring, halo=vis, halo_scale=halo_r / R,
                      ring_lift=1.0, ring_scale=ring_r / R, ring_w=ring_w)
 
     # ------------------------------------------------------------------
@@ -399,47 +352,15 @@ class FilmFX:
         m = ms[0]
         tr = self.TR[hero]
         sim = m["sim"]
-        hero_pos = np.array(tr.pos(sim))
-        fh = self.fh(rec)
-        rl = self.seg_radius(hero, sim)
-        R = 0.0108 * fh
-        if rl > 0:
-            R = min(R, 0.29 * rl)
-        big = fx.get("world") in ("hall", "cond") or fh >= 100.0        # top views of the turbine hall: the hero is a beacon larger than the pipe, the circuit is drawn as a lit path
-        self.draw_heroes(rec, cam, only=(hero,), ring_t=fx["tt"] if fx["u"] < 0.5 and fx["shot"] in ("prim_b1", "sec_b1", "cool_b1", "prim_b2") else None,
-                         scale_k=0.015 if big else 0.0108, cap=not big, lift=0.9 if big else 0.0)
-        if big:
-            self.hall_aids(rec, cam, hero, tr, tr.s_at(sim), fh)
+        R = fx["R"]
+        ag = fx["ag"]["hero"]
+        hero_pos = np.array(tr.pos(sim)) + self.hero_jiggle(hero, R, ag)
+        ring_t = fx["tt"] if fx["u"] < 0.5 and fx["shot"] in ("prim_b1", "sec_b1", "cool_b1", "prim_b2") else None
+        # a molecule at its true size is tiny in the wide views: a thin ring stays on it as a locator (never a line along its path)
+        self.draw_heroes(rec, cam, only=(hero,), ring_t=ring_t, R_world=R, ag=ag, ring_const=0.85 if R < 0.006 * self.fh(rec) else 0.0)
         self.crowd.last = None
-        if rl >= 0.25 and fx.get("pipe") not in ("core", "fill", "plume") and fx.get("dens", 1.0) > 0 and not big:
-            s_h = tr.s_at(sim)
-            length = max(2.0 * fh, 1.0)
-            self.crowd.update(tr, s_h, hero_pos, length, rl, fx.get("dens", 1.0), rec["t"], R, cam, fx.get("vh", 1.0), fade=m["vis"],
-                              fast=3.0 if fx.get("dens", 1.0) < 0.6 else 1.0, rad_fn=lambda ss_: self.rad_at_s(hero, ss_))
-
-    # --- waves --------------------------------------------------------
-    def front_lines(self, point_fn, s_vals, z0, z1, alpha_fn, cam, lens, tgt, curve=0.0, px=12.0, n=18):
-        """Long gently curved wavefronts across the frame: point_fn(s, z) -> world point. Returns the ribbon parts (soft body + bright core)."""
-        wpx = FX.wpp(tgt, cam, lens)
-        body, core = [], []
-        zz = np.linspace(z0, z1, n)
-        zc = 0.5 * (z0 + z1)
-        for s in s_vals:
-            a = alpha_fn(s)
-            if a < 0.02:
-                continue
-            pts = np.array([point_fn(s + curve * (z - zc) ** 2, z) for z in zz])
-            env = np.sin(np.linspace(0, np.pi, n)) ** 0.8
-            body.append((pts, px * wpx, a * env))
-            core.append((pts, 0.22 * px * wpx, a * env))
-        return body, core
-
-    def draw_fronts(self, body, core, cam):
-        for layer, parts in ((self.waves, body), (self.waves_core, core)):
-            if parts:
-                layer.fill(*FX.ribbons([p[0] for p in parts], [p[1] for p in parts], [p[2] for p in parts], HEAT, cam, lift=0.0004))
-            else:
-                layer.hide()
+        if fx.get("dens", 1.0) > 0:
+            self.crowd.update(tr, sim, fx["sref"], fx["wt"], R, fx.get("dens", 1.0), hero_pos, cam, ag, rec["t"], lambda ss_: self.rad_at_s(hero, ss_), fade=m["vis"])
 
     # --- rod frame ----------------------------------------------------
     def rod_frame(self):
@@ -448,35 +369,8 @@ class FilmFX:
             self.cache["fm"] = fm
         return self.cache["fm"]
 
-    def cut_waves(self, rec, cam, t, intensity=1.0, z_span=0.075):
-        fm = self.rod_frame()
-        P_ = 0.0125984
-        tgt = np.array(rec["tgt"])
-        lens = rec["lens"]
-        cut_c = np.array([-0.5 * P_, -0.5 * P_, 0.0])
-        tvec = np.array([-1.0, 1.0, 0.0]) / math.sqrt(2)
-        fhh = self.fh(rec)
-        lam = 0.12 * fhh
-        sp = 0.10 * fhh
-        z_loc = np.array(fm.inverted() @ Vector(tgt))[2]
-        z0, z1 = z_loc - 0.58 * fhh, z_loc + 0.58 * fhh
-        body, core = [], []
-        for side in (1, -1):
-            ph = (t * sp) % lam
-            s_vals = [ph + j * lam for j in range(5)]
-
-            def pf(s, z, side=side):
-                return np.array(fm @ Vector(cut_c + tvec * side * s + np.array([0, 0, z])))
-
-            def al(s):
-                return intensity * smooth(s / (0.9 * lam)) * (1 - smooth((s - 3.4 * lam) / (1.4 * lam)))
-            b, c_ = self.front_lines(pf, s_vals, z0, z1, al, cam, lens, tgt, curve=side * 0.36 / max(fhh, 1e-6), px=34.0)
-            body += b
-            core += c_
-        self.draw_fronts(body, core, cam)
-
     def k_fuelctx(self, rec, fx, cam):
-        self.cut_waves(rec, cam, rec["t"], 0.75)
+        pass
 
     # --- subchannel ---------------------------------------------------
     def k_sub(self, rec, fx, cam):
@@ -563,7 +457,6 @@ class FilmFX:
         h = self.heroes["m1"]
         ring = min(smooth((fx["tt"] - 0.2) / 0.3), 1.0 - smooth((fx["tt"] - 1.6) / 0.5)) * 0.9
         h.update(hero_pos, R_h, tr.temp_at(m["sim"]), cam, t=rec["t"], ring=ring, halo=1.0, ring_lift=4.0)
-        self.cut_waves(rec, cam, rec["t"], 0.7)
 
     # --- fuel rod 1D --------------------------------------------------
     def k_fuel1d(self, rec, fx, cam):
@@ -881,36 +774,6 @@ def _relay_draw(F, rec, fx, cam):
     else:
         h_out.update(c["hero_out"], R_h * (1.0 - 0.15 * smooth((u - 0.3) / 0.3)), to, cam, t=t + 0.7, ring=0.0, halo=cool * (1.0 - 0.6 * smooth((u - 0.5) / 0.4)), ring_lift=4.0)
         h_in.update(c["hero_in"], R_h * max(old_in_vis, 1e-3), ti, cam, t=t, ring=0.9 * old_in_vis * (1 - smooth((tt - 4.6) / 0.6)), halo=old_in_vis, ring_lift=4.0)
-    # heat waves: fronts crossing the wall, from the hot side to the cold side, 3 to 4 at a time
-    tgt = np.array(rec["tgt"])
-    lens = rec["lens"]
-    fhh = F.fh(rec)
-    P = c["P"]
-    r_o = c["r_o"]
-    lam = 0.0034 * 1.9
-    if which == 1:
-        x_a, x_b = -0.0045, r_o + 0.0052
-    else:
-        x_a, x_b = -(r_o + 0.0052), 0.0045
-    span = x_b - x_a
-    env_t = smooth((u - 0.06) / 0.12) * (1 - smooth((u - 0.88) / 0.1))
-    ph = (t * 0.0042) % lam
-    s_vals = [x_a + ph + j * lam for j in range(5)]
-    zoff = (tgt - c["base"]) @ c["ax"]
-
-    def pf(s, z):
-        return P(s, 0.0, z + zoff)
-
-    def al(s):
-        x = (s - x_a) / span
-        return env_t * smooth(x / 0.18) * (1 - smooth((x - 0.72) / 0.28))
-    body, core = [], []
-    for j in range(5):                      # short curved arcs scattered along the tube, each crossing the wall
-        zc = fhh * (((j * 0.382 + 0.17 * np.floor((t * 0.0042 + 0.0) / lam)) % 1.0) - 0.5) * 0.7
-        b_, c_ = F.front_lines(pf, [s_vals[j]], zc - 0.15 * fhh, zc + 0.15 * fhh, al, cam, lens, tgt, curve=0.9 / max(fhh, 1e-6), px=30.0, n=14)
-        body += b_
-        core += c_
-    F.draw_fronts(body, core, cam)
 
 
 FilmFX.k_relay = lambda self, rec, fx, cam: _relay_draw(self, rec, fx, cam)
