@@ -168,9 +168,9 @@ SHOTS = [
         R(0.0, None, -88, 56.0, 105.0, 35, lead=3.0, gain=1.5, rk=0.06, off=(36.0, 0.0, 0.0)), R(4.8, None, -88, 58.0, 110.0, 35, gain=1.8, rk=0.06, off=(38.0, 0.0, 0.0))]),
     dict(name="condenser", gfade="full", dur=7.2, scale="B", prof="inner", look=0.0, cut=True, hero="m2", sim=(S_COND0, S_H2 - 0.0008), hud=True,
          fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="cond", world="cond", loop="secondary", cond=True, ghost=LP_INNER, hide=("condenser_tubes",)), rows=[
-        R(0.0, (91.5, 0.0, -2.5), -90, 5.0, 32.0, 35, gain=2.4, rk=0.12), R(1.0, (91.5, 0.0, -2.5), -90, 5.0, 31.0, 35, gain=2.4, rk=0.12),
-        R(4.0, (91.5, 0.0, -2.5), -90, 6.0, 19.0, 35, gain=2.6, rk=0.12), R(4.8, (91.5, 0.0, -2.5), -90, 6.0, 19.0, 35, gain=2.6, rk=0.12),
-        R(6.9, (91.5, 0.0, -9.8), -90, 5.0, 26.0, 35, gain=2.4, rk=0.12), R(7.2, (91.5, 0.0, -9.8), -90, 5.0, 26.0, 35, gain=2.4, rk=0.12)]),
+        R(0.0, (89.8, 0.0, -2.5), -90, 5.0, 32.0, 35, gain=2.4, rk=0.12), R(1.0, (89.8, 0.0, -2.5), -90, 5.0, 31.0, 35, gain=2.4, rk=0.12),
+        R(3.8, (89.8, 0.0, -2.5), -90, 6.0, 19.0, 35, gain=2.6, rk=0.12), R(4.1, (89.8, 0.0, -2.5), -90, 6.0, 19.0, 35, gain=2.6, rk=0.12),
+        R(6.9, (89.8, 0.0, -13.2), -90, 5.0, 30.0, 35, gain=2.4, rk=0.12), R(7.2, (89.8, 0.0, -13.2), -90, 5.0, 30.0, 35, gain=2.4, rk=0.12)]),
     dict(name="relay2", dur=7.0, scale="C", prof="relay2", look=0.0, cut=True, hero="m2", sim=(S_H2 - 0.0008, S_H2), hud=True, handbuilt=True,
          fx=dict(kind="relay", which=2), rows=flow_rows(2, 7.0, -14.0, -10.0, RELAY2_EL, 0.105, 62, w_t=-0.0065, gain=0.8, rk=0.07)),
     dict(name="wide3", dur=4.2, scale="A", prof="all", look=1.0, cut=True, hero="m3", sim=(0.0, 0.0), fx=dict(kind="loops", active="cooling"), rows=[
@@ -682,8 +682,8 @@ LEADERS = [
     dict(key="sg", text="Steam generator: the primary heat boils the secondary water", shot="sec_b1", a=0.1, b=2.0, col="secondary", tip=lambda tt: np.asarray(seg_mid("m2", "sg_bundle", 0.5)), dx=-120, dy=-210),
     dict(key="gen", text="Generator", shot="generator", a=0.1, b=4.6, col="secondary", tip=lambda tt: np.array([148.0, 0.0, 9.0]), dx=-60, dy=-200),
     dict(key="cond_steam", text="steam from the turbine", shot="condenser", a=0.6, b=3.0, col="secondary", tip=lambda tt: np.asarray(COND_TIPS["steam"]), dx=120, dy=-150),
-    dict(key="cond_tubes", text="cold water tubes", shot="condenser", a=3.4, b=5.4, col="cooling", tip=lambda tt: np.asarray(COND_TIPS["tubes"]), dx=-120, dy=-60),
-    dict(key="cond_liq", text="liquid water", shot="condenser", a=6.2, b=7.2, col="secondary", tip=lambda tt: np.asarray(COND_TIPS["liquid"]), dx=120, dy=90),
+    dict(key="cond_tubes", text="cold water tubes", shot="condenser", a=3.3, b=5.2, col="cooling", tip=lambda tt: np.asarray(COND_TIPS["tubes"]), dx=-120, dy=-60),
+    dict(key="cond_liq", text="liquid water", shot="condenser", a=6.3, b=7.2, col="secondary", tip=lambda tt: np.asarray(COND_TIPS["liquid"]), dx=120, dy=90),
     dict(key="fill_film", text="water film flowing down", shot="fill", a=0.2, b=2.4, col="cooling", tip=lambda tt: np.array([FILL_LAY["x_front"], FILL_LAY["y_c"] + 0.05, 8.15]), dx=150, dy=60),
     dict(key="fill_air", text="air rising", shot="fill", a=0.8, b=2.7, col="cooling", tip=lambda tt: np.array([FILL_LAY["x_gap"], FILL_LAY["y_c"] + 0.02, 8.75]), dx=70, dy=-70),
     dict(key="tower", text="Cooling tower: the water cools by evaporating", shot="wide3", a=0.8, b=4.0, col="cooling", tip=lambda tt: np.asarray(TOWER_CENTER) * np.array([1, 1, 0.55]), dx=-300, dy=-120),

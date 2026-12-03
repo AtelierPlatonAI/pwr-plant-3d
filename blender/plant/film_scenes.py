@@ -617,8 +617,8 @@ class CondenserScene:
         ph = 2.0 * math.pi * FL.agit_freq(a) * rec["t"]
         P = self.P0 + FL.jiggle(par.jph[:n], ph, float(FL.agit_amp(a)) * 2.0 * 0.25)
         R = FX.rodrigues(par.axes[:n], par.ang0[:n] + par.spin[:n] * 0.9 * rec["t"] * FL.agit_tumble(a))
-        # the hotwell fills while the steam condenses: molecules appear one after the other between 1.5 s and 6.0 s of the shot
-        g = np.clip((float(fx.get("tt", 99.0)) - 1.5) / 4.5 * 1.6 - self.hw_rank * 0.6, 0.0, 1.0)
+        # the hotwell fills while the steam condenses: molecules appear one after the other from 4.8 s of the shot, when the camera comes down to it
+        g = np.clip((float(fx.get("tt", 99.0)) - 4.8) / 1.8 * 1.6 - self.hw_rank * 0.6, 0.0, 1.0)
         V, Fm, Cc = FX.molecule_mesh(P, self.Rc * par.size[:n] * fade * g, R, 0.5, subdiv=2, sides=8)
         self.hw_ob.hide_render = False
         FX.set_mesh(self.hw_ob, V, Fm, {"col": (Cc, "FLOAT_COLOR")})

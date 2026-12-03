@@ -68,6 +68,41 @@ def moments():
     return out
 
 
+FIX_RAW = os.path.join(REV, "fix4", "raw")
+FIX_OUT = os.path.join(REV, "fix4")
+
+
+def fix_moments():
+    """Coordinator round 4: strips (8 frames, one every 4) of the shots that changed, and one still in the middle of every leader label window."""
+    strips, stills = {}, {}
+
+    def add(name, t0):
+        f0 = min(max(fidx(t0), 0), N - 1 - STEP * (COUNT - 1))
+        strips[name] = [f0 + STEP * i for i in range(COUNT)]
+
+    add("hp_shaft", shot("hp")["t0"] + 1.0)
+    add("lp_cue_a", 98.6)                 # the LP cue is on from 98.5 s to 100.4 s (end of sec_b3 and start of generator)
+    add("lp_cue_b", 99.6)
+    add("condenser_a", shot("condenser")["t0"] + 1.4)
+    add("condenser_b", shot("condenser")["t0"] + 5.4)
+    add("fill_film", shot("fill")["t0"] + 0.4)
+    add("fill_evaporation", shot("fill2")["t0"] + 0.1)
+    for nm, f in (("hp_still", fidx(shot("hp")["t0"] + 3.0)), ("lp_still_b3", fidx(99.0)), ("lp_still_gen", fidx(100.1))):
+        stills[nm] = f
+    import video_plan as VP
+    for ld in VP.LEADERS:
+        s = shot(ld["shot"])
+        stills[f"label_{ld['key']}"] = fidx(s["t0"] + 0.5 * (ld["a"] + ld["b"]))
+    for w in ("relay1", "relay2"):          # first frame where the hero tag is fully visible
+        s = shot(w)
+        for f in range(fidx(s["t0"]), fidx(s["t1"])):
+            tg = PLAN["frames"][f].get("tag")
+            if tg and tg["a"] > 0.98:
+                stills[f"tag_{w}"] = f
+                break
+    return strips, stills
+
+
 def key_frames_2s():
     """One key frame every 2 s (name tNNN)."""
     return {f"t{int(2 * k):03d}": min(int(round(2.0 * k * FPS)), N - 1) for k in range(int(N / FPS / 2.0) + 1)}
@@ -114,6 +149,26 @@ def make_strips():
         sheet = tile(ims, 4, tw, th, labels)
         sheet.save(os.path.join(REV, "strips", f"{name}.png"))
         print("wrote", name, flush=True)
+
+
+def make_fix():
+    """Compose the round 4 strips and stills (raw frames in FIX_RAW); prints the contrast of every leader label."""
+    import compose as C
+    os.makedirs(os.path.join(FIX_OUT, "strips"), exist_ok=True)
+    os.makedirs(os.path.join(FIX_OUT, "stills"), exist_ok=True)
+    strips, stills = fix_moments()
+    for name, frames in strips.items():
+        ims = [C.compose_frame(f, FIX_RAW) for f in frames]
+        sheet = tile(ims, 4, 540, 675, [f"{name}  f{f}  {f / FPS:.2f} s" for f in frames])
+        sheet.save(os.path.join(FIX_OUT, "strips", f"{name}.png"))
+        print("wrote strip", name, flush=True)
+    for name, f in stills.items():
+        im = C.compose_frame(f, FIX_RAW).convert("RGB")
+        im.save(os.path.join(FIX_OUT, "stills", f"{name}_f{f}.png"))
+        while C.LABEL_LOG:
+            txt, ratio = C.LABEL_LOG.pop()
+            print(f"LABEL f{f} {name}: contrast {ratio:.1f} : {txt}", flush=True)
+    print("done")
 
 
 def make_keysheets(per_sheet=8):
@@ -187,10 +242,15 @@ if __name__ == "__main__":
             print(",".join(str(f) for f in key_frames().values()))
         elif what == "keys2":
             print(",".join(str(f) for f in key_frames_2s().values()))
+        elif what == "fix":
+            st_, sl_ = fix_moments()
+            print(",".join(str(f) for f in sorted({f for fr in st_.values() for f in fr} | set(sl_.values()))))
         elif what == "moments":
             print(json.dumps(moments(), indent=1))
     elif cmd == "strips":
         make_strips()
+    elif cmd == "fix":
+        make_fix()
     elif cmd == "keysheets":
         make_keysheets()
     elif cmd == "keysheets2":
