@@ -159,7 +159,7 @@ def make_preview(workers=10):
     os.makedirs(REV, exist_ok=True)
     out = os.path.join(REV, f"preview-{C.W}x{C.H}.mp4")
     cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{C.W}x{C.H}", "-framerate", "30", "-i", "-",
-           "-c:v", "libx264", "-preset", "medium", "-crf", "22", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an", out]
+           "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-c:v", "libx264", "-preset", "medium", "-crf", "22", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an", out]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     with ProcessPoolExecutor(max_workers=workers) as ex:
         pending = deque()
