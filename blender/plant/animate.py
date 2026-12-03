@@ -1097,6 +1097,48 @@ def main():
     if "--crowd-check" in ARGV:
         check_crowd(plan)
         return
+    if "--ray" in ARGV:          # debug: --ray F u,v  (normalized view coordinates, v up): names of the first objects hit
+        fno = int(opt("--ray"))
+        u, v = [float(s) for s in ARGV[ARGV.index("--ray") + 2].split(",")]
+        set_frame(plan["frames"][fno])
+        sc_ = ST["sc"]
+        dg = bpy.context.evaluated_depsgraph_get()
+        cam = sc_.camera
+        frame = [cam.matrix_world @ c for c in cam.data.view_frame(scene=sc_)]
+        # view_frame corners: top right, bottom right, bottom left, top left
+        pt = frame[3] + (frame[0] - frame[3]) * u + (frame[2] - frame[3]) * (1 - v)
+        org = cam.matrix_world.translation
+        d = (pt - org).normalized()
+        for _ in range(60):
+            hit, loc, nrm, idx, ob, mw = sc_.ray_cast(dg, org, d)
+            if not hit:
+                break
+            if not ob.hide_render:
+                print("RAY", ob.name, [round(float(c), 1) for c in loc], [c.name for c in ob.users_collection][:2])
+            org = loc + d * 0.01
+        return
+    if "--probe" in ARGV:        # debug: set frame F as rendered and list the visible mesh objects whose bounding box meets a box: --probe F x0,x1,y0,y1,z0,z1
+        import numpy as np
+        fno = int(opt("--probe"))
+        x0, x1, y0, y1, z0, z1 = [float(v) for v in ARGV[ARGV.index("--probe") + 2].split(",")]
+        set_frame(plan["frames"][fno])
+        sc_ = ST["sc"]
+        print("PROBE camera", [round(v, 1) for v in sc_.camera.matrix_world.translation], sc_.camera.data.lens, sc_.camera.data.clip_start, sc_.camera.data.clip_end, sc_.camera.data.shift_y)
+        def coll_hidden(c, lc):
+            return lc.children.get(c.name) is not None and (lc.children[c.name].exclude or lc.children[c.name].hide_viewport)
+        for ob in bpy.data.objects:
+            if ob.type != "MESH" or ob.hide_render:
+                continue
+            bb = np.array([tuple(ob.matrix_world @ Vector(v)) for v in ob.bound_box])
+            lo, hi = bb.min(axis=0), bb.max(axis=0)
+            if hi[0] < x0 or lo[0] > x1 or hi[1] < y0 or lo[1] > y1 or hi[2] < z0 or lo[2] > z1:
+                continue
+            cols = [c.name for c in ob.users_collection]
+            chid = [c.name for c in ob.users_collection if c.hide_render]
+            from bpy_extras.object_utils import world_to_camera_view
+            cc = world_to_camera_view(sc_, sc_.camera, Vector((lo + hi) / 2))
+            print("PROBE", ob.name, "view", round(cc.x, 2), round(cc.y, 2), round(cc.z, 1), [round(float(v), 1) for v in lo], [round(float(v), 1) for v in hi], cols[:2], "collection hidden" if chid else "")
+        return
     if "--subjects" in ARGV:
         check_subjects(plan)
         return

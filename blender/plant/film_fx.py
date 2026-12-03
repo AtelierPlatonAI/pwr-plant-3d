@@ -155,6 +155,22 @@ class FilmFX:
         ob.hide_render = True
         self.hidden.append(ob)
 
+    def dark_steel(self):
+        m = bpy.data.materials.get("v3_dark_steel")
+        if m is None:
+            m = bpy.data.materials.new("v3_dark_steel")
+            m.use_nodes = True
+            b = m.node_tree.nodes["Principled BSDF"]
+            b.inputs["Base Color"].default_value = (0.045, 0.05, 0.058, 1.0)
+            b.inputs["Metallic"].default_value = 0.5
+            b.inputs["Roughness"].default_value = 0.6
+        return m
+
+    def restyle(self, ob, mat):
+        self.swapped.append((ob, [m for m in ob.data.materials]))
+        ob.data.materials.clear()
+        ob.data.materials.append(mat)
+
     def ghostify(self, ob, weak=False, strong=False):
         if ob.type != "MESH":
             return
@@ -209,16 +225,20 @@ class FilmFX:
                 for nm in os.environ.get("HIDE_EXTRA", "").split(","):
                     if nm and D.get(nm) is not None:
                         self.hide(D[nm])
-                for nm in ("operating_deck", "hall_floor", "turbine_pedestal", "condenser_plates", "steam_piping", "msr_shells", "msr_supports", "msr_nozzles",
+                for nm in ("ground_platform", "site_apron", "ground_far", "operating_deck", "hall_floor", "turbine_pedestal", "condenser_plates", "steam_piping", "msr_shells", "msr_supports", "msr_nozzles",
                            "msr_chevron_plates", "msr_reheater_tubes", "heater_shells", "feedwater_piping", "feedwater_equipment", "cw_pipes", "condenser_hotwell_water", "heater_tubes_hp", "heater_tubes_lp"):
                     if D.get(nm) is not None:
                         self.hide(D[nm])
+                for ob in D:      # the condenser sits below grade: no road, track or fence slab in front of it
+                    if ob.type == "MESH" and ob.name.startswith("site_"):
+                        self.hide(ob)
                 for nm in ("tower_columns_kept", "tower_columns_removable", "tower_basin_concrete", "tower_shell_kept", "tower_shell_removable",
                            "tower_eliminators", "tower_fill_modules", "tower_fill_insert_neighbors", "tower_supports", "tower_nozzles"):
                     if D.get(nm) is not None:
                         self.ghostify(D[nm], weak=True)
+                # the shell stays opaque steel, cut open (darker than the lit panel of the hall so that the tubes stand out)
                 if D.get("condenser_shells") is not None:
-                    self.ghostify(D["condenser_shells"], strong=True)          # the shell reads as glass around the tube bundle
+                    self.restyle(D["condenser_shells"], self.dark_steel())
                 for nm in ("lp_outer_casing", "lp_outer_casing.001", "lp_outer_casing.002"):
                     if D.get(nm) is not None:
                         self.ghostify(D[nm], weak=True)
@@ -273,6 +293,11 @@ class FilmFX:
         fn = getattr(self, "k_" + kind, None)
         if fn is not None:
             fn(rec, fx, cam)
+        if fx.get("cond"):
+            if getattr(self, "cond_scene", None) is None:
+                from film_scenes import CondenserScene
+                self.cond_scene = CondenserScene(self)
+            self.cond_scene.frame(rec, fx, cam)
         sh = fx.get("shaft")
         if sh:
             if getattr(self, "shaft_cue", None) is None:
@@ -372,7 +397,12 @@ class FilmFX:
         # a molecule at its true size is tiny in the wide views: a thin ring stays on it as a locator (never a line along its path)
         self.draw_heroes(rec, cam, only=(hero,), ring_t=ring_t, R_world=R, ag=ag, ring_const=0.85 if R < 0.006 * self.fh(rec) else 0.0)
         self.crowd.last = None
-        if fx.get("dens", 1.0) > 0:
+        if fx.get("cond"):
+            if getattr(self, "cond_scene", None) is None:
+                from film_scenes import CondenserScene
+                self.cond_scene = CondenserScene(self)
+            self.cond_scene.steam(rec, fx, cam, hero_pos, float(tr.pos(fx["sref"])[2]), ag, m["vis"])
+        elif fx.get("dens", 1.0) > 0:
             self.crowd.update(tr, sim, fx["sref"], fx["wt"], R, fx.get("dens", 1.0), hero_pos, cam, ag, rec["t"], lambda ss_: self.rad_at_s(hero, ss_), fade=m["vis"])
 
     # --- rod frame ----------------------------------------------------

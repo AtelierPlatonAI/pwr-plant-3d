@@ -346,3 +346,31 @@ def hero_paths(lay, which, tt, zc0, v0):
         return (lay_P(lay, w_start + (w_end - w_start) * g, 2.6 * R, zc0 + 0.004 + zt), lay_P(lay, 0.0009, 2.6 * R, zc0 - 0.004 + zt))
     p = boil_hero(lay, tt, zc0, v0)
     return p, p
+
+
+# ---------------------------------------------------------------------------
+# Condenser cut-away (section 5): tube lattice of the first shell, identical to turbine.bank_lattice (same constants, no bpy)
+# ---------------------------------------------------------------------------
+COND = dict(xc=91.0, ay=0.0, ycut=-1.0, length=14.0, width=11.0, height=23.77, flange_z=8.5, bundle_top=-3.0, hotwell_z=8.5 - 23.77, hotwell_h=200.6 / (11.0 * 14.0),
+            tube_od=0.0254, tubes_per_shell=19932, pitch_f=1.5, lane=1.2, bank_w=4.0, lane_s=0.34)
+
+
+def condenser_lattice():
+    """Tube centres (x, z) of both banks of the first shell (m, world), after turbine.bank_lattice."""
+    c = COND
+    p = c["pitch_f"] * c["tube_od"]
+    n_bank = c["tubes_per_shell"] // 2
+    nc = int(c["bank_w"] / p)
+    rows = int(math.ceil(n_bank / (nc - 0.5)))
+    dz = p * math.sqrt(3) / 2
+    c_lane, r_lane = nc // 2, int(rows * 0.45)
+    pts = []
+    for r in range(rows):
+        off = 0.0 if r % 2 == 0 else p / 2
+        n_in = nc if r % 2 == 0 else nc - 1
+        for k in range(n_in):
+            pts.append((k * p + off + (c["lane_s"] if k >= c_lane else 0.0), -r * dz - (c["lane_s"] if r >= r_lane else 0.0)))
+    pts = np.array(pts[:n_bank])
+    x_east = c["lane"] / 2 + pts[:, 0]
+    z = c["bundle_top"] + pts[:, 1] - c["tube_od"] / 2
+    return np.concatenate([c["xc"] + x_east, c["xc"] - x_east]), np.concatenate([z, z])

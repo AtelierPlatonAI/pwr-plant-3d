@@ -505,3 +505,113 @@ class ShaftCue:
         V = np.array(V, float)
         n_v = len(V)
         self.layer.fill(V, np.array(F, np.int32), np.tile(np.r_[col, 1.0], (n_v, 1)), np.full(n_v, 0.9 * alpha))
+
+
+class CondenserScene:
+    """Condenser cut-away (spec section 5): the cold cooling water inside every tube of the first shell (teal discs on the cut tube ends, instanced tubes
+    stay the real geometry), and the liquid water crowd collecting in the hotwell. The steam crowd coming down from the LP exhaust is the track crowd."""
+
+    def __init__(self, F):
+        self.F = F
+        c = FL.COND
+        col = F.col
+        x, z = FL.condenser_lattice()
+        r_i = c["tube_od"] / 2 - 0.0015
+        k = 6
+        t6 = np.linspace(0, 2 * np.pi, k, endpoint=False) + np.pi / 6
+        ring = np.stack([np.cos(t6) * r_i, np.zeros(k), np.sin(t6) * r_i], axis=1)
+        n = len(x)
+        y_cut = c["ycut"] + 0.004
+        centres = np.stack([x, np.full(n, y_cut), z], axis=1)
+        V = np.concatenate([centres[:, None, :], centres[:, None, :] + ring[None]], axis=1).reshape(-1, 3)
+        base = (np.arange(n) * (k + 1))[:, None]
+        tri = np.concatenate([np.stack([base[:, 0], base[:, 0] + 1 + j, base[:, 0] + 1 + (j + 1) % k], axis=1) for j in range(k)])
+        rng = np.random.default_rng(7)
+        shade = 0.75 + 0.25 * rng.random(n)
+        teal = FX.lin("#19C3C3")
+        cols = np.repeat((teal[None, :] * shade[:, None] * np.array([0.9, 0.9, 0.9])), k + 1, axis=0)
+        cols4 = np.c_[cols, np.ones(len(cols))]
+        self.water = FX.new_object("v3_cond_water", col, FX.emission_attr_material("v3_cond_water", 0.9))
+        FX.set_mesh(self.water, V, tri, {"col": (cols4, "FLOAT_COLOR")}, smooth=False)
+        link_recv(F.A, self.water)
+        # hotwell crowd (liquid water): blue noise in the water box
+        hw = c["width"] / 2
+        self.Rc = 0.25 * FL.CROWD_SCALE
+        z_lo, z_hi = c["hotwell_z"] + 0.15, c["hotwell_z"] + 0.1 + c["hotwell_h"]
+        lo = np.array([c["xc"] - hw + 0.6, c["ycut"] + 0.5, z_lo + 0.25])
+        hi = np.array([c["xc"] + hw - 0.6, c["ycut"] + 6.0, z_hi - 0.25])
+        pts = []
+        for _ in range(4000):
+            q = lo + (hi - lo) * rng.random(3)
+            if all(np.sum((q - p) ** 2) > (3.0 * self.Rc) ** 2 for p in pts):
+                pts.append(q)
+            if len(pts) >= 260:
+                break
+        self.P0 = np.array(pts)
+        self.par = FL.Particles(len(pts), 17)
+        self.hw_ob = FX.new_object("crowd_hotwell", FX.fx_collection(), FX.molecule_material("h2o_crowd_hotwell", emit=0.55, rough=0.55))
+
+    def frame(self, rec, fx, cam, fade=1.0):
+        self.water.hide_render = False
+        par = self.par
+        n = len(self.P0)
+        a = 0.35
+        ph = 2.0 * math.pi * FL.agit_freq(a) * rec["t"]
+        P = self.P0 + FL.jiggle(par.jph[:n], ph, float(FL.agit_amp(a)) * 2.0 * 0.25)
+        R = FX.rodrigues(par.axes[:n], par.ang0[:n] + par.spin[:n] * 0.9 * rec["t"] * FL.agit_tumble(a))
+        V, Fm, Cc = FX.molecule_mesh(P, self.Rc * par.size[:n] * fade, R, 0.5, subdiv=2, sides=8)
+        self.hw_ob.hide_render = False
+        FX.set_mesh(self.hw_ob, V, Fm, {"col": (Cc, "FLOAT_COLOR")})
+
+
+def _cond_lanes():
+    """Lanes (x, y) of the steam above the tube bundle with chains of molecules along z (blue noise, shared speed per lane)."""
+    c = FL.COND
+    hw = c["width"] / 2
+    Rc = 0.25 * FL.CROWD_SCALE
+    rng = np.random.default_rng(29)
+    lo = np.array([c["xc"] - hw + 0.8, c["ycut"] + 0.7])
+    hi = np.array([c["xc"] + hw - 0.8, c["ycut"] + 6.5])
+    pts = np.zeros((0, 2))
+    for _ in range(30):
+        q = lo + (hi - lo) * rng.random((400, 2))
+        for p in q:
+            if len(pts) < 70 and (len(pts) == 0 or np.min(np.sum((pts - p) ** 2, axis=1)) > (1.5) ** 2):
+                pts = np.vstack([pts, p])
+    z_top, z_bot = c["flange_z"] - 0.9, c["bundle_top"] + 0.3
+    q, z0, e0 = chains(rng, pts, 3.2, z_bot, z_top)
+    return q, z0, e0, z_top, z_bot
+
+
+def steam_frame(self, rec, fx, cam, hero_pos, hz_ref, ag, vis):
+    """Steam coming down from the LP exhaust over the tube bundle: a sparse crowd on the hero's flow (same velocity law, spread +-10 %), fading out
+    on the tubes where it condenses (R1, R2)."""
+    if not hasattr(self, "lanes"):
+        self.lanes = _cond_lanes()
+        q, z0, e0, z_top, z_bot = self.lanes
+        self.sp = FL.Particles(len(q), 41)
+        self.sp.eps = e0
+        self.st_ob = FX.new_object("crowd_cond_steam", FX.fx_collection(), FX.molecule_material("h2o_crowd_cond_steam", emit=0.55, rough=0.55))
+    q, z0, e0, z_top, z_bot = self.lanes
+    par = self.sp
+    n = len(q)
+    H = z_top - z_bot
+    dz = (hero_pos[2] - hz_ref) * (1.0 + e0)                   # the hero goes down (negative), so does the crowd
+    z = z_top - ((z_top - z0) - dz) % H
+    a_h, ph, pt = ag
+    Rc = 0.25 * FL.CROWD_SCALE
+    P = np.stack([q[:, 0], q[:, 1], z], axis=1) + FL.jiggle(par.jph[:n], ph, float(FL.agit_amp(a_h)) * 2.0 * 0.25)
+    fade_z = FL.smoothstep((z - z_bot) / 1.2) * FL.smoothstep((z_top - z) / 0.8)
+    keep = (fade_z > 0.05) & FL.clear_line(P, cam, hero_pos, 0.25 * 4.6)
+    ii = np.nonzero(keep)[0]
+    if len(ii) == 0:
+        self.st_ob.hide_render = True
+        return
+    self.st_ob.hide_render = False
+    R = FX.rodrigues(par.axes[ii], par.ang0[ii] + par.spin[ii] * 0.9 * pt)
+    V, Fm, Cc = FX.molecule_mesh(P[ii], Rc * par.size[ii] * fade_z[ii] * vis, R, 0.5, subdiv=2, sides=8)
+    FX.set_mesh(self.st_ob, V, Fm, {"col": (Cc, "FLOAT_COLOR")})
+    self.last_steam = dict(P=P[ii])
+
+
+CondenserScene.steam = steam_frame

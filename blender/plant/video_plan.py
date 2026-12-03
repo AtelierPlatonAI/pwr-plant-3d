@@ -142,10 +142,10 @@ SHOTS = [
     dict(name="generator", dur=4.8, scale="B", prof="inner", look=0.0, cut=False, hero="m2", sim=(12.0, 12.0), hud=True,
          fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="turb", world="hall", loop="secondary"), rows=[
         R(0.0, None, -88, 56.0, 105.0, 35, lead=3.0, gain=1.5, rk=0.06, off=(36.0, 0.0, 0.0)), R(4.8, None, -88, 58.0, 110.0, 35, gain=1.8, rk=0.06, off=(38.0, 0.0, 0.0))]),
-    dict(name="condenser", dur=6.8, scale="B", prof="inner", look=0.0, cut=True, hero="m2", sim=(12.0, 12.3480), hud=True,
-         fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="cond", world="cond", loop="secondary"), rows=[
-        R(0.0, None, -88, 58.0, 110.0, 35, gain=1.8, rk=0.07, off=(38.0, 0.0, 0.0)), R(3.4, None, -90, 28.0, 70.0, 35, gain=1.8, rk=0.07, off=(10.0, 0.0, -3.0)),
-        R(6.8, None, -90, 10.0, 50.0, 38, gain=1.8, rk=0.07, off=(0.0, 0.0, -3.0))]),
+    dict(name="condenser", gfade="full", dur=7.2, scale="B", prof="inner", look=0.0, cut=True, hero="m2", sim=(12.0, 12.3480), hud=True,
+         fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="cond", world="cond", loop="secondary", cond=True), rows=[
+        R(0.0, None, -90, 3.0, 28.0, 35, gain=2.2, rk=0.12, lead=0.0), R(3.8, (91.5, 0.0, -7.1), -90, 13.0, 40.0, 35, gain=2.6, rk=0.12),
+        R(4.6, (91.5, 0.0, -7.1), -90, 13.0, 40.0, 35, gain=2.6, rk=0.12), R(7.2, None, -90, 3.0, 26.0, 35, gain=2.2, rk=0.12, lead=0.0)]),
     dict(name="relay2", dur=7.0, scale="C", prof="relay2", look=0.0, cut=True, hero="m2", sim=(12.3480, 12.3488), hud=True, handbuilt=True,
          fx=dict(kind="relay", which=2), rows=flow_rows(2, 7.0, -14.0, -10.0, RELAY2_EL, 0.105, 62, w_t=-0.0065, gain=0.8, rk=0.07)),
     dict(name="wide3", dur=4.2, scale="A", prof="all", look=1.0, cut=True, hero="m3", sim=(0.0, 0.0), fx=dict(kind="loops", active="cooling"), rows=[
@@ -649,12 +649,12 @@ LEADERS = [
     dict(key="r2_out", text="Steam, outside", shot="relay2", a=0.3, b=3.9, col="secondary", tip=_lay_tip(2, _L2["gap_c"] - 0.004, 0.004, -0.014), dx=30, dy=110),
     dict(key="sg", text="Steam generator: the primary heat boils the secondary water", shot="sec_b1", a=0.1, b=2.0, col="secondary", tip=lambda tt: np.asarray(seg_mid("m2", "sg_bundle", 0.5)), dx=-120, dy=-210),
     dict(key="gen", text="Generator", shot="generator", a=0.1, b=4.6, col="secondary", tip=lambda tt: np.array([148.0, 0.0, 9.0]), dx=-60, dy=-200),
-    dict(key="cond_steam", text="steam from the turbine", shot="condenser", a=0.4, b=6.3, col="secondary", tip=lambda tt: np.asarray(COND_TIPS["steam"]), dx=120, dy=-150),
-    dict(key="cond_tubes", text="cold water tubes", shot="condenser", a=0.4, b=6.3, col="cooling", tip=lambda tt: np.asarray(COND_TIPS["tubes"]), dx=-120, dy=-60),
-    dict(key="cond_liq", text="liquid water", shot="condenser", a=0.4, b=6.3, col="secondary", tip=lambda tt: np.asarray(COND_TIPS["liquid"]), dx=120, dy=90),
+    dict(key="cond_steam", text="steam from the turbine", shot="condenser", a=2.8, b=5.6, col="secondary", tip=lambda tt: np.asarray(COND_TIPS["steam"]), dx=120, dy=-150),
+    dict(key="cond_tubes", text="cold water tubes", shot="condenser", a=2.8, b=5.6, col="cooling", tip=lambda tt: np.asarray(COND_TIPS["tubes"]), dx=-120, dy=-60),
+    dict(key="cond_liq", text="liquid water", shot="condenser", a=2.8, b=5.6, col="secondary", tip=lambda tt: np.asarray(COND_TIPS["liquid"]), dx=120, dy=90),
     dict(key="tower", text="Cooling tower: the water cools by evaporating", shot="wide3", a=0.8, b=4.0, col="cooling", tip=lambda tt: np.asarray(TOWER_CENTER) * np.array([1, 1, 0.55]), dx=-300, dy=-120),
 ]
-COND_TIPS = dict(steam=(108.0, 0.0, -2.0), tubes=(108.0, 0.0, -8.0), liquid=(108.0, 0.0, -12.5))     # replaced by the condenser scene layout below
+COND_TIPS = dict(steam=(90.0, -0.5, -0.8), tubes=(93.6, -1.0, -4.8), liquid=(90.0, 0.0, -14.3))     # replaced by the condenser scene layout below
 LEADER_FADE = 0.4
 
 END_T0 = SHOT_BY_NAME["final"]["t0"] + 1.4
@@ -949,7 +949,7 @@ def make_rec(f, seg, shot, clock, owners):
                  linked_all=1 if t >= LINK_ALL_AT else 0),
         cher=round(float(c["cher"](t)), 4), rt=0 if prof in RT_OFF else 1,
         reveal={m: round(ramp(t, *REVEAL[m]), 4) for m in REVEAL},
-        gfade=round(min(ramp(t, GROUND_WIN[0], GROUND_WIN[0] + 0.7), 1.0 - ramp(t, GROUND_WIN[1], GROUND_WIN[1] + 0.7)), 4) if shot.get("gfade") else 0.0,
+        gfade=(1.0 if shot.get("gfade") == "full" else round(min(ramp(t, GROUND_WIN[0], GROUND_WIN[0] + 0.7), 1.0 - ramp(t, GROUND_WIN[1], GROUND_WIN[1] + 0.7)), 4)) if shot.get("gfade") else 0.0,
         roll=round(ROLL_MAX * min(ramp(t, fa - 1.0, fa - 0.1), 1.0 - ramp(t, fb - 0.5, fb + 0.4)), 3) if fa - 1.0 <= t <= fb + 0.4 else 0.0,
         exposure=round(0.7 * (1.0 - ramp(t, 4.0, 7.0)), 3) if shot["name"] in ("street", "rise") else 0.0,
         samples=40 if shot["name"] == "fill" else 0,
