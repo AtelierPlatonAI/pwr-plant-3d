@@ -68,7 +68,8 @@
     "feedwater_line_heat_loss_note": {"v": "if the last heater outlet is hotter than the SG feedwater temperature the difference is counted as line heat loss", "st": "derived", "src": "plant.json: heater outlet 230.9 C, SG feedwater 230 C"}
   },
   "condenser": {
-    "followed_shell": {"v": 2, "st": "estimated", "src": "the followed molecule goes to shell 2 of 3 (series), pressure close to the mean; the LP chain of the cycle is computed for that exhaust pressure"},
+    "followed_shell": {"v": 2, "st": "estimated", "src": "the followed molecule goes to shell 2 of 3 (series), pressure close to the mean; its LP chain is the one detailed in the stage table and the 3D turbine (each LP turbine exhausts into its own shell)"},
+    "callaway_design_pressure_inhg": {"v": [2.06, 2.56, 3.22], "st": "table", "src": "CAL-FSAR-Ch10 (ML21193A193) Table 10.4-1: shell pressure with 80 F circulating water, LP/IP/HP, inches Hga (Wolf Creek Table 10.4-1 gives 2.34/2.89/3.64); cross-check only, the model pressures come from the circulating water profile"},
     "neck_path_length_m": {"v": 6.0, "st": "estimated", "src": "LP exhaust flange to the top row of the tube bundle"},
     "bundle_open_fraction": {"v": 0.8, "st": "estimated", "src": "share of the bundle top face open to the steam"},
     "hotwell_water_fraction": {"v": 0.5, "st": "estimated", "src": "share of the hotwell volume holding water at normal level"},

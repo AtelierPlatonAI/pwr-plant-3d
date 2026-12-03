@@ -199,7 +199,66 @@ def sg_model(m_sg, cr, p_dome, p_deck, h_fw, x_out, t_hot, t_cold):
 
 
 # ---------------------------------------------------------------------------------------------------------------- main model
+# ---------------------------------------------------------------------------------------------------------------- condenser shells
+P_CW = 3.0e5  # Pa, pressure of the circulating water in the tubes (only used for its properties)
+INHG_TO_PA = 3386.389
+
+
+def cw_mass_flow():
+    """Circulating water mass flow (kg/s) from the volume flow of plant.json."""
+    return PL("circulating_water.flow") * pt(P_CW, PL("circulating_water.cold_temperature") + 8.0).rho
+
+
+def cw_profile(q_shell):
+    """Circulating water temperatures (C) at the inlet of shell 1 and at the outlet of each shell. The water crosses the shells in series
+    (single pass, plant.json condenser.shell_count) and takes the duty q_shell[j] (W) in shell j."""
+    m_cw = cw_mass_flow()
+    t = [PL("circulating_water.cold_temperature")]
+    for q in q_shell:
+        h1 = pt(P_CW, t[-1]).h * 1e3 + q / m_cw
+        t.append(brentq(lambda tt: pt(P_CW, tt).h * 1e3 - h1, t[-1], t[-1] + 40.0))
+    return t
+
+
+def shell_ntu_design(shell_p):
+    """NTU of each shell (condensing steam, e-NTU: T_out = T_sat - (T_sat - T_in) exp(-NTU)) at the design point of the sources: the shell
+    pressures of plant.json (Callaway Table 10.4-1 at 80 F water, Figure 10.1-3 of Wolf Creek) with the design duty split equally."""
+    n = len(shell_p)
+    t = cw_profile([PL("condenser.duty_w") / n] * n)
+    return [math.log((tsat_c(shell_p[j]) - t[j]) / (tsat_c(shell_p[j]) - t[j + 1])) for j in range(n)]
+
+
+def shell_pressures(q_shell, ntu):
+    """Shell pressures (Pa) from the circulating water leaving each shell: T_sat = T_in + (T_out - T_in) / (1 - exp(-NTU)), i.e. the
+    terminal temperature difference T_sat - T_out = (T_out - T_in) exp(-NTU) / (1 - exp(-NTU)) follows the duty of the shell."""
+    t = cw_profile(q_shell)
+    return [psat_pa(t[j] + (t[j + 1] - t[j]) / (1.0 - math.exp(-ntu[j]))) for j in range(len(q_shell))]
+
+
 def run_secondary():
+    """Cycle with the condenser coupled to the circulating water: each shell pressure follows the water leaving the shell (design NTU of the
+    shell), each LP turbine exhausts into its own shell, and the duty of each shell follows from its exhaust. Fixed point iteration."""
+    shell_p0 = [float(p) for p in optional("condenser.pressure_per_shell", [PL("condenser.pressure")] * int(PL("condenser.shell_count")))]
+    ntu = shell_ntu_design(shell_p0)
+    shell_p, history = list(shell_p0), []
+    for _ in range(30):
+        result = _run_secondary(shell_p)
+        shell_new = shell_pressures(result["_internal"]["q_shell"], ntu)
+        history.append(max(abs(a - b) for a, b in zip(shell_new, shell_p)))
+        if history[-1] < 0.1:
+            break
+        shell_p = shell_new
+    # the returned result was computed with shell_p, which differs from the pressures of the last water profile by history[-1] Pa
+    result["assumptions"]["condenser_coupling"] = {
+        "shell_pressure_source_pa": [round(p) for p in shell_p0], "shell_ntu": [round(v, 4) for v in ntu],
+        "iterations": len(history), "last_change_pa": round(history[-1], 4),
+        "note": "shell pressure = psat(T_in + (T_out - T_in) / (1 - exp(-NTU))) with the NTU of the design point; one LP turbine per shell"}
+    result["checks"].append(check("condenser pressure coupling converged (shell pressure change below 0.1 Pa)", history[-1] < 0.1,
+                                  f"{len(history)} iterations, last change {history[-1]:.3f} Pa"))
+    return result
+
+
+def _run_secondary(shell_p):
     # ---------------------------------------------------------------- constants and inputs
     n_sg = int(PL("main_steam.line_count"))
     p_nozzle = PL("sg_secondary.steam_pressure_outlet")
@@ -219,9 +278,11 @@ def run_secondary():
     l_primary = PR("primary_side.primary_heat_loss_mw") * 1e6
     q_sg_total = q_core + q_rcp - l_primary
 
-    # condenser shells in series (pressures, followed shell)
-    shell_p = list(optional("condenser.pressure_per_shell", [PL("condenser.pressure")] * int(PL("condenser.shell_count"))))
+    # condenser shells in series (pressures given by the caller, followed shell); one LP turbine exhausts into each shell
+    shell_p = list(shell_p)
     n_shell = len(shell_p)
+    if int(PL("turbine.lp.count")) != n_shell:
+        raise ValueError("one LP turbine per condenser shell expected (WC-USAR 10.4.1.2.1)")
     k_shell = int(min(max(PR("condenser.followed_shell"), 1), n_shell))
     p_exh = float(shell_p[k_shell - 1])
 
@@ -287,7 +348,9 @@ def run_secondary():
     p_lp_in = PL("turbine.lp.inlet_pressure")
     st_lp_in = pt(p_lp_in, PL("turbine.lp.inlet_temperature"))
     h_lp_in_given = hJ(st_lp_in)
-    chain_lp = tb.build_chain(p_lp_in, h_lp_in_given, p_exh, d_lp, PR("turbine.efficiency_dry_lp"), PR("turbine.baumann_alpha"), rpm)
+    # one LP chain per shell (own exhaust pressure); the chain of the followed shell is the one detailed in the stage table and the 3D turbine
+    chains_lp = [tb.build_chain(p_lp_in, h_lp_in_given, p_j, d_lp, PR("turbine.efficiency_dry_lp"), PR("turbine.baumann_alpha"), rpm) for p_j in shell_p]
+    chain_lp = chains_lp[k_shell - 1]
     p_hpe = chain_hp[-1]["p_out"]
     h_hpe, x_hpe = chain_hp[-1]["h_out"], chain_hp[-1]["x_out"]
 
@@ -335,8 +398,11 @@ def run_secondary():
     h_d = [pt(p_shell[i], t_drain[i]).h * 1e3 for i in range(n_h)]
     h_tap, tap_st = [], []
     for i in range(n_h):
-        chain = chain_hp if i >= n_lp_h else chain_lp
-        h_i, st_i = tb.tap_state(chain, p_tap[i])
+        if i >= n_lp_h:
+            h_i, st_i = tb.tap_state(chain_hp, p_tap[i])
+        else:  # the three LP turbines feed the heater equally: mean steam enthalpy at the tap
+            h_i = float(np.mean([tb.tap_state(ch, p_tap[i])[0] for ch in chains_lp]))
+            st_i = ph(p_tap[i], h_i)
         h_tap.append(h_i)
         tap_st.append(st_i)
 
@@ -419,26 +485,39 @@ def run_secondary():
     taps_hp = [(p_tap[i], e_val[i]) for i in range(n_lp_h, n_h)] + [(p_tap[-1], rh1_v)]
     taps_lp = [(p_tap[i], e_val[i]) for i in range(n_lp_h)]
     flows_hp = [(a / hp_flows, b / hp_flows) for a, b in tb.flows_per_stage(chain_hp, m_hp_v, taps_hp)]
-    flows_lp = [(a / lp_flows, b / lp_flows) for a, b in tb.flows_per_stage(chain_lp, m_vap_v, taps_lp)]
     kin_args = dict(reaction=PR("turbine.reaction"), phi=PR("turbine.nozzle_velocity_coefficient"),
                     blockage=PR("turbine.annulus_blockage"), rpm=rpm)
     kin_hp = tb.kinematics(chain_hp, flows_hp, list(h_hp), ax_hp, **kin_args)
-    kin_lp = tb.kinematics(chain_lp, flows_lp, list(h_lp), ax_lp, **kin_args)
     w_hp = tb.stage_work(chain_hp, m_hp_v, taps_hp)
-    w_lp = tb.stage_work(chain_lp, m_vap_v, taps_lp)
-    c_exh = kin_lp[-1]["c_ax_out"]
-    dh_exh_loss = PR("turbine.exhaust_loss_factor") * 0.5 * c_exh ** 2
-    w_exh_loss = m_exh_v * dh_exh_loss
+    # LP: each turbine (2 flows) takes 1/n of the steam and of every extraction and exhausts at the pressure of its own shell
+    taps_lp_each = [(p_t, m_t / n_shell) for p_t, m_t in taps_lp]
+    lp_each = []
+    for j, ch in enumerate(chains_lp):
+        flows_j = [(a / lp_flows, b / lp_flows) for a, b in tb.flows_per_stage(ch, m_vap_v, taps_lp)]
+        kin_j = tb.kinematics(ch, flows_j, list(h_lp), ax_lp, **kin_args)
+        c_j = kin_j[-1]["c_ax_out"]
+        dh_loss_j = PR("turbine.exhaust_loss_factor") * 0.5 * c_j ** 2
+        h_exh_j = ch[-1]["h_out"] + dh_loss_j
+        st_j = ph(shell_p[j], h_exh_j)
+        lp_each.append({"kin": kin_j, "c_exh": c_j, "w": tb.stage_work(ch, m_vap_v / n_shell, taps_lp_each), "w_loss": m_exh_v / n_shell * dh_loss_j,
+                        "h_exh": h_exh_j, "st_exh": st_j, "x_exh": quality(st_j)})
+    kin_lp = lp_each[k_shell - 1]["kin"]
+    c_exh, h_exh, st_exh, x_exh = (lp_each[k_shell - 1][k] for k in ("c_exh", "h_exh", "st_exh", "x_exh"))  # followed shell
+    w_lp = sum(e["w"] for e in lp_each)
+    w_exh_loss = sum(e["w_loss"] for e in lp_each)
     w_shaft = w_hp + w_lp - w_exh_loss
     eta_m, eta_g = PR("turbine.mechanical_efficiency"), PR("turbine.generator_efficiency")
     p_gross = w_shaft * eta_m * eta_g
     l_gen_mech = w_shaft * (1 - eta_m * eta_g)
-    h_exh = chain_lp[-1]["h_out"] + dh_exh_loss
-    st_exh = ph(p_exh, h_exh)
-    x_exh = quality(st_exh)
 
     # ---------------------------------------------------------------- condenser, pumps, closure
-    q_cond = m_exh_v * (h_exh - h_hw) + f1 * (h_d[0] - h_hw) + m_bd * (h_bd - h_hw)
+    # shell duty: its LP exhaust plus an equal share of the heater drains and the blowdown
+    q_other = f1 * (h_d[0] - h_hw) + m_bd * (h_bd - h_hw)
+    q_shell = [m_exh_v / n_shell * (e["h_exh"] - h_hw) + q_other / n_shell for e in lp_each]
+    q_cond = sum(q_shell)
+    t_cw = cw_profile(q_shell)
+    t_sat_shell = [tsat_c(p_j) for p_j in shell_p]
+    ttd_shell = [t_sat_shell[j] - t_cw[j + 1] for j in range(n_shell)]
     w_cp = m_fw * (h_cp_out - h_hw)
     h_fp_in = pt(p_fp_in, t_out[n_lp_h - 1]).h * 1e3
     h_fp_out = pt(p_fp_out, t_in[n_lp_h]).h * 1e3
@@ -823,6 +902,16 @@ def run_secondary():
                       "condensate_pumps": round(w_cp / 1e6, 2), "feedwater_pumps": round(w_fp / 1e6, 2), "feedline_heat_loss": round(l_feedline / 1e6, 2),
                       "crossover_heat_loss": round(l_cross / 1e6, 2), "primary_heat_loss": round(l_primary / 1e6, 2)},
         "heaters": heaters,
+        "condenser": {
+            "shells": [{"shell": j + 1, "followed": j + 1 == k_shell, "p_pa": round(shell_p[j]), "t_sat_c": round(t_sat_shell[j], 2),
+                        "cw_in_c": round(t_cw[j], 2), "cw_out_c": round(t_cw[j + 1], 2), "terminal_difference_k": round(ttd_shell[j], 2),
+                        "steam_kg_s": round(m_exh_v / n_shell, 2), "exhaust_h_kj_kg": round(lp_each[j]["h_exh"] / 1e3, 1),
+                        "exhaust_x": round(lp_each[j]["x_exh"], 4), "exhaust_velocity_ms": round(lp_each[j]["c_exh"], 1),
+                        "lp_shaft_mw": round(lp_each[j]["w"] / 1e6, 2), "exhaust_loss_mw": round(lp_each[j]["w_loss"] / 1e6, 2),
+                        "duty_mw": round(q_shell[j] / 1e6, 2)} for j in range(n_shell)],
+            "cw_inlet_c": round(t_cw[0], 2), "cw_outlet_c": round(t_cw[-1], 2),
+            "note": "multipressure, shells in series on the water side (WC-USAR 10.4.1.2.1); cw_outlet is the water leaving the last (hottest) shell",
+        },
         "msr": {"moisture_removed_kg_s": round(m_w_v, 2), "steam_quality_in": round(x_hpe, 4), "steam_quality_after_separator": round(x_s, 4),
                 "reheat_k": round(PL("msr.outlet_temperature") - tsat_c(p_msr_in), 1), "residence_time_s": round(seg_by["msr"]["t_exit_s"] - seg_by["msr"]["t_enter_s"], 3)},
         "efficiency_gross": round(p_gross / q_core, 4), "efficiency_gross_over_nsss": round(p_gross / (q_core + q_rcp), 4),
@@ -851,7 +940,10 @@ def run_secondary():
         "hp_turbine_transit_ms": round(t_hp_total * 1e3, 1), "lp_turbine_transit_ms": round(t_lp_total * 1e3, 1),
         "hp_stage_transit_ms_range": [round(min(k["transit_s"] for k in kin_hp) * 1e3, 2), round(max(k["transit_s"] for k in kin_hp) * 1e3, 2)],
         "lp_stage_transit_ms_range": [round(min(k["transit_s"] for k in kin_lp) * 1e3, 2), round(max(k["transit_s"] for k in kin_lp) * 1e3, 2)],
-        "lp_last_stage_exit_velocity_ms": round(c_exh), "lp_exhaust_quality": round(x_exh, 3), "msr_residence_s": round(cycle["msr"]["residence_time_s"], 2),
+        "lp_last_stage_exit_velocity_ms": round(c_exh), "lp_exhaust_quality": round(x_exh, 3),
+        "condenser_pressure_per_shell_pa": [round(p_j) for p_j in shell_p], "condensing_temperature_per_shell_c": [round(t_, 2) for t_ in t_sat_shell],
+        "cw_outlet_temperature_per_shell_c": [round(t_, 2) for t_ in t_cw[1:]], "condenser_terminal_difference_per_shell_k": [round(t_, 2) for t_ in ttd_shell],
+        "msr_residence_s": round(cycle["msr"]["residence_time_s"], 2),
         "followed_path_time_s": round(t_followed, 1), "secondary_loop_time_s": round(t_end, 1), "secondary_loop_time_min": round(t_end / 60, 2),
         "m2_vapor_velocity_at_start_ms": sg_out["vapor_velocity_at_m2_start_ms"], "m2_start_height_m": round(z_m2, 2),
         "sg_exit_quality": sg_out["quality_bundle_exit"], "sg_mean_residence_s": round(sg_res, 1),
@@ -879,7 +971,17 @@ def run_secondary():
               ", ".join(f"{t_:.1f}" for t_ in ttd_actual)),
         check("SG exit quality equals x_out / circulation ratio", abs(sg["x_exit"] - x_out / cr) < 0.01, f"{sg['x_exit']:.3f} vs {x_out / cr:.3f}"),
         check("SG implied overall heat transfer coefficient 2500 to 9000 W/m2K", 2500 <= sg_out["overall_u_w_m2k"] <= 9000, f"{sg_out['overall_u_w_m2k']:.0f}"),
-        check("LP last stage exit velocity below 350 m/s and exhaust quality above 0.85", c_exh < 350 and x_exh > 0.85, f"{c_exh:.0f} m/s, x {x_exh:.3f}"),
+        check("LP last stage exit velocity below 350 m/s and exhaust quality above 0.85 (all three LP turbines)",
+              all(e["c_exh"] < 350 and e["x_exh"] > 0.85 for e in lp_each),
+              ", ".join(f"{e['c_exh']:.0f} m/s x {e['x_exh']:.3f}" for e in lp_each)),
+        check("condenser: condensing temperature minus cooling water outlet at least 2 K in every shell", min(ttd_shell) >= 2.0,
+              ", ".join(f"{t_:.2f}" for t_ in ttd_shell) + " K (steam " + ", ".join(f"{t_:.1f}" for t_ in t_sat_shell) + " C, water out "
+              + ", ".join(f"{t_:.1f}" for t_ in t_cw[1:]) + " C)"),
+        check("shell pressures within 5 % of CAL-FSAR Table 10.4-1 (80 F water: 2.06/2.56/3.22 in Hga)",
+              all(abs(shell_p[j] / (PR("condenser.callaway_design_pressure_inhg")[j] * INHG_TO_PA) - 1.0) < 0.05 for j in range(n_shell)),
+              ", ".join(f"{shell_p[j] / INHG_TO_PA:.2f}" for j in range(n_shell)) + " in Hga"),
+        check("cooling water leaves the condenser below the steam temperature of the last shell", t_cw[-1] < t_sat_shell[-1] - 2.0,
+              f"{t_cw[-1]:.2f} C vs {t_sat_shell[-1]:.2f} C"),
         check("stage swirl angles below 85 degrees and axial velocities below stator exit velocity",
               all(k["swirl_deg"] < 85 and k["c_ax"] < k["c1"] for k in kin_hp + kin_lp),
               f"max swirl {max(k['swirl_deg'] for k in kin_hp + kin_lp):.1f} deg"),
@@ -893,13 +995,14 @@ def run_secondary():
         "headline": headline, "cycle": cycle, "stages": stage_rows, "sg": sg_out, "checks": checks,
         "assumptions": {
             "followed_condenser_shell": k_shell, "lp_chain_exhaust_pressure_pa": round(p_exh),
+            "lp_turbines": "one per condenser shell, each at its own exhaust pressure; stage table, transit times and 3D path use the followed shell chain",
             "hp_extraction_points_from_text": optional("turbine.hp.extraction", ""), "lp_extraction_points_from_text": optional("turbine.lp.extraction", ""),
             "note": "tap pressures follow from the heater outlet temperatures (TTD), not from the stage numbers of the USAR text; the stage containing each tap is reported in cycle.taps",
         },
     }
     result["cycle"]["taps"] = [{"heater": i + 1, "p_tap_pa": round(p_tap[i]), "stage": _stage_of(chain_hp if i >= n_lp_h else chain_lp, p_tap[i]),
                                 "turbine": "hp" if i >= n_lp_h else "lp"} for i in range(n_h)]
-    result["_internal"] = {"m_fw": m_fw, "q_cond": q_cond, "t_shell_out": None, "shell_p": shell_p, "k_shell": k_shell, "t_hw": t_hw, "p_exh": p_exh,
+    result["_internal"] = {"m_fw": m_fw, "q_cond": q_cond, "q_shell": q_shell, "t_shell_out": None, "shell_p": shell_p, "k_shell": k_shell, "t_hw": t_hw, "p_exh": p_exh,
                            "x_exh": x_exh, "m_exh": m_exh_v, "h_exh": h_exh, "t_end": t_end, "t_followed": t_followed, "segments": segments, "profiles": profiles}
     return result
 

@@ -16,7 +16,7 @@ sys.path.insert(0, ROOT)
 from pwr.geom import tower_radius  # noqa: E402
 from secondary.lib1d import (G, GRAV, PL, Params, assemble, check, psat_pa, pt, seg_length, time_checks,  # noqa: E402
                              MOLECULE_COLUMNS, tsat_c, sat)
-from secondary.model import make_profile, run_secondary  # noqa: E402
+from secondary.model import cw_profile, make_profile, run_secondary  # noqa: E402
 
 PR = Params(os.path.join(HERE, "params.json"))
 P_ATM = PL("ambient.pressure")
@@ -129,11 +129,9 @@ def run_tertiary(sec=None):
     m_cw = v_cw * rho_w_mean
 
     # ------------------------------------------------------------ condenser shells in series
-    t_shell = [t_in_cw]
-    for j in range(n_shell):
-        h0 = pt(p_cw, t_shell[-1]).h * 1e3
-        h1 = h0 + (q_cond / n_shell) / m_cw
-        t_shell.append(brentq(lambda tt: pt(p_cw, tt).h * 1e3 - h1, t_shell[-1], t_shell[-1] + 40))
+    # duty of each shell from its own LP exhaust (secondary model); same water profile as the one that sets the shell pressures there
+    q_shell = list(inner["q_shell"])
+    t_shell = cw_profile(q_shell)
     t_out_cw = t_shell[-1]
     d_o, wall, l_tube = PL("condenser.tube_od"), PL("condenser.tube_wall"), PL("condenser.tube_length")
     d_i = d_o - 2 * wall
@@ -160,7 +158,7 @@ def run_tertiary(sec=None):
         r_wall = d_o * math.log(d_o / d_i) / (2 * PR("condenser.tube_conductivity_w_mk"))
         u_calc = PR("condenser.cleanliness_factor") / (1 / h_o + d_o / (d_i * h_i) + r_wall)
         shells.append({"shell": j + 1, "p_pa": shell_p[j], "t_sat_c": round(ts, 2), "t_in_c": round(t0, 2), "t_out_c": round(t1, 2),
-                       "duty_mw": round(q_cond / n_shell / 1e6, 1), "ntu": round(ntu, 3), "terminal_difference_k": round(ts - t1, 2),
+                       "duty_mw": round(q_shell[j] / 1e6, 1), "ntu": round(ntu, 3), "terminal_difference_k": round(ts - t1, 2),
                        "u_implied_w_m2k": round(u_impl), "u_computed_w_m2k": round(u_calc), "tube_velocity_ms": round(v_tube, 3),
                        "h_tube_w_m2k": round(h_i), "h_shell_w_m2k": round(h_o)})
     rise = t_out_cw - t_in_cw
@@ -400,6 +398,7 @@ def run_tertiary(sec=None):
     n_pass = 1.0 / evap_frac
     headline = {
         "condenser_duty_mw": round(q_cond / 1e6, 1), "cw_flow_m3_s": v_cw, "cw_temperature_rise_k": round(rise, 2), "cw_outlet_temperature_c": round(t_out_cw, 2),
+        "condensing_temperature_per_shell_c": [s_["t_sat_c"] for s_ in shells], "cw_terminal_difference_per_shell_k": [s_["terminal_difference_k"] for s_ in shells],
         "condenser_tube_velocity_ms": round(v_tube, 2), "condenser_tube_time_per_shell_s": round(l_tube / v_tube, 2),
         "m3_condenser_tube_time_s": round(sec_by["condenser_tube"]["t_exit_s"], 1), "cw_pipe_velocity_ms": round(v_pipe, 2),
         "cw_return_pipe_time_s": round(sec_by["cw_return_pipe"]["t_exit_s"] - sec_by["cw_return_pipe"]["t_enter_s"], 1),
@@ -455,6 +454,9 @@ def run_tertiary(sec=None):
               f"{rise:.2f} K vs {PL('circulating_water.temperature_rise')} K"),
         check("each shell outlet below its saturation temperature (positive terminal difference)", all(s_["terminal_difference_k"] > 0.5 for s_ in shells),
               ", ".join(str(s_["terminal_difference_k"]) for s_ in shells)),
+        check("condenser: condensing temperature minus cooling water outlet at least 2 K in every shell (and the water leaves below the last shell steam)",
+              all(s_["t_sat_c"] - s_["t_out_c"] >= 2.0 for s_ in shells) and t_out_cw < shells[-1]["t_sat_c"] - 2.0,
+              ", ".join(f"{s_['t_sat_c']:.2f}-{s_['t_out_c']:.2f}={s_['t_sat_c'] - s_['t_out_c']:.2f}" for s_ in shells) + " K"),
         check("implied overall U within 0.5 to 2 times the computed value (all shells)", all(0.5 < s_["u_implied_w_m2k"] / s_["u_computed_w_m2k"] < 2.0 for s_ in shells),
               ", ".join(f"{s_['u_implied_w_m2k']}/{s_['u_computed_w_m2k']}" for s_ in shells)),
         check("evaporation fraction between 1 and 2.5 %", 0.01 <= evap_frac <= 0.025, f"{100 * evap_frac:.2f} % (design {100 * PL('cooling_tower.evaporation_fraction'):.2f} %)"),

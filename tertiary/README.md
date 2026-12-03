@@ -5,7 +5,8 @@ Lengths come from `out/paths_turbine.json` / `paths_site.json` when they exist (
 `data/plant.json` (pipe lengths = routing factor x distance). `tower_air` and `plume` (cfd_tower) use params estimates.
 
 ## Physics
-- Condenser: 3 shells in series, circulating water through the tubes of the shells one after the other, duty split equally. Water temperatures from the duty,
+- Condenser: 3 shells in series (multipressure), circulating water through the tubes of the shells one after the other, duty of each shell from the secondary model
+  (its own LP exhaust, 772 to 780 MW). Water temperatures from the duties (`secondary.model.cw_profile`, the same profile that sets the shell pressures there),
   per shell e-NTU with the implied NTU (tube temperature exponential), compared with an overall U computed from Dittus-Boelter inside, Kern film condensation outside,
   stainless wall, cleanliness 0.85 (implied U is 1.3 to 1.6 times the computed one: the table data are tight, the check band is 0.5 to 2).
   Tube velocity 3.7 m/s (19932 tubes per shell, flow 33.44 m3/s), 3.8 s per tube. m3_start is halfway along the tube of shell 2.
