@@ -372,13 +372,25 @@ COND = dict(xc=91.0, ay=0.0, ycut=-1.0, length=14.0, width=11.0, height=23.77, f
             tube_od=0.0254, tubes_per_shell=19932, pitch_f=1.5, lane=1.2, bank_w=4.0, lane_s=0.34)
 
 
-def condenser_lattice():
-    """Tube centres (x, z) of both banks of the first shell (m, world), after turbine.bank_lattice."""
+COND_SYM_OD = 0.15                  # symbolic tube outer diameter of the condenser close-up (m): the real tubes (25.4 mm, 10 000 per bank) are sub-pixel at this scale
+
+
+def condenser_lattice(od=None):
+    """Tube centres (x, z) of both banks of the first shell (m, world), after turbine.bank_lattice. With od (symbolic tubes, larger and fewer) the bank keeps
+    its footprint (width and height of the real bank, same lanes) and holds as many tubes of that diameter as fit at the same relative pitch."""
     c = COND
-    p = c["pitch_f"] * c["tube_od"]
-    n_bank = c["tubes_per_shell"] // 2
-    nc = int(c["bank_w"] / p)
-    rows = int(math.ceil(n_bank / (nc - 0.5)))
+    d0 = c["tube_od"]
+    p0 = c["pitch_f"] * d0
+    n_real = c["tubes_per_shell"] // 2
+    nc0 = int(c["bank_w"] / p0)
+    rows0 = int(math.ceil(n_real / (nc0 - 0.5)))
+    if od is None:
+        p, nc, rows, n_bank, tube = p0, nc0, rows0, n_real, d0
+    else:
+        p = c["pitch_f"] * od
+        nc = int(c["bank_w"] / p)
+        rows = int(round(rows0 * p0 * math.sqrt(3) / 2 / (p * math.sqrt(3) / 2)))
+        n_bank, tube = int(rows * (nc - 0.5)), od
     dz = p * math.sqrt(3) / 2
     c_lane, r_lane = nc // 2, int(rows * 0.45)
     pts = []
@@ -389,5 +401,5 @@ def condenser_lattice():
             pts.append((k * p + off + (c["lane_s"] if k >= c_lane else 0.0), -r * dz - (c["lane_s"] if r >= r_lane else 0.0)))
     pts = np.array(pts[:n_bank])
     x_east = c["lane"] / 2 + pts[:, 0]
-    z = c["bundle_top"] + pts[:, 1] - c["tube_od"] / 2
+    z = c["bundle_top"] + pts[:, 1] - tube / 2
     return np.concatenate([c["xc"] + x_east, c["xc"] - x_east]), np.concatenate([z, z])

@@ -894,7 +894,7 @@ def hero_blocked(sc, dg, cam, pos, ghosts):
 # Film v3 checks (R8: nothing covers the subject of a shot), ray grid over the projection of the subject
 # ---------------------------------------------------------------------------
 _VESSEL = ("barrel", "fuel", "fuel_nozzles", "guide_tubes", "head", "lower_core_plate", "lower_support", "outlet_insert", "upper_core_plate", "upper_support", "vessel")
-SUBJECT_OBJECTS = {"containment": _VESSEL, "core_dolly": _VESSEL, "hp": ("rotor_hp", "stator_vanes_hp"), "condenser": ("detail_condenser_tubes",), "generator": ("generator",)}
+SUBJECT_OBJECTS = {"containment": _VESSEL, "core_dolly": _VESSEL, "hp": ("rotor_hp", "stator_vanes_hp"), "condenser": ("v3_cond_tubes", "v3_cond_water"), "generator": ("generator",)}
 FL_H2O_EXT = 2.19
 HERO_SUBJECT_SHOTS = ("prim_b1", "prim_b2", "sec_b1", "sec_b2", "sec_b3", "cool_b1", "cool_b2", "fill", "fill2", "condenser")
 
@@ -1265,6 +1265,11 @@ def main():
             if x0 <= xv <= x1 and rv > 0.1 and (xv, rv) not in seen and len(seen) < 80:
                 seen.add((xv, rv))
                 print("RADIUS", nm, xv, rv)
+        return
+    if "--names" in ARGV:        # debug: --names substring: every object whose name contains it, with type and collections
+        for ob in bpy.data.objects:
+            if opt("--names") in ob.name:
+                print("NAME", ob.name, ob.type, [c.name for c in ob.users_collection], ob.hide_render, [m.type for m in ob.modifiers])
         return
     if "--dump-near" in ARGV:        # debug: mesh objects whose bounding box centre is in a box x0,x1,y0,y1,z0,z1
         x0, x1, y0, y1, z0, z1 = [float(v) for v in opt("--dump-near").split(",")]

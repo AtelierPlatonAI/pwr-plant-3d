@@ -166,6 +166,19 @@ class FilmFX:
             b.inputs["Roughness"].default_value = 0.6
         return m
 
+    def flat_material(self, name, base, metallic, rough):
+        m = bpy.data.materials.get(name)
+        if m is None:
+            m = bpy.data.materials.new(name)
+            m.use_nodes = True
+            b = m.node_tree.nodes["Principled BSDF"]
+            b.inputs["Base Color"].default_value = (*base, 1.0)
+            b.inputs["Metallic"].default_value = metallic
+            b.inputs["Roughness"].default_value = rough
+            if "Specular IOR Level" in b.inputs and base[0] < 0.05:      # very dark matt surfaces: no sheen from the strong rig lights
+                b.inputs["Specular IOR Level"].default_value = 0.0
+        return m
+
     def restyle(self, ob, mat):
         self.swapped.append((ob, [m for m in ob.data.materials]))
         ob.data.materials.clear()
@@ -237,8 +250,10 @@ class FilmFX:
                     if D.get(nm) is not None:
                         self.ghostify(D[nm], weak=True)
                 # the shell stays opaque steel, cut open (darker than the lit panel of the hall so that the tubes stand out)
-                if D.get("condenser_shells") is not None:
-                    self.restyle(D["condenser_shells"], self.dark_steel())
+                if D.get("condenser_waterboxes") is not None:   # the end plate seen through the bank: dark too
+                    self.restyle(D["condenser_waterboxes"], self.flat_material("v3_cond_shell", (0.008, 0.010, 0.014), 0.0, 1.0))
+                if D.get("condenser_shells") is not None:       # dark, matt interior: the red steam molecules and the labels stand out (R8, contrast)
+                    self.restyle(D["condenser_shells"], self.flat_material("v3_cond_shell", (0.008, 0.010, 0.014), 0.0, 1.0))
                 for nm in ("lp_outer_casing", "lp_outer_casing.001", "lp_outer_casing.002"):
                     if D.get(nm) is not None:
                         self.ghostify(D[nm], weak=True)

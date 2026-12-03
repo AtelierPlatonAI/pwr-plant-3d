@@ -542,25 +542,9 @@ class CondenserScene:
         self.F = F
         c = FL.COND
         col = F.col
-        x, z = FL.condenser_lattice()
-        r_i = c["tube_od"] / 2 - 0.0015
-        k = 6
-        t6 = np.linspace(0, 2 * np.pi, k, endpoint=False) + np.pi / 6
-        ring = np.stack([np.cos(t6) * r_i, np.zeros(k), np.sin(t6) * r_i], axis=1)
-        n = len(x)
-        y_cut = c["ycut"] + 0.004
-        centres = np.stack([x, np.full(n, y_cut), z], axis=1)
-        V = np.concatenate([centres[:, None, :], centres[:, None, :] + ring[None]], axis=1).reshape(-1, 3)
-        base = (np.arange(n) * (k + 1))[:, None]
-        tri = np.concatenate([np.stack([base[:, 0], base[:, 0] + 1 + j, base[:, 0] + 1 + (j + 1) % k], axis=1) for j in range(k)])
+        x, z = FL.condenser_lattice(FL.COND_SYM_OD)
+        self.build_tubes(x, z)
         rng = np.random.default_rng(7)
-        shade = 0.75 + 0.25 * rng.random(n)
-        teal = FX.lin("#19C3C3")
-        cols = np.repeat((teal[None, :] * shade[:, None] * np.array([0.9, 0.9, 0.9])), k + 1, axis=0)
-        cols4 = np.c_[cols, np.ones(len(cols))]
-        self.water = FX.new_object("v3_cond_water", col, FX.emission_attr_material("v3_cond_water", 0.9))
-        FX.set_mesh(self.water, V, tri, {"col": (cols4, "FLOAT_COLOR")}, smooth=False)
-        link_recv(F.A, self.water)
         # hotwell crowd (liquid water): blue noise in the water box
         hw = c["width"] / 2
         self.Rc = 0.25 * FL.CROWD_SCALE
@@ -575,18 +559,67 @@ class CondenserScene:
             if len(pts) >= 260:
                 break
         self.P0 = np.array(pts)
+        self.hw_rank = rng.random(len(pts))
         self.par = FL.Particles(len(pts), 17)
         self.hw_ob = FX.new_object("crowd_hotwell", FX.fx_collection(), FX.molecule_material("h2o_crowd_hotwell", emit=0.55, rough=0.55))
 
+    def build_tubes(self, x, z, m=14, length=0.5, depth=0.12):
+        """Symbolic tube ends of the first shell (the real 25 mm tubes are sub-pixel here): short steel tubes seen end-on, cut at the cut plane, a dark rim,
+        a bore and the cold water inside (teal disc at the bottom of the bore, brighter in the middle). Static geometry, built once."""
+        c = FL.COND
+        F = self.F
+        r_o = FL.COND_SYM_OD / 2
+        r_i = r_o - 0.006
+        y0 = c["ycut"]
+        ang = np.linspace(0.0, 2.0 * np.pi, m, endpoint=False)
+        cs, sn = np.cos(ang), np.sin(ang)
+        n = len(x)
+
+        def ring(r, y):
+            return np.stack([x[:, None] + r * cs[None, :], np.full((n, m), y), z[:, None] + r * sn[None, :]], axis=2)       # (n, m, 3)
+
+        Vs = np.concatenate([ring(r_o, y0), ring(r_o, y0 + length), ring(r_i, y0), ring(r_i, y0 + depth)], axis=1).reshape(-1, 3)      # 4m vertices per tube
+        base = (np.arange(n) * 4 * m)[:, None]
+        j = np.arange(m)
+        jn = (j + 1) % m
+        quads = []
+        for ra, rb in ((0, 1), (0, 2), (2, 3)):                        # outer wall, rim, bore
+            a_, b_ = ra * m, rb * m
+            quads.append(np.stack([a_ + j, a_ + jn, b_ + jn, b_ + j], axis=1))
+        q = np.concatenate(quads)
+        Fq = (base[:, :, None] + q[None, :, :]).reshape(-1, 4)
+        Fs = np.concatenate([Fq[:, [0, 1, 2]], Fq[:, [0, 2, 3]]])
+        steel = FX.new_object("v3_cond_tubes", F.col, F.flat_material("v3_cond_tube_steel", (0.018, 0.02, 0.024), 0.0, 0.7))
+        FX.set_mesh(steel, Vs, Fs.astype(np.int32), {}, smooth=True)
+        link_recv(F.A, steel)
+        # water disc: centre and ring (m + 1 vertices per tube)
+        cen = np.stack([x, np.full(n, y0 + depth), z], axis=1)
+        Vw = np.concatenate([cen[:, None, :], ring(r_i * 0.98, y0 + depth)], axis=1).reshape(-1, 3)
+        basew = (np.arange(n) * (m + 1))[:, None]
+        tri = np.stack([np.zeros(m, int), 1 + j, 1 + jn], axis=1)
+        Fw = (basew[:, :, None] + tri[None, :, :]).reshape(-1, 3)
+        rng = np.random.default_rng(7)
+        shade = 0.8 + 0.2 * rng.random(n)
+        teal = FX.lin("#19C3C3")
+        edge = np.r_[1.0, np.full(m, 0.6)]                              # bright centre, darker edge: a round, wet look
+        cols = teal[None, None, :] * shade[:, None, None] * edge[None, :, None]
+        self.water = FX.new_object("v3_cond_water", F.col, FX.emission_attr_material("v3_cond_water", 1.0))
+        FX.set_mesh(self.water, Vw, Fw.astype(np.int32), {"col": (np.concatenate([cols.reshape(-1, 3), np.ones((n * (m + 1), 1))], axis=1), "FLOAT_COLOR")}, smooth=True)
+        link_recv(F.A, self.water)
+        self.steel = steel
+
     def frame(self, rec, fx, cam, fade=1.0):
         self.water.hide_render = False
+        self.steel.hide_render = False
         par = self.par
         n = len(self.P0)
         a = 0.35
         ph = 2.0 * math.pi * FL.agit_freq(a) * rec["t"]
         P = self.P0 + FL.jiggle(par.jph[:n], ph, float(FL.agit_amp(a)) * 2.0 * 0.25)
         R = FX.rodrigues(par.axes[:n], par.ang0[:n] + par.spin[:n] * 0.9 * rec["t"] * FL.agit_tumble(a))
-        V, Fm, Cc = FX.molecule_mesh(P, self.Rc * par.size[:n] * fade, R, 0.5, subdiv=2, sides=8)
+        # the hotwell fills while the steam condenses: molecules appear one after the other between 1.5 s and 6.0 s of the shot
+        g = np.clip((float(fx.get("tt", 99.0)) - 1.5) / 4.5 * 1.6 - self.hw_rank * 0.6, 0.0, 1.0)
+        V, Fm, Cc = FX.molecule_mesh(P, self.Rc * par.size[:n] * fade * g, R, 0.5, subdiv=2, sides=8)
         self.hw_ob.hide_render = False
         FX.set_mesh(self.hw_ob, V, Fm, {"col": (Cc, "FLOAT_COLOR")})
 
