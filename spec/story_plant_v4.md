@@ -99,6 +99,12 @@ simulation, procedural and deterministic per frame (any frame range renders alon
 - Core, optional and very faint: the blue Cherenkov glow of the water around the fuel rods (real in any operating core). No
   sensational effect.
 - Pressurizer, if a shot shows it: liquid at the bottom, steam at the top (the only place of the primary with steam, on purpose).
+Test stills review (Thomas, 2026-12-04): core OK. Boiling: "two kinds of blue, at first I thought it was what separated steam from
+liquid water". ONE blue for all liquid, same tone and brightness inside and outside the tube (the primary water inside is liquid too);
+only the hot tube walls separate them. Tubes and metal seen through the water stay neutral steel grey, never a second blue. No double
+ring (hero marker + bubble rim) when the hero is inside a bubble. Bubbles rise to the frame edge instead of fading mid-way. SG cutaway
+test rejected (close-up of the U-bends, bubbles bigger than the tube pitch and laid out like a grid): keep the v3 framing of the whole SG
+in cut, blue water inside the cut shell up to the water level, small random bubbles more numerous with height, steam above the level.
 ORDER: before applying this to the film, make three test stills at 1080 with the overlay, each next to the v3 frame: the boiling close-up
 (~67 s), a core close-up between the rods, and the SG cutaway over the U-bends (~71 s). Then STOP and report: the coordinator shows them to Thomas first. This section changes most
 shots: give the re-render estimate.
