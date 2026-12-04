@@ -105,6 +105,10 @@ only the hot tube walls separate them. Tubes and metal seen through the water st
 ring (hero marker + bubble rim) when the hero is inside a bubble. Bubbles rise to the frame edge instead of fading mid-way. SG cutaway
 test rejected (close-up of the U-bends, bubbles bigger than the tube pitch and laid out like a grid): keep the v3 framing of the whole SG
 in cut, blue water inside the cut shell up to the water level, small random bubbles more numerous with height, steam above the level.
+Round 2 (Thomas OK, 2026-12-04): boiling approved. SG wide cutaway: framing approved, but bubbles of 1 to 2 px read as noise and will
+sizzle in motion. In wide shots (a real bubble is below one pixel there) draw NO individual bubbles: the water gets whiter/milkier with
+height along the bundle (void fraction from the 1D model), with a soft, slow upward drift; no per-pixel speckle, no flicker. Individual
+bubbles only in close-ups (bubble at least ~12 px wide at 1080).
 ORDER: before applying this to the film, make three test stills at 1080 with the overlay, each next to the v3 frame: the boiling close-up
 (~67 s), a core close-up between the rods, and the SG cutaway over the U-bends (~71 s). Then STOP and report: the coordinator shows them to Thomas first. This section changes most
 shots: give the re-render estimate.
