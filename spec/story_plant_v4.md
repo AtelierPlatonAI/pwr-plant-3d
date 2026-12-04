@@ -99,9 +99,24 @@ simulation, procedural and deterministic per frame (any frame range renders alon
 - Core, optional and very faint: the blue Cherenkov glow of the water around the fuel rods (real in any operating core). No
   sensational effect.
 - Pressurizer, if a shot shows it: liquid at the bottom, steam at the top (the only place of the primary with steam, on purpose).
-ORDER: before applying this to the film, make two test stills at 1080 with the overlay, each next to the v3 frame: the boiling close-up
-(~67 s) and a core close-up between the rods. Then STOP and report: the coordinator shows them to Thomas first. This section changes most
+ORDER: before applying this to the film, make three test stills at 1080 with the overlay, each next to the v3 frame: the boiling close-up
+(~67 s), a core close-up between the rods, and the SG cutaway over the U-bends (~71 s). Then STOP and report: the coordinator shows them to Thomas first. This section changes most
 shots: give the re-render estimate.
+
+## 8. Other remarks on the v3 film (Thomas, 2026-12-04, v3 times)
+a. Relay 1 (53.8 to 61.2 s), wide2 (61.2 to 64.8 s), boil (64.8 to 71.2 s): the first and third shots are the same tube close-up, cut
+   apart by the wide shot. Chain relay 1 and the boiling in ONE continuous close-up (the new molecule is already at the outer wall, it
+   boils there), then pull out to the wide "Secondary circuit / we are here" shot, then the SG.
+b. End of prim_b2 (~50.5 to 53.8 s): only the hero is left. The crowd lives only in fx.pipe = hot_leg, so when the hero enters the SG
+   inlet plenum and its U-tube, the crowd stays behind in the hot leg. The crowd goes with the hero into the plenum and the tube.
+c. sec_b1 -> sec_b2 (cut at 76.6 s, "1:16"): two nearly identical views with a jump of view and camera. One continuous camera move.
+d. Condenser (105 to 112.2 s): the tube bundles are a flat 2D lattice of dots while the steam molecules move in 3D and stop in the void
+   about 1 cm above the tubes. Apply the cut rule of section 7: the tubes are 3D cylinders cut by the same plane (circles on the cut face,
+   tubes running back in depth), the molecules in the slice behind it; they reach the tube surface and condense ON it (liquid film of
+   section 7, drops falling toward the hotwell).
+e. wide3 (119.2 to 123.4 s): "Cooling tower: the water cools by evaporating" is too early, the hero only starts the cooling circuit.
+   There, at most name the tower; the explanation comes when the hero reaches the tower (cool_b1, fill).
+Add keystills every 1 s and previews for 53 to 84 s and 119 to 124 s to the review package.
 
 ## Review package before the full-resolution render (for the coordinator)
 1. `out/video/v4_checks.md`: per changed shot the ring/halo check (2), the corrected crowd check (3) on every crowd shot, R10 for every
