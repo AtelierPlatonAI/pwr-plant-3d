@@ -65,6 +65,16 @@ translucent fill with a soft rim, a few molecules inside and far apart, so "stea
   3 s, the label readable at least 2.5 s. Take the time from the condenser shot itself if it stays readable (relay 2 then keeps its
   start at 112.2 s and every later frame stays valid); otherwise lengthen the film and shift the later raw frames by renaming (rule 0).
 
+## 6. Separators, dryers, dome (v3 ~72 to 77 s, sec_b1): "all the molecules going up make a kind of twist"
+Cause: the crowd follows the hero's own track with a time offset (flow.track_crowd), and in the SG that track is a 4-turn helix in one
+separator (nuclear.py, sg.swirl_turns) then a zigzag through the dryer chevrons. Every molecule replays that same helix: the crowd reads
+as one twisted rope from the deck up to the nozzle.
+- The hero keeps its swirl in its separator (real: swirl vanes throw the droplets to the wall).
+- The crowd does not replay the hero's helix or zigzag: the molecules rise through the neighbouring separators (or straight up),
+  spread over the whole dryer section, then converge toward the outlet nozzle. No rope, no shared twist.
+- Check every other crowd shot whose track is not a pipe axis (bundle, dryers, turbine stages, condenser) for the same effect and fix it
+  the same way. Add keystills every 0.5 s and a preview for 70 to 78 s to the review package.
+
 ## Review package before the full-resolution render (for the coordinator)
 1. `out/video/v4_checks.md`: per changed shot the ring/halo check (2), the corrected crowd check (3) on every crowd shot, R10 for every
    leader of the film, R1, R8, camera limits on the new links, and the list of frames to re-render vs renamed vs unchanged.
