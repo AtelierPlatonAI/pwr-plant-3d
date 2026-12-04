@@ -772,7 +772,7 @@ class FillScene:
             ob.hide_render = False
         a_h, ph, pt = ag
         a_c = 0.55 * a_h                                                  # the film is less agitated than the hero at its surface
-        ph_c = 2.0 * math.pi * float(FL.agit_freq(a_c)) * rec["t"]
+        ph_c = 2.0 * math.pi * float(FL.agit_freq(a_c)) * FL.FILL_CALM_FREQ * rec["t"]
         tt = rec["t"]
         Rc = R_h * FL.CROWD_SCALE
         par = self.f_par

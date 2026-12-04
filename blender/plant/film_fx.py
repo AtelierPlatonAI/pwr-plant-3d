@@ -421,6 +421,8 @@ class FilmFX:
         sim = m["sim"]
         R = FL.ZONE_R[hero]["tower_fill"] if fx.get("fillfilm") else fx["R"]     # the fill close-up keeps its world size when it is the previous shot of a dissolve
         ag = fx["ag"]["hero"]
+        if fx.get("fillfilm"):
+            ag = FL.calm_ag(ag, FL.FILL_CALM_AMP, FL.FILL_CALM_FREQ)
         hero_pos = np.array(tr.pos(sim)) + self.hero_jiggle(hero, R, ag)
         shift = None
         if fx.get("fillfilm"):

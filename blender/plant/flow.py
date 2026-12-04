@@ -66,6 +66,19 @@ def agit_tumble(a):
     return 1.0 + 2.0 * np.asarray(a, float)
 
 
+# Fill close-up (molecules large on screen): Thomas found the jiggle too strong there (2026-12-04), so it is calmed
+FILL_CALM_AMP = 0.3
+FILL_CALM_FREQ = 0.4
+
+
+def calm_ag(ag, k_amp, k_freq):
+    """Agitation (a, jiggle phase, tumble phase) with the jiggle amplitude scaled by k_amp and the jiggle and tumble speeds by k_freq.
+    The amplitude scale is folded into an equivalent level a, so that every user of agit_amp(a) gets it."""
+    a, ph, pt = ag
+    a_eff = (k_amp * float(agit_amp(a)) - 0.06) / 0.34
+    return [a_eff, ph * k_freq, pt * k_freq]
+
+
 def agit_tables(a_series, fps=30.0):
     """From a(t) per frame: (a, phase of the jiggle (rad), phase of the tumble (1 = one nominal turn unit)) integrated over the frames."""
     a = np.asarray(a_series, float)
