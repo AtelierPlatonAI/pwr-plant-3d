@@ -174,7 +174,7 @@ SHOTS = [
     dict(name="fuel1d", dur=4.4, scale="C", prof="nuc", look=0.0, cut=True, fx=dict(kind="fuel1d"), rows=[
         R(0.0, tuple(ROD_AXIS + np.array([0, 0, -0.0505])), -62, 52.0, 0.060, 100, shift=-0.18, gain=1.0, cher=0.0),
         R(4.4, tuple(ROD_AXIS + np.array([0, 0, -0.0505])), -50, 50.0, 0.056, 100, shift=-0.18, gain=1.0, cher=0.0)]),
-    dict(name="sub", dur=5.8, scale="C", prof="nuc", look=0.0, cut=True, xf=0.6, hero="m1", sim=SUB_SIM, hud=True, hud_fade=0.5, fx=dict(kind="sub"), rows=[
+    dict(name="sub", dur=5.8, scale="C", prof="nuc", look=0.0, cut=True, xf=0.6, hero="m1", sim=SUB_SIM, hud=True, hud_fade=0.5, fx=dict(kind="sub", liquid=True), rows=[
         R(0.0, None, -20, 6.0, 0.22, 100, gain=1.0, rk=0.073, cher=0.02, dz=Z_SUB), R(5.8, None, -20, 6.0, 0.22, 100, gain=1.0, rk=0.073, cher=0.02, dz=Z_SUB)]),
     dict(name="cfd_vessel", dur=7.6, scale="C", prof="nuc", look=0.0, cut=True, hero="m1", sim=(0.4112, 2.305), hud=True, fx=dict(kind="cfd", zone="vessel"), rows=[
         R(0.0, (0.0, 0.0, -3.55), -70, 8.0, 11.8, 35, gain=1.5, rk=0.15, cher=0.05, shift=-0.03),
