@@ -404,7 +404,8 @@ class FilmFX:
             self.loops = FX.Loops(FX.circuit_paths(self.A.ROOT, self.TR), strength=3.6)
         alpha = fx.get("alpha", 1.0)
         if alpha > 0.004:
-            self.loops.update(cam, rec["lens"], fx.get("active"), frac=fx.get("frac"), px={"primary": 11.0, "secondary": 26.0, "cooling": 26.0}, dim=0.5 * alpha, lift=0.012, alpha=alpha)
+            self.loops.update(cam, rec["lens"], fx.get("active"), frac=fx.get("frac"), px={"primary": 11.0, "secondary": 26.0, "cooling": 26.0}, dim=0.5 * alpha, lift=0.012, alpha=alpha,
+                              mix=fx.get("mix", 1.0))
         else:
             for l in self.loops.layers.values():
                 l.hide()
@@ -425,6 +426,10 @@ class FilmFX:
             ag = FL.calm_ag(ag, FL.FILL_CALM_AMP, FL.FILL_CALM_FREQ)
         hero_pos = np.array(tr.pos(sim)) + self.hero_jiggle(hero, R, ag)
         shift = None
+        if fx.get("cond"):
+            p0 = np.array(tr.pos(sim))
+            shift = FL.cond_lane(p0) - p0              # v4: the steam hero comes down the middle of the steam space
+            hero_pos = hero_pos + shift
         if fx.get("fillfilm"):
             # the hero sits in the film layer in front of the corrugated sheet (never behind its crests)
             if getattr(self, "fill_scene", None) is None:

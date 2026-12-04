@@ -26,6 +26,8 @@ import common as C  # noqa: E402
 import lib3d as L3  # noqa: E402
 from tracks import load_tracks  # noqa: E402
 import film_fx as FF  # noqa: E402
+import fx as FX_  # noqa: E402
+import numpy as np_  # noqa: E402
 import types  # noqa: E402
 
 ROOT = C.ROOT
@@ -250,8 +252,7 @@ def set_fades(rec):
             gone = f >= 1.0
             if ob.hide_render != gone:
                 ob.hide_render = gone
-    a, b = OTHER_LOOP_FADE
-    f = min(max((t - a) / (b - a), 0.0), 1.0)
+    f = rec["ofade"] if "ofade" in rec else min(max((t - OTHER_LOOP_FADE[0]) / (OTHER_LOOP_FADE[1] - OTHER_LOOP_FADE[0]), 0.0), 1.0)
     for ob in ST["others"]:
         ob["fade"] = f
         ob.hide_render = f >= 1.0 or rec["prof"] == "ext"
@@ -472,6 +473,7 @@ def set_rotors(rec):
 
 def set_frame(rec):
     sc = ST["sc"]
+    FX_.Hero.frame_lift = {k: {kk: np_.asarray(vv, float) for kk, vv in v.items()} for k, v in (rec.get("hl") or {}).items()}      # ring and halo lifts of the frame (clearance pass)
     set_profile(rec)
     set_fades(rec)
     BP.set_look(dict(exterior=rec["look"], glare=1.2, plume_drift=rec["drift"]))
@@ -566,7 +568,7 @@ def check_occlusion(plan):
             ms = [m for m in rec["mols"] if m["id"] == name and not m.get("lap")]
             if not ms or ms[0]["vis"] < 0.5:
                 continue
-            state = (rec["prof"], tuple(sorted(rec["reveal"].items())), rec.get("gfade", 0) >= 1.0, rec.get("ffade", 0) >= 1.0, round(min(max((rec["t"] - OTHER_LOOP_FADE[0]) / (OTHER_LOOP_FADE[1] - OTHER_LOOP_FADE[0]), 0), 1), 1))
+            state = (rec["prof"], tuple(sorted(rec["reveal"].items())), rec.get("gfade", 0) >= 1.0, rec.get("ffade", 0) >= 1.0, round(rec.get("ofade", 0.0), 1))
             set_profile(rec)
             set_fades(rec)
             if state != last_state:
@@ -1039,6 +1041,101 @@ def check_subjects(plan):
     json.dump(old, open(p, "w"), indent=1)
 
 
+
+# ---------------------------------------------------------------------------
+# Film v4: clearance of the hero ring and halo (spec section 2). Every vertex of the ring and of the visible halo is tested with a ray from the
+# camera; the ones behind a surface of the scene are brought forward along their own camera ray (same image, never cut by geometry).
+# ---------------------------------------------------------------------------
+def make_probe(sc, ghosts):
+    def ignorable(ob):
+        return ob.name in ghosts or see_through(ob) or ob.name.startswith(IGNORE_PREFIX + FX_PREFIX) or any(k in ob.name for k in IGNORE_PARTS)
+
+    def probe(cam, V):
+        import numpy as np
+        dg = bpy.context.evaluated_depsgraph_get()
+        org = Vector(cam)
+        out = np.full(len(V), np.inf)
+        for i, q in enumerate(V):
+            d = Vector(q) - org
+            L = d.length
+            if L < 1e-6:
+                continue
+            d.normalize()
+            o = org.copy()
+            for _ in range(12):
+                ok, loc, nrm, ix, ob, mat = sc.ray_cast(dg, o, d)
+                if not ok or (loc - org).length > L:
+                    break
+                if ignorable(ob):
+                    o = loc + d * 1e-3
+                    continue
+                out[i] = (loc - org).length
+                break
+        return out
+    return probe
+
+
+def hero_clear_pass(plan):
+    """--hero-clear [--range a b] [--apply]: probe every frame where a hero ring or halo is drawn. Without a table in the plan the result is the lift
+    needed (written to out/video/hero_lift.json); with the table applied (plan records carry "hl") it is the residual (worst per shot, written to
+    out/video/hero_clear.json)."""
+    import numpy as np
+    sc = ST["sc"]
+    meta, fr = plan["meta"], plan["frames"]
+    FFX = ST["film"]
+    ghosts = {ob.name for ob, _ in FFX.swapped}
+    FX_.Hero.probe = make_probe(sc, ghosts)
+    a, b = (int(opt("--range")), int(ARGV[ARGV.index("--range") + 2])) if opt("--range") else (0, meta["n"] - 1)
+    table, stats, last_state, t0 = {}, {}, None, time.time()
+    tag = opt("--tag", "")
+
+    def probe_rec(rec, key, shot):
+        nonlocal last_state
+        state = (rec["prof"], tuple(sorted(rec["reveal"].items())), rec.get("gfade", 0) >= 1.0, rec.get("ffade", 0) >= 1.0, round(rec.get("ofade", 0.0), 1))
+        set_profile(rec)
+        set_fades(rec)
+        if state != last_state:
+            mirror_viewport()
+            bpy.context.view_layer.update()
+            last_state = state
+        for h in FFX.heroes.values():
+            h.need = None
+        set_frame(rec)
+        got = {}
+        worst = 0.0
+        for hid, h in FFX.heroes.items():
+            if not h.need:
+                continue
+            w = max([float(np.max(v)) for v in h.need.values()] + [0.0])
+            worst = max(worst, w)
+            if w > 0.003:
+                got[hid] = {k: [round(float(x), 4) for x in (v[:64] if k == "ring" else v)] for k, v in h.need.items() if float(np.max(v)) > 0.003}
+        st = stats.setdefault(shot, dict(frames=0, clipped=0, worst=0.0, worst_frame=None))
+        st["frames"] += 1
+        if got:
+            st["clipped"] += 1
+            table[key] = got
+        if worst > st["worst"]:
+            st["worst"], st["worst_frame"] = round(worst, 4), key
+
+    for f in range(a, min(b, meta["n"] - 1) + 1):
+        rec = fr[f]
+        if not rec["mols"] or rec["fx"].get("kind") in ("none", "fuelctx", "fuel1d"):
+            continue
+        probe_rec(rec, str(f), rec["shot"])
+        if rec.get("alt") and rec.get("xfade", 0.0) > 0.004:
+            alt = dict(rec)
+            alt.update(rec["alt"])
+            alt.pop("alt", None)
+            if alt["mols"] and alt["fx"].get("kind") not in ("none", "fuelctx", "fuel1d"):
+                probe_rec(alt, f"{f}a", alt["shot"])
+        if f % 100 == 0:
+            log("hero-clear", f, f"{time.time() - t0:.0f}s", len(table))
+    FX_.Hero.probe = None
+    name = "hero_lift" if not any(r.get("hl") for r in fr) else "hero_clear"
+    json.dump(dict(table=table, stats=stats), open(os.path.join(ROOT, "out", "video", f"{name}{tag}.json"), "w"))
+    log("hero-clear", name, {k: (v["clipped"], v["frames"], v["worst"]) for k, v in stats.items()})
+
 PIPE_SEGMENTS = ("outlet_nozzle", "hot_leg", "main_steam_line", "steam_valves", "crossunder", "crossover", "cw_outlet_box", "cw_return_pipe", "tower_riser",
                  "tower_distribution")
 FX_PREFIX = ("stages_", "v2_", "plant_fx", "crowd_", "h2o_", "halo_", "ring_", "trail_", "loop_", "fx_", "molecule", "mol_outline", "pulse")
@@ -1218,6 +1315,7 @@ def snapshot_v3(rec, FFX):
                            no_r1=(fx["shot"] == "fill2"))      # fill2: the hero has left the film and rises with the air (arrows), there is no crowd to compare with
     elif fx.get("cond") and getattr(FFX, "cond_scene", None) is not None and hasattr(FFX.cond_scene, "last_steam"):
         s = FFX.cond_scene.last_steam
+        hp = FL.cond_lane(hp)
         c = FL.COND
         hw = c["width"] / 2
         P = s["P"]
@@ -1240,6 +1338,11 @@ def main():
     plan = json.load(open(PLAN_PATH))
     if "--poster" in ARGV:
         poster(opt("--poster"))
+        return
+    if "--exec" in ARGV:      # debug: run a script with this module's globals (scene built, plan loaded): --exec path.py [args after --args]
+        g = dict(globals())
+        g["plan"] = plan
+        exec(compile(open(opt("--exec")).read(), opt("--exec"), "exec"), g)
         return
     if "--v2" in ARGV:        # film v2 test images (blender/plant/v2_tests.py): --v2 name1,name2 | all
         import types
@@ -1285,6 +1388,9 @@ def main():
         return
     if "--crowd-check" in ARGV:
         check_crowd(plan)
+        return
+    if "--hero-clear" in ARGV:
+        hero_clear_pass(plan)
         return
     if "--dump" in ARGV:         # debug: --dump name1,name2: mesh stats and clustered coordinates
         import numpy as np

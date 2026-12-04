@@ -110,14 +110,54 @@ def flow_rows(which, dur, az0, az1, el, dist, lens, w_t=0.0, n_t=0.0, step=0.8, 
 
 Z_SUB = 0.006                    # the subchannel target sits this far above the hero
 
+# Film v4 (spec/story_plant_v4.md section 1): the reveal, then wide1 (primary lit, "we are here") with no cut, then the containment dive.
+REVEAL_ROWS = [R(0.0, AER, A_AZ + 0, 20.0, A_DIST * 1.15, A_LENS), R(4.0, AER, A_AZ + 2, 24.0, A_DIST * 1.05, A_LENS), R(8.0, AER, A_AZ + 4, 27.0, A_DIST, A_LENS)]
+
+
+def hermite_rows(prev_rows, dur, tgt, az, el, dist, lens=None, step=0.4):
+    """Camera rows of a shot that continues the previous camera segment without a cut: cubic Hermite curves (target, azimuth, elevation, log distance)
+    from the pose AND the velocity of the previous rows at their end, to the given pose at rest after `dur` s. The motion is continuous (no jump of
+    position or speed at the join) and ends decelerating to a stop."""
+    from scipy.interpolate import PchipInterpolator as _P
+    ts = np.array([r["t"] for r in prev_rows], float)
+    lens = prev_rows[-1]["lens"] if lens is None else lens
+    comps0, vel0, comps1 = [], [], []
+    for k in range(3):
+        f = _P(ts, [r["tgt"][k] for r in prev_rows], extrapolate=False)
+        comps0.append(float(f(ts[-1]))); vel0.append(float(f.derivative()(ts[-1]))); comps1.append(float(tgt[k]))
+    for key in ("az", "el"):
+        f = _P(ts, [r[key] for r in prev_rows], extrapolate=False)
+        comps0.append(float(f(ts[-1]))); vel0.append(float(f.derivative()(ts[-1])))
+    comps1 += [az, el]
+    f = _P(ts, np.log([r["dist"] for r in prev_rows]), extrapolate=False)
+    comps0.append(float(f(ts[-1]))); vel0.append(float(f.derivative()(ts[-1]))); comps1.append(math.log(dist))
+    n = int(round(dur / step))
+    rows = []
+    for i in range(n + 1):
+        u = i / n
+        h00, h10, h01 = 2 * u ** 3 - 3 * u ** 2 + 1, u ** 3 - 2 * u ** 2 + u, -2 * u ** 3 + 3 * u ** 2
+        v = [h00 * a + h10 * dur * b + h01 * c for a, b, c in zip(comps0, vel0, comps1)]
+        rows.append(R(round(dur * u, 4), tuple(v[:3]), v[3], v[4], math.exp(v[5]), lens))
+    return rows
+
+
+# condenser camera (v4 section 5): the camera settles on the hotwell at 3.9 s of the shot (3.3 s with the hotwell in frame) and keeps the hero in frame
+COND_Z1, COND_D1 = -7.2, 40.0
+
+# the subchannel shot now starts 1.4 s earlier (the opening is 1.4 s shorter, prim_b1 is dropped): same hero speed as in v3 (0.4103 to 0.4112 in 4.4 s)
+_SUB_V3 = (0.4103, 0.4112)
+_L_SUB = TR["m1"].s_at(_SUB_V3[1]) - TR["m1"].s_at(_SUB_V3[0])
+SUB_SIM = (round(float(TR["m1"].t_at_s(TR["m1"].s_at(_SUB_V3[0]) - _L_SUB * 1.4 / 4.4)), 6), _SUB_V3[1])
+
 SHOTS = [
     dict(name="street", dur=3.4, scale="A", prof="ext", look=1.0, cut=False, fx=dict(kind="none"), rows=[
         R(0.0, (30.0, 1000.0, G0 + 1.7), -90, 0.0, 1340, 30, shift=0.14), R(3.4, (150.0, 1000.0, G0 + 1.7), -90, 0.0, 1340, 28, shift=0.14)]),
     dict(name="rise", dur=3.6, scale="A", prof="ext", look=1.0, cut=False, fx=dict(kind="none"), rows=[
         R(0.0, (150.0, 1000.0, G0 + 1.7), -90, 0.0, 1340, 28, shift=0.14), R(3.6, AER, A_AZ + 0, 20.0, A_DIST * 1.15, A_LENS)]),
-    dict(name="reveal", dur=8.0, scale="A", prof="all", look=1.0, cut=False, fx=dict(kind="loops", active=None), rows=[
-        R(0.0, AER, A_AZ + 0, 20.0, A_DIST * 1.15, A_LENS), R(4.0, AER, A_AZ + 2, 24.0, A_DIST * 1.05, A_LENS), R(8.0, AER, A_AZ + 4, 27.0, A_DIST, A_LENS)]),
-    dict(name="containment", dur=2.0, scale="B", prof="nuc", look=0.0, cut=True, fx=dict(kind="none", world="contain"), rows=[
+    dict(name="reveal", dur=8.0, scale="A", prof="all", look=1.0, cut=False, fx=dict(kind="loops", active=None), rows=REVEAL_ROWS),
+    dict(name="wide1", dur=3.6, scale="A", prof="all", look=1.0, cut=True, xf=0.0, hero="m1", sim=(0.405, 0.405), fx=dict(kind="loops", active="primary", keep_alpha=True, mix_t=(0.3, 1.3)),
+         rows=hermite_rows(REVEAL_ROWS, 3.6, W1_T, A_AZ + 3, 28.0, 235.0)),
+    dict(name="containment", dur=2.0, scale="B", prof="nuc", look=0.0, cut=True, xf=0.6, fx=dict(kind="none", world="contain"), rows=[
         R(0.0, (3.0, 0.0, 1.0), -46, 20.0, 42.0, 35, gain=1.6, rk=0.045, cher=0.32), R(2.0, (2.0, 0.0, 0.0), -50, 19.0, 38.0, 35, gain=1.6, rk=0.045, cher=0.32)]),
     dict(name="core_dolly", dur=3.0, scale="B", prof="nuc", look=0.0, cut=False, fx=dict(kind="none", world="contain"), rows=[
         R(0.0, (2.0, 0.0, 0.0), -50, 19.0, 38.0, 35, gain=1.6, rk=0.045, cher=0.32),
@@ -131,13 +171,8 @@ SHOTS = [
     dict(name="fuel1d", dur=4.4, scale="C", prof="nuc", look=0.0, cut=True, fx=dict(kind="fuel1d"), rows=[
         R(0.0, tuple(ROD_AXIS + np.array([0, 0, -0.0505])), -62, 52.0, 0.060, 100, shift=-0.18, gain=1.0, cher=0.0),
         R(4.4, tuple(ROD_AXIS + np.array([0, 0, -0.0505])), -50, 50.0, 0.056, 100, shift=-0.18, gain=1.0, cher=0.0)]),
-    dict(name="wide1", dur=3.6, scale="A", prof="all", look=1.0, cut=True, hero="m1", sim=(0.405, 0.405), fx=dict(kind="loops", active="primary"), rows=[
-        R(0.0, W1_T, A_AZ + 0, 27.0, 290.0, A_LENS), R(3.6, W1_T, A_AZ + 3, 28.0, 235.0, A_LENS)]),
-    dict(name="prim_b1", dur=1.4, scale="B", prof="nuc", look=0.0, cut=True, hero="m1", sim=(0.405, 0.4103), hud=True,
-         fx=dict(kind="crowd", hero="m1", dens=1.0, pipe="core"), rows=[
-        R(0.0, None, -70, 18.0, 40.0, 35, gain=1.6, rk=0.045, cher=0.3), R(1.4, None, -66, 15.0, 29.0, 35, gain=1.6, rk=0.05, cher=0.25)]),
-    dict(name="sub", dur=4.4, scale="C", prof="nuc", look=0.0, cut=True, hero="m1", sim=(0.4103, 0.4112), hud=True, fx=dict(kind="sub"), rows=[
-        R(0.0, None, -20, 6.0, 0.22, 100, gain=1.0, rk=0.073, cher=0.02, dz=Z_SUB), R(4.4, None, -20, 6.0, 0.22, 100, gain=1.0, rk=0.073, cher=0.02, dz=Z_SUB)]),
+    dict(name="sub", dur=5.8, scale="C", prof="nuc", look=0.0, cut=True, xf=0.6, hero="m1", sim=SUB_SIM, hud=True, hud_fade=0.5, fx=dict(kind="sub"), rows=[
+        R(0.0, None, -20, 6.0, 0.22, 100, gain=1.0, rk=0.073, cher=0.02, dz=Z_SUB), R(5.8, None, -20, 6.0, 0.22, 100, gain=1.0, rk=0.073, cher=0.02, dz=Z_SUB)]),
     dict(name="cfd_vessel", dur=7.6, scale="C", prof="nuc", look=0.0, cut=True, hero="m1", sim=(0.4112, 2.305), hud=True, fx=dict(kind="cfd", zone="vessel"), rows=[
         R(0.0, (0.0, 0.0, -3.55), -70, 8.0, 11.8, 35, gain=1.5, rk=0.15, cher=0.05, shift=-0.03),
         R(7.6, (0.0, 0.0, -3.55), -24, 14.0, 11.8, 35, gain=1.5, rk=0.15, cher=0.05, shift=-0.03)]),
@@ -166,11 +201,11 @@ SHOTS = [
     dict(name="generator", dur=4.8, scale="B", prof="inner", look=0.0, cut=False, hero="m2", sim=(S_COND0, S_COND0), hud=True,
          fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="turb", world="hall", loop="secondary"), rows=[
         R(0.0, None, -88, 56.0, 105.0, 35, lead=3.0, gain=1.5, rk=0.06, off=(36.0, 0.0, 0.0)), R(4.8, None, -88, 58.0, 110.0, 35, gain=1.8, rk=0.06, off=(38.0, 0.0, 0.0))]),
-    dict(name="condenser", gfade="full", dur=7.2, scale="B", prof="inner", look=0.0, cut=True, hero="m2", sim=(S_COND0, S_H2 - 0.0008), hud=True,
+    dict(name="condenser", gfade="full", dur=7.2, clock_w=lambda tt: 1.0 - 0.85 * smoothstep((tt - 2.1) / 1.3), scale="B", prof="inner", look=0.0, cut=True, hero="m2", sim=(S_COND0, S_H2 - 0.0008), hud=True,
          fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="cond", world="cond", loop="secondary", cond=True, ghost=LP_INNER, hide=("condenser_tubes", "detail_condenser_tubes", "detail_tube_water", "detail_condensate_film", "detail_droplets")), rows=[
-        R(0.0, (89.8, 0.0, -2.5), -90, 5.0, 32.0, 35, gain=2.4, rk=0.12), R(1.0, (89.8, 0.0, -2.5), -90, 5.0, 31.0, 35, gain=2.4, rk=0.12),
-        R(3.8, (89.8, 0.0, -2.5), -90, 6.0, 19.0, 35, gain=2.6, rk=0.12), R(4.1, (89.8, 0.0, -2.5), -90, 6.0, 19.0, 35, gain=2.6, rk=0.12),
-        R(6.9, (89.8, 0.0, -13.2), -90, 5.0, 30.0, 35, gain=2.4, rk=0.12), R(7.2, (89.8, 0.0, -13.2), -90, 5.0, 30.0, 35, gain=2.4, rk=0.12)]),
+        R(0.0, (89.8, 0.0, 0.0), -90, 5.0, 32.0, 35, gain=2.4, rk=0.12), R(1.0, (89.8, 0.0, 0.0), -90, 5.0, 31.0, 35, gain=2.4, rk=0.12),
+        R(2.2, (89.8, 0.0, -3.5), -90, 5.5, 34.0, 35, gain=2.5, rk=0.12), R(3.9, (89.8, 0.0, COND_Z1), -90, 6.0, COND_D1, 35, gain=2.5, rk=0.12),
+        R(7.2, (89.8, 0.0, COND_Z1 - 0.3), -90, 6.0, COND_D1 + 0.5, 35, gain=2.5, rk=0.12)]),
     dict(name="relay2", dur=7.0, scale="C", prof="relay2", look=0.0, cut=True, hero="m2", sim=(S_H2 - 0.0008, S_H2), hud=True, handbuilt=True,
          fx=dict(kind="relay", which=2), rows=flow_rows(2, 7.0, -14.0, -10.0, RELAY2_EL, 0.105, 62, w_t=-0.0065, gain=0.8, rk=0.07)),
     dict(name="wide3", dur=4.2, scale="A", prof="all", look=1.0, cut=True, hero="m3", sim=(0.0, 0.0), fx=dict(kind="loops", active="cooling"), rows=[
@@ -226,6 +261,7 @@ for s_ in SHOTS:
             SEGMENTS[-1]["rows"].append(r_)
 for sg_ in SEGMENTS:
     sg_["t1"] = sg_["shots"][-1]["t1"]
+    sg_["xf"] = float(sg_["shots"][0].get("xf", XFADE))             # crossfade from the previous segment (s); 0 = a join without cut (same camera at the boundary)
 
 
 def smoothstep(x):
@@ -306,7 +342,7 @@ def build_clock():
             speed[s["name"]] = 0.0
             continue
         ts = np.linspace(t0, t1, max(25, int(round((t1 - t0) * FPS)) + 1))
-        Hh = np.array([frame_height(min(t, t1 - 1e-6)) for t in ts])
+        Hh = np.array([frame_height(min(t, t1 - 1e-6)) * (s["clock_w"](t - t0) if s.get("clock_w") else 1.0) for t in ts])
         cum = np.concatenate([[0.0], np.cumsum(0.5 * (Hh[1:] + Hh[:-1]) * np.diff(ts))])
         L = tr.s_at(s1) - tr.s_at(s0)
         arc = tr.s_at(s0) + L * cum / cum[-1]
@@ -351,7 +387,8 @@ FOLLOW_RANGES = []
 for _s in SHOTS:
     if _s.get("hero") and any(r["tgt"] is None for r in _s["rows"]):
         FOLLOW_RANGES.append((_s["t0"], _s["t1"], _s["hero"]))
-MOL_WINDOWS = [("m1", SHOT_BY_NAME["wide1"]["t0"], SHOT_BY_NAME["relay1"]["t1"] - 0.2, 0.3),
+MOL_WINDOWS = [("m1", SHOT_BY_NAME["wide1"]["t0"] + 0.3, SHOT_BY_NAME["wide1"]["t1"] - 0.1, 0.3),          # v4: the beacon of the primary hero in wide1 (right after the reveal)
+               ("m1", SHOT_BY_NAME["sub"]["t0"], SHOT_BY_NAME["relay1"]["t1"] - 0.2, 0.3),
                ("m2", SHOT_BY_NAME["relay1"]["t0"] + FL.FlowTimeline.HERO_BORN[0], SHOT_BY_NAME["relay2"]["t1"] - 0.2, 0.3),
                ("m3", SHOT_BY_NAME["relay2"]["t0"] + FL.FlowTimeline.HERO_BORN[0], SHOT_BY_NAME["cool_b2"]["t1"], 0.3)]
 
@@ -627,7 +664,7 @@ CAPTIONS = [
     _c("fuel2", "A neutron splits a uranium-235 nucleus: the two fragments slow down in the pellet and heat it", "fission", 0.0, 2.6, 33),
     _c("fuel3", f"{fr_int(NUM['centre'])}{NB}°C at the center of the pellet, {fr_int(NUM['gaine'])}{NB}°C at the surface of the rod", "fuel1d", 0.1, -0.1),
     _c("p0", "Primary circuit", "wide1", 0.2, -0.3, 44),
-    _c("m1", "Let's follow this water molecule", "sub", 0.2, 2.7),
+    _c("m1", "Let's follow this water molecule", "sub", 0.7, 3.2),
     _c("p1", "Primary circuit: 155" + NB + "bar, the water never boils", "cfd_vessel", 0.2, 2.6),
     _c("p2", f"{fr_int(NUM['t_hot'])}{NB}°C at the core outlet", "cfd_vessel", 4.2, 6.9),
     _c("relay1", "Heat is molecular agitation: it crosses the tube wall, the water stays on its side.", "relay1", 0.2, 3.7),
@@ -655,8 +692,11 @@ CAPTIONS = [
 LABELS = [
     ("primary", "Primary circuit", 8.3, 10.5, (22.0, -14.0, G0), 22.0),
     ("secondary", "Secondary circuit", 10.7, 12.9, (115.0, -24.0, G0), 25.0),
-    ("tertiary", "Cooling circuit", 13.1, 15.3, (330.0, 120.0, G0), 45.0),
+    ("tertiary", "Cooling circuit", 13.1, 14.9, (330.0, 120.0, G0), 45.0),
 ]
+LOOP_DRAW_END = {"tertiary": 15.3}          # the cooling loop keeps its v3 drawing time although its label ends earlier (the 3D frames stay as they were)
+
+
 def seg_mid(name, seg, f=0.5):
     tr = TR[name]
     sg = next(s_ for s_ in tr.segments if s_["name"] == seg)
@@ -775,15 +815,12 @@ ROT = rotor_angles()
 
 
 def mol_window(name, t):
-    for n, a, b, fade in MOL_WINDOWS:
-        if n == name:
-            return min(ramp(t, a, a + fade), 1.0 - ramp(t, b - fade, b))
-    return 0.0
+    return max([min(ramp(t, a, a + fade), 1.0 - ramp(t, b - fade, b)) for n, a, b, fade in MOL_WINDOWS if n == name] + [0.0])
 
 
 def mol_states(t):
     out = []
-    for name, a, b, _fade in MOL_WINDOWS:
+    for name in dict.fromkeys(w[0] for w in MOL_WINDOWS):
         vis = mol_window(name, t)
         if vis > 0:
             birth = {"m2": M2_BIRTH, "m3": M3_BIRTH}.get(name)
@@ -880,11 +917,15 @@ def fx_state(t, s):
         fx["zc0"] = FL.ZC0
     if fx["kind"] == "loops":
         if s["name"] == "reveal":
-            fr = {key: round(ramp(t, t0 + 0.1, t1 - 0.4), 4) for key, _x, t0, t1, _p, _r in LABELS}
+            fr = {key: round(ramp(t, t0 + 0.1, LOOP_DRAW_END.get(key, t1) - 0.4), 4) for key, _x, t0, t1, _p, _r in LABELS}
             fx["frac"] = dict(primary=fr["primary"], secondary=fr["secondary"], cooling=fr["tertiary"])
-            fx["alpha"] = round(1.0 - ramp(t, 14.4, 15.0), 4)
+            fx["alpha"] = 1.0                                            # v4: the loops stay lit into wide1 (no fade out, no jump)
         elif s["name"] == "final":
             fx["alpha"] = round(ramp(t, s["t0"] + 0.5, s["t0"] + 1.5) * (1.0 - ramp(t, s["t1"] - 1.0, s["t1"])), 4)
+        elif s["fx"].get("keep_alpha"):
+            fx["alpha"] = 1.0
+            fx["mix"] = round(ramp(t, s["t0"] + s["fx"]["mix_t"][0], s["t0"] + s["fx"]["mix_t"][1]), 4)          # all loops lit -> the primary alone lit
+            fx["marker_a"] = round(ramp(t, s["t0"] + 0.5, s["t0"] + 1.1), 4)
         else:
             fx["alpha"] = round(min(ramp(t, s["t0"], s["t0"] + 0.5), 1.0 - ramp(t, s["t1"] - 0.5, s["t1"])), 4)
     return fx
@@ -966,8 +1007,10 @@ def overlay_state(t, s, fx):
         fx["tag_a"] = round(smoothstep((tt - 0.2) / 0.5) * (1.0 - smoothstep((tt - (dur - 0.5)) / 0.5)), 4)
 
 
+OFADE_REL = (1.2, 2.9)          # seconds after the start of the containment shot (it was the absolute window 16.2 to 17.9 s of v3: the dive started at 15.0 s)
+
 KEEP_ALT = ("cam", "tgt", "lens", "shift", "dist", "prof", "look", "rig", "cher", "rt", "reveal", "gfade", "ffade", "exposure", "samples",
-            "kdist", "pos_t", "az", "el", "shadows", "mols", "fx", "hud", "shot", "scale", "drift", "rotor", "roll", "fission", "leaders", "tag")
+            "kdist", "pos_t", "az", "el", "shadows", "mols", "fx", "hud", "shot", "scale", "drift", "rotor", "roll", "fission", "leaders", "tag", "hl")
 
 
 def make_rec(f, seg, shot, clock, owners):
@@ -1018,6 +1061,7 @@ def make_rec(f, seg, shot, clock, owners):
     rec["leaders"] = leaders_at(f, cam, shot)
     rec["fx"] = fx_state(t, shot)
     rec["fx"]["dur"] = shot["dur"]
+    rec["ofade"] = round(ramp(t, SHOT_BY_NAME["containment"]["t0"] + OFADE_REL[0], SHOT_BY_NAME["containment"]["t0"] + OFADE_REL[1]), 4)       # loops 2 to 4 dissolve while the dive enters the containment
     overlay_state(t, shot, rec["fx"])
     if rec["fx"]["kind"] == "relay":
         fxr = rec["fx"]
@@ -1067,13 +1111,23 @@ def plan():
         seg = shot["seg"]
         rec = make_rec(f, seg, shot, clock, owners)
         sg = SEGMENTS[seg]
-        if seg > 0 and t - sg["t0"] < XFADE:
+        if seg > 0 and t - sg["t0"] < sg["xf"]:
             pshot = SEGMENTS[seg - 1]["shots"][-1]
             alt = make_rec(f, seg - 1, pshot, clock, owners)
             rec["alt"] = {k: alt.get(k) for k in KEEP_ALT}
-            rec["xfade"] = round(1.0 - smoothstep((t - sg["t0"]) / XFADE), 4)       # weight of the previous segment
+            rec["xfade"] = round(1.0 - smoothstep((t - sg["t0"]) / sg["xf"]), 4)       # weight of the previous segment
             rec["dip"] = bool(shot.get("handbuilt"))                               # hand-built scenes: dip through black instead of a double exposure
+            if shot.get("hud_fade"):
+                rec["hud_a"] = round(1.0 - rec["xfade"], 4)                         # the HUD and the 1D strip come in with the new shot, not at the first frame of the dissolve
         frames.append(rec)
+    lift_p = os.path.join(ROOT, "out", "video", "hero_lift_v4.json")          # clearance of the hero ring and halo (animate.py --hero-clear, then copied to this name)
+    if os.path.exists(lift_p):
+        for key, tbl in json.load(open(lift_p))["table"].items():
+            if key.endswith("a"):
+                if frames[int(key[:-1])].get("alt"):
+                    frames[int(key[:-1])]["alt"]["hl"] = tbl
+            else:
+                frames[int(key)]["hl"] = tbl
     for s in SHOTS:                      # crowd window of every follow: one constant half width in arclength per shot (no breathing of the crowd, R1)
         if not (s.get("hero") and s["fx"]["kind"] == "crowd" and not s["fx"].get("fillfilm") and not s["fx"].get("cond")):
             continue
@@ -1093,7 +1147,7 @@ def plan():
                 numbers=NUM, clock_pts=CLOCK_PTS, follow=FOLLOW_RANGES, mol_windows=MOL_WINDOWS, key_stills=KEY_STILLS,
                 shots=[dict(name=s["name"], t0=s["t0"], t1=s["t1"], dur=s["dur"], scale=s["scale"], hero=s.get("hero"), cut=bool(s.get("cut", True)),
                             sim=s.get("sim"), seg=s["seg"], fx=s["fx"]["kind"]) for s in SHOTS],
-                xfade=XFADE, strips=STRIPS)
+                xfade=XFADE, xfades={s_["name"]: SEGMENTS[s_["seg"]]["xf"] for s_ in SHOTS if SEGMENTS[s_["seg"]]["shots"][0] is s_}, strips=STRIPS)
     return dict(meta=meta, frames=frames)
 
 

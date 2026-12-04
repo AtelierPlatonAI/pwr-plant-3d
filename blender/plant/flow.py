@@ -337,6 +337,134 @@ class FlowTimeline:
 BT_N, BT_D, BT_M0, BT_M1, B_RMAX = 0.6, 2.4, 3.2, 4.3, 0.0034      # boiling: nucleation, detachment, merge start and end (s), final bubble radius (m)
 
 
+def dart(rng, n, sampler, accept, min_dist):
+    """Blue noise points: sampler(k) -> candidate (k, 2), accept(q) -> bool mask, min spacing min_dist."""
+    pts = np.zeros((0, 2))
+    for _ in range(60):
+        q = sampler(max(4 * n, 600))
+        q = q[accept(q)]
+        for p in q:
+            if len(pts) >= n:
+                break
+            if len(pts) == 0 or np.min(np.sum((pts - p) ** 2, axis=1)) > min_dist ** 2:
+                pts = np.vstack([pts, p])
+        if len(pts) >= n:
+            break
+    return pts
+
+
+def chains(rng, q, dz_mean, z_lo=-0.09, z_hi=0.11):
+    """Repeat every lane (w, n) along the tube axis: z positions spaced by about dz_mean (a lane shares one speed offset)."""
+    out_q, out_z, out_e = [], [], []
+    for lane, p in enumerate(q):
+        dz = dz_mean * rng.uniform(0.85, 1.25)
+        z = z_lo + rng.uniform(0.0, dz)
+        e = rng.uniform(-SPREAD, SPREAD)
+        while z < z_hi:
+            out_q.append(p)
+            out_z.append(z)
+            out_e.append(e)
+            z += dz
+    return np.array(out_q), np.array(out_z), np.array(out_e)
+
+
+def flow_crowd(which, lay):
+    """Persistent random layout of the molecules of a tube close-up (pure numpy, the same draws as in v3): inside the tube, outside between the tubes,
+    the liquid film of relay 2 and the boiling sites with the offsets of the molecules inside the bubbles. which: 1 relay 1, 2 relay 2, 3 boiling."""
+    r_o, r_i, pitch = lay["r_o"], lay["r_i"], lay["pitch"]
+    R, Rc = lay["R"], lay["Rc"]
+    rng = np.random.default_rng(10 + which)
+    ex = H2O_EXT * Rc * 1.06
+    amp_max = 0.3 * 2.0 * R
+    mg = ex + amp_max + 0.12 * R
+    # inside the tube: half disc behind the cut plane, strictly inside the inner wall
+    r_max = r_i - mg
+    n_in = {1: 40, 2: 40, 3: 40}[which]
+    inside = None
+    if n_in:
+        def samp(k):
+            rr = r_max * np.sqrt(rng.random(k))
+            th = rng.random(k) * math.pi
+            return np.stack([rr * np.cos(th), rr * np.sin(th)], axis=1)
+        q = dart(rng, n_in, samp, lambda q: q[:, 1] > Rc * 1.3, Rc * 2.7)
+        inside = chains(rng, q, 0.017)
+    # outside: between the tubes, behind the cut plane, never in a tube footprint (all rows) with the molecule extent
+    cent = [(k * pitch, 0.0) for k in lay["ks"]] + [((k + (0.5 if row % 2 else 0.0)) * pitch, nn) for row, nn in ((1, pitch * 0.866),) for k in range(-3, 3)]
+    cent = np.array(cent)
+    w_lo, w_hi = -0.95 * pitch, 1.9 * pitch
+    if which == 2:
+        w_lo, w_hi = -1.9 * pitch, 0.95 * pitch
+
+    def acc_out(q):
+        ok = (q[:, 1] > Rc * 1.3) & (q[:, 1] < 0.040)
+        for c in cent:
+            ok &= np.hypot(q[:, 0] - c[0], q[:, 1] - c[1]) > r_o + mg
+        return ok
+    n_out = {1: 170, 2: 70, 3: 190}[which]
+    q = dart(rng, n_out, lambda k: np.stack([rng.uniform(w_lo, w_hi, k), rng.uniform(0.0, 0.040, k)], axis=1), acc_out, Rc * (3.4 if which != 2 else 5.5))
+    z0 = rng.uniform(-0.09, 0.11, len(q))
+    outside = (q, z0)
+    film = None
+    if which == 2:        # liquid film on the outer wall of the central tube: a dense thin layer of cold molecules
+        side = lay["side"]
+
+        def samp_f(k):
+            d = rng.uniform(1.8 * Rc, 4.2 * Rc, k)
+            th = rng.uniform(0.08, 1.2, k)
+            return np.stack([side * (r_o + d) * np.cos(th), (r_o + d) * np.sin(th)], axis=1)
+        q = dart(rng, 48, samp_f, lambda q: np.ones(len(q), bool), Rc * 3.2)
+        z0 = rng.uniform(-0.09, 0.11, len(q))
+        film = (q, z0)
+    sites, bm_off = None, None
+    if which == 3:        # boiling bubbles: sites on the tube surfaces (flow frame), growth then detachment and rise at 1.15 x the flow speed
+        nb = 14
+        combos = [(0, 1), (1, -1), (1, 1), (0, -1), (2, -1), (-1, 1)]
+        sites = []
+        for i in range(nb):
+            k, side_ = combos[i % len(combos)]
+            sites.append(dict(k=k, side=side_, z=rng.uniform(-0.03, 0.05), t0=rng.uniform(-6, 5.0), per=rng.uniform(3.6, 5.2), rmax=rng.uniform(0.0012, 0.0026)))
+        bm_off = rng.uniform(-0.55, 0.55, (nb + 1, 4, 2))          # molecules inside a bubble (offsets in bubble radii)
+    return dict(inside=inside, outside=outside, cent=cent, film=film, sites=sites, bm_off=bm_off)
+
+
+def boil_bubbles(lay, sites, tt, zc0, v0):
+    """All bubbles of the boiling close-up at scene time tt: list of (centre w, centre z, radius, visibility, site index); the last one is the hero's (index -1)."""
+    out = []
+    for i, s in enumerate(sites):
+        u = ((tt - s["t0"]) / s["per"]) % 1.0
+        grow = 0.62
+        r = s["rmax"] * math.sqrt(min(u / grow, 1.0))
+        z = zc0 + s["z"] + (0.0 if u < grow else 1.15 * v0 * (u - grow) * s["per"])
+        w = s["k"] * lay["pitch"] + s["side"] * (lay["r_o"] + 0.85 * r)
+        vis = float(smoothstep(u / 0.08) * (1.0 - smoothstep((u - 0.96) / 0.04)))
+        if r > 0.0002 and vis > 0.02:
+            out.append((w, z, r, vis, i))
+    wb, zb, rb = boil_bubble(lay, tt, zc0, v0)
+    if rb > 0.0002:
+        out.append((wb, zb, rb, 1.0, -1))
+    return out
+
+
+def wrap_sym(x, w):
+    """Wrap x into [-w, w)."""
+    return (x + w) % (2.0 * w) - w
+
+
+def plane_crowd_world(par, wn, z0, dwall, lay, tt, v0, zc, zc0, cf, W, a_far, a_near, ph, R_h, d0=0.004):
+    """Centres (n, 3) of a close-up crowd (the molecules of one PlaneCrowd), the offset along the tube axis from the frame centre, the agitation level
+    of every molecule and the jiggle that is part of the centres. Pure numpy (the plan places the leader dots on given molecules)."""
+    n = len(wn)
+    idx = np.arange(n)
+    a_i = a_far + (a_near - a_far) * np.exp(-np.asarray(dwall) / d0)
+    amp = agit_amp(a_i) * 2.0 * R_h
+    dz = wrap_sym(z0 - zc0 + (1.0 + par.eps[idx] - cf) * v0 * tt, W)
+    dphi, rf = wander(par, idx, tt)
+    wn2 = wn + 0.12 * R_h * np.stack([np.sin(dphi * 3.0), np.cos(dphi * 3.0)], axis=1)
+    jg = jiggle(par.jph[idx], ph, amp)
+    P = lay["base"] + lay["w"] * wn2[:, 0:1] + lay["n"] * wn2[:, 1:2] + lay["ax"] * (zc + dz)[:, None] + jg
+    return P, dz, a_i, jg
+
+
 def hero_bubble_r(tt):
     if tt < BT_N:
         return 0.0
@@ -383,6 +511,19 @@ def hero_paths(lay, which, tt, zc0, v0):
 # ---------------------------------------------------------------------------
 COND = dict(xc=91.0, ay=0.0, ycut=-1.0, length=14.0, width=11.0, height=23.77, flange_z=8.5, bundle_top=-3.0, hotwell_z=8.5 - 23.77, hotwell_h=200.6 / (11.0 * 14.0),
             tube_od=0.0254, tubes_per_shell=19932, pitch_f=1.5, lane=1.2, bank_w=4.0, lane_s=0.34)
+
+
+# Film v4 (spec section 5): the steam hero of the condenser comes down the middle of the steam space. The m2 track leaves the LP exhaust at x = 96.1 m and
+# runs along the shell corner (x = 96.5, y = -1.1); the condenser close-up moves it onto this lane, from the LP exhaust (z_from) to z_to, and keeps it there.
+COND_LANE = dict(x=92.4, y=1.6, z_from=11.32, z_to=7.0)
+
+
+def cond_lane(p):
+    """Position of the steam hero in the condenser close-up for the track position p (x, y, z): the lateral move is a smoothstep of the height."""
+    p = np.asarray(p, float)
+    c = COND_LANE
+    w = float(smoothstep((c["z_from"] - p[2]) / (c["z_from"] - c["z_to"])))
+    return np.array([p[0] + w * (c["x"] - p[0]), p[1] + w * (c["y"] - p[1]), p[2]])
 
 
 COND_SYM_OD = 0.15                  # symbolic tube outer diameter of the condenser close-up (m): the real tubes (25.4 mm, 10 000 per bank) are sub-pixel at this scale
