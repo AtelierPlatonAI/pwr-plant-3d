@@ -90,6 +90,12 @@ simulation, procedural and deterministic per frame (any frame range renders alon
   screen stays readable; the hero keeps its ring. Steam crowds: few molecules, far apart, faster.
 - Boiling: bubbles are born at fixed nucleation sites on the outer wall of the tube, grow, detach and rise. The hero sits in the liquid
   at the wall, a bubble grows on its site and takes it in. No molecule appears from nowhere.
+- Cutaway shots (e.g. the SG over the U-bends, "primary heat boils the secondary water"): the water is cut by the SAME plane as the
+  steel. It is the inner volume of the equipment (minus tubes and internals), clipped by the existing cut, so its flat cut face lies in
+  the cut plane: a lightly lit, translucent blue face through which the tubes behind are seen, fading with depth. Nothing in front of
+  the cut plane, neither water nor molecules: the crowd sits in the thin slice just behind the cut face. Bubbles crossing the cut face
+  show as rings with a bright rim; their number grows with height along the bundle (void fraction from the 1D model if available),
+  up to the water level, steam above it.
 - Core, optional and very faint: the blue Cherenkov glow of the water around the fuel rods (real in any operating core). No
   sensational effect.
 - Pressurizer, if a shot shows it: liquid at the bottom, steam at the top (the only place of the primary with steam, on purpose).
