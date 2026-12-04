@@ -150,7 +150,7 @@ def main():
         L += ["not run", ""]
     # ---- camera
     L += ["## Camera (planner values) and R1 / R8", "",
-          "| shot | scale | t (s) | pos ratio (/s) | rot (deg/s) | lens (%/s) | hero (fh/s) / limit | hero visible (%) | R1 worst | R8 worst |", "|---|---|---|---|---|---|---|---|---|---|"]
+          "| shot | scale | t (s) | pos ratio (/s) | rot (deg/s) | lens (%/s) | hero (fh/s) / limit | hero visible (%) | R1 worst | R2 outside / checked | R8 worst |", "|---|---|---|---|---|---|---|---|---|---|---|"]
     chk, subj = {}, {}
     for nm, d in (("v4_r1.json", chk), ("v4_subjects.json", subj)):
         p = os.path.join(VID, nm)
@@ -163,8 +163,9 @@ def main():
         sj = subj.get(s["name"])
         r1 = "-" if not c or c.get("r1_worst") is None else f"{c['r1_worst']:.2f}"
         r8 = "-" if sj is None else f"{sj['worst'] * 100:.1f} %"
+        r2 = "-" if not c else f"{c['r2_out']} / {c['crowd']}"
         vis = "-" if m["vis"] is None else f"{m['vis']:.0f}"
-        L.append(f"| {s['name']} | {s['scale']} | {s['t0']:.1f} to {s['t1']:.1f} | {m['pos_ratio']:.2f} | {m['rot']:.1f} | {m['lens']:.1f} | {m['hero_fh']:.3f} / {'-' if not lim else f'{lim:.2f}'} | {vis} | {r1} | {r8} |")
+        L.append(f"| {s['name']} | {s['scale']} | {s['t0']:.1f} to {s['t1']:.1f} | {m['pos_ratio']:.2f} | {m['rot']:.1f} | {m['lens']:.1f} | {m['hero_fh']:.3f} / {'-' if not lim else f'{lim:.2f}'} | {vis} | {r1} | {r2} | {r8} |")
     L.append("")
     open(os.path.join(VID, "v4_checks.md"), "w").write("\n".join(L) + "\n")
     print("wrote", os.path.join(VID, "v4_checks.md"), tot)

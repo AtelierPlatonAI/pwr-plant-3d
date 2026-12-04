@@ -1039,7 +1039,7 @@ def check_subjects(plan):
                 who_all[k] = who_all.get(k, 0) + v
         out[sh["name"]] = dict(worst=round(worst, 3), series=series, by_frame=by_frame, who=dict(sorted(who_all.items(), key=lambda kv: -kv[1])[:6]))
         log("subject", sh["name"], out[sh["name"]]["worst"], list(out[sh["name"]]["who"])[:4])
-    p = os.path.join(ROOT, "out", "video", "v3_subjects.json")
+    p = os.path.join(ROOT, "out", "video", "v4_subjects.json")
     old = json.load(open(p)) if os.path.exists(p) and only else {}
     old.update(out)
     json.dump(old, open(p, "w"), indent=1)
@@ -1211,6 +1211,24 @@ def check_crowd(plan):
                     nray += 1
                     row.setdefault("ray_fail", []).append([segname[k], round(float(d[k]), 3), round((loc - Vector(cr["C"][k])).length, 3), round(float(cr["rl"][k]), 3), ob.name])
             row["out_ray"] = nray
+            # film v4 (spec 3): the crowd axis C is centred in the pipe: rays on both sides along two directions across the flow, offset of C from the middle of
+            # the walls as a fraction of the pipe diameter (the band the crowd fills on screen must stay within 15 % of the pipe diameter of the true axis)
+            offs = []
+            for k in range(0, len(d), 6):
+                if segname[k] not in PIPE_SEGMENTS:
+                    continue
+                tg = Vector(cr["tg"][k]).normalized()
+                n1 = tg.cross(Vector((0, 0, 1)) if abs(tg.z) < 0.9 else Vector((1, 0, 0))).normalized()
+                for u in (n1, tg.cross(n1).normalized()):
+                    hp_ = []
+                    for sg_ in (1.0, -1.0):
+                        ok, loc, nrm, ix, ob, mat = sc.ray_cast(dg, Vector(cr["C"][k]), u * sg_, distance=float(cr["rl"][k]) * 3.0 + 0.5)
+                        hp_.append((loc - Vector(cr["C"][k])).length if ok else None)
+                    if hp_[0] is not None and hp_[1] is not None and hp_[0] + hp_[1] > 1e-6:
+                        offs.append(abs(hp_[0] - hp_[1]) / (hp_[0] + hp_[1]))
+            if offs:
+                row["axis_off_max"] = round(float(max(offs)), 3)
+                row["axis_off_med"] = round(float(np.median(offs)), 3)
         # hero container
         if sh.get("hero") and sh["scale"] != "A" and rec["fx"].get("kind") not in ("relay", "fuel1d", "cfd", "sub", "fuelctx", "none"):
             ms = [m for m in rec["mols"] if m["id"] == sh["hero"] and not m.get("lap")]
@@ -1295,7 +1313,7 @@ def check_v3(plan):
                                r1_n=(int(np.min(n1)) if n1 else 0), r1_bend=len(r1b), r1_bend_worst=(max(r1b) if r1b else None),
                                crowd=int(ncrowd), r2_out=int(r2n))
         log("v3 check", sh["name"], res[sh["name"]])
-    p = os.path.join(ROOT, "out", "video", "v3_checks.json")
+    p = os.path.join(ROOT, "out", "video", "v4_r1.json")
     old = json.load(open(p)) if os.path.exists(p) and only else {}
     old.update(res)
     json.dump(old, open(p, "w"), indent=1)

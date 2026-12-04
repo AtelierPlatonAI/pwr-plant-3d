@@ -762,7 +762,7 @@ class CondenserScene:
         tau = ph * fall
         z = z_b - 0.5 * (2.0 * (z_b - z_h) / fall ** 2) * tau ** 2
         P = np.stack([self.d_x, self.d_y, z], axis=1)
-        rr = 0.12 * FL.CROWD_SCALE * self.d_par.size
+        rr = 0.19 * FL.CROWD_SCALE * self.d_par.size
         vis = on * fade * FL.smoothstep((z - z_h) / 0.3)
         R = FX.rodrigues(self.d_par.axes, self.d_par.ang0 + self.d_par.spin * 0.9 * t)
         V, Fm, Cc = FX.molecule_mesh(P, rr * vis, R, 0.5, subdiv=2, sides=8, tint=self.LIQ_TINT)
@@ -778,7 +778,7 @@ class CondenserScene:
         yy = c["ycut"] + 0.25 + 1.0 * ((k * 0.381) % 1.0)
         Pf = np.stack([xi + r_o * np.cos(ang), yy, self.tz.max() + r_o * np.sin(ang)], axis=1)
         Rf = FX.rodrigues(self.f_par.axes[:n], self.f_par.ang0[:n] + self.f_par.spin[:n] * 0.9 * t)
-        V, Fm, Cc = FX.molecule_mesh(Pf, 0.06 * FL.CROWD_SCALE * self.f_par.size[:n] * on * fade, Rf, 0.5, subdiv=2, sides=8, tint=self.LIQ_TINT)
+        V, Fm, Cc = FX.molecule_mesh(Pf, 0.10 * FL.CROWD_SCALE * self.f_par.size[:n] * on * fade, Rf, 0.5, subdiv=2, sides=8, tint=self.LIQ_TINT)
         self.film.hide_render = False
         FX.set_mesh(self.film, V, Fm, {"col": (Cc, "FLOAT_COLOR")})
 
