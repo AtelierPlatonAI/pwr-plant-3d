@@ -26,6 +26,7 @@ import common as C  # noqa: E402
 import lib3d as L3  # noqa: E402
 from tracks import load_tracks  # noqa: E402
 import film_fx as FF  # noqa: E402
+import film_liquid as LQ  # noqa: E402
 import fx as FX_  # noqa: E402
 import numpy as np_  # noqa: E402
 import types  # noqa: E402
@@ -40,7 +41,7 @@ def opt(name, default=None):
 
 W, H = 2160, 2700
 SENSOR_H = 36.0
-PLAN_PATH = os.path.join(ROOT, "out", "video", "plan.json")
+PLAN_PATH = os.environ.get("PLAN_JSON") or os.path.join(ROOT, "out", "video", "plan.json")
 TRACKS = load_tracks()
 SLOT = {"m1": 0, "m2": 1, "m3": 2}
 MOL_FRAC = 0.015            # diameter of the molecule point, as a fraction of the frame height
@@ -522,6 +523,9 @@ def render_frames(plan, frames, raw, skip):
         sc.render.filepath = path
         t0 = time.time()
         bpy.ops.render.render(write_still=True)
+        if LQ.ANCHORS:                                       # label anchors of the liquid looks (R10), read by the test composer
+            json.dump(LQ.ANCHORS, open(path.replace(".png", ".anchors.json"), "w"))
+            LQ.ANCHORS.clear()
         if rec.get("alt") and rec.get("xfade", 0.0) > 0.0:       # crossfade: the previous camera segment is rendered too and blended by compose.py
             alt = dict(rec)
             alt.update(rec["alt"])

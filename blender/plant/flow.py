@@ -427,6 +427,79 @@ def flow_crowd(which, lay):
     return dict(inside=inside, outside=outside, cent=cent, film=film, sites=sites, bm_off=bm_off)
 
 
+LIQ_W = 0.045                  # half height of the window of the liquid crowd (m): the layout is periodic in z with period 2 LIQ_W
+LIQ_SLICE = 0.0034             # depth of the packed liquid slice behind the cut face (m)
+LIQ_PACK = 4.5
+LIQ_PACK_BOIL = 4.1                 # minimal distance between two liquid molecules, in crowd oxygen radii (the H2O extent is 4.4: almost touching)
+
+
+def packed_points(rng, box, min_dist, accept, period_z=None, n_try=30000, n_max=100000):
+    """Blue noise points (x, y, z) in a box ((x0, y0, z0), (x1, y1, z1)), periodic along z when period_z is given. Deterministic."""
+    lo, hi = np.asarray(box[0], float), np.asarray(box[1], float)
+    cand = rng.uniform(lo, hi, (n_try, 3))
+    cand = cand[accept(cand)]
+    pts = np.zeros((0, 3))
+    d2 = min_dist * min_dist
+    for q in cand:
+        if len(pts):
+            dd = pts - q
+            if period_z:
+                dd[:, 2] -= period_z * np.round(dd[:, 2] / period_z)
+            if np.min(np.einsum("ij,ij->i", dd, dd)) < d2:
+                continue
+        pts = np.vstack([pts, q])
+        if len(pts) >= n_max:
+            break
+    return pts
+
+
+def packed_hex(rng, n_lo, n_hi, z_lo, z_hi, min_dist, jitter=0.12):
+    """Jittered hexagonal packing of a flat layer: returns (n, z) of points at least about min_dist apart (a 'liquid layer' of molecules almost touching).
+    The z extent is rounded to a whole number of rows, so that the layer is periodic along z. Deterministic."""
+    a = min_dist * 1.10
+    rows = max(int(round((z_hi - z_lo) / (a * 0.866))), 1)
+    dz = (z_hi - z_lo) / rows
+    pts = []
+    k = 0
+    for iz in range(rows):
+        off = 0.5 * a if iz % 2 else 0.0
+        for x in np.arange(n_lo + off, n_hi, a):
+            pts.append((x, z_lo + iz * dz))
+            k += 1
+    P = np.array(pts)
+    P += rng.uniform(-jitter * a, jitter * a, P.shape)
+    return P[:, 0], P[:, 1]
+
+
+def flow_crowd_liquid(lay):
+    """Film v4 liquid crowd of the boiling close-up: packed (molecules almost touching), only in a thin slice behind the cut face, every molecule
+    of the liquid moves at the same speed (a liquid flows as one). Returns dict(inside=(q (n, 2), z0), outside=(q, z0), sites, bm_off) with the
+    boiling sites of flow_crowd."""
+    r_o, r_i, pitch = lay["r_o"], lay["r_i"], lay["pitch"]
+    R, Rc = lay["R"], lay["Rc"]
+    rng = np.random.default_rng(31)
+    ex = H2O_EXT * Rc * 1.0
+    mg = ex + 0.12 * R
+    md = LIQ_PACK_BOIL * Rc
+    P2 = 2.0 * LIQ_W
+    # inside the tube (primary water): half disc strictly inside the inner wall
+    r_max = r_i - mg
+    pin = packed_points(rng, ((-r_max, Rc * 1.3, -LIQ_W), (r_max, min(r_max, LIQ_SLICE), LIQ_W)), md,
+                        lambda q: np.hypot(q[:, 0], q[:, 1]) < r_max, P2)
+    # outside, between the tubes: never inside a tube footprint (central row), thin slice
+    cent = [(k * pitch, 0.0) for k in lay["ks"]]
+    w_lo, w_hi = -0.95 * pitch, 1.9 * pitch
+
+    def acc(q):
+        ok = np.ones(len(q), bool)
+        for c in cent:
+            ok &= np.hypot(q[:, 0] - c[0], q[:, 1] - c[1]) > r_o + mg
+        return ok
+    pout = packed_points(rng, ((w_lo, Rc * 1.3, -LIQ_W), (w_hi, LIQ_SLICE, LIQ_W)), md, acc, P2, n_try=110000)
+    base = flow_crowd(3, lay)
+    return dict(inside=(pin[:, :2], pin[:, 2]), outside=(pout[:, :2], pout[:, 2]), sites=base["sites"], bm_off=base["bm_off"])
+
+
 def boil_bubbles(lay, sites, tt, zc0, v0):
     """All bubbles of the boiling close-up at scene time tt: list of (centre w, centre z, radius, visibility, site index); the last one is the hero's (index -1)."""
     out = []
@@ -438,10 +511,11 @@ def boil_bubbles(lay, sites, tt, zc0, v0):
         w = s["k"] * lay["pitch"] + s["side"] * (lay["r_o"] + 0.85 * r)
         vis = float(smoothstep(u / 0.08) * (1.0 - smoothstep((u - 0.96) / 0.04)))
         if r > 0.0002 and vis > 0.02:
-            out.append((w, z, r, vis, i))
+            cyc = int(math.floor((tt - s["t0"]) / s["per"]))
+            out.append((w, z, r, vis, i, cyc, u))
     wb, zb, rb = boil_bubble(lay, tt, zc0, v0)
     if rb > 0.0002:
-        out.append((wb, zb, rb, 1.0, -1))
+        out.append((wb, zb, rb, 1.0, -1, 0, 0.0))
     return out
 
 
@@ -473,7 +547,7 @@ def hero_bubble_r(tt):
 
 def boil_z_site(zc0, v0):
     v_b = 1.15 * v0
-    return zc0 - 0.020 + v0 * BT_M1 - v_b * (BT_M1 - BT_D)
+    return zc0 - 0.015 + v0 * BT_M1 - v_b * (BT_M1 - BT_D)
 
 
 def boil_bubble(lay, tt, zc0, v0):
@@ -485,10 +559,19 @@ def boil_bubble(lay, tt, zc0, v0):
     return lay["r_o"] + 0.85 * r, z, r
 
 
+HERO_WALL_GAP = 0.0019         # distance of the hero from the outer wall of the tube while it waits for the bubble (m)
+HERO_TAKEN = (0.35, 1.5)        # the bubble takes the hero in: start after BT_N (s), duration (s)
+
+
 def boil_hero(lay, tt, zc0, v0):
+    """Film v4 (spec 7): the hero flows up the wall in the liquid, slows down at the nucleation site, a bubble grows on that site and takes it in,
+    then it rises with the bubble. No molecule appears from nowhere."""
     wb, zb, rb = boil_bubble(lay, tt, zc0, v0)
-    w_free, z_free = lay["gap_c"], zc0 - 0.020 + v0 * tt
-    g = float(smoothstep((tt - BT_M0) / (BT_M1 - BT_M0)))
+    z_site = boil_z_site(zc0, v0)
+    x = tt - BT_N
+    z_free = z_site + v0 * (x if x < 0.0 else 0.35 * (1.0 - math.exp(-x / 0.35)))
+    w_free = lay["r_o"] + HERO_WALL_GAP
+    g = float(smoothstep((tt - BT_N - HERO_TAKEN[0]) / HERO_TAKEN[1]))
     return lay_P(lay, w_free * (1 - g) + wb * g, 2.6 * lay["R"], z_free * (1 - g) + zb * g)
 
 

@@ -39,7 +39,7 @@ GREY = (150, 160, 174)
 LIGHT = (214, 220, 228)
 WARM = (255, 138, 61)
 
-PLAN = json.load(open(os.path.join(VID, "plan.json")))
+PLAN = json.load(open(os.environ.get("PLAN_JSON") or os.path.join(VID, "plan.json")))
 FR = PLAN["frames"]
 META = PLAN["meta"]
 PALETTE = json.load(open(os.path.join(ROOT, "data", "palette.json")))["plant"]
