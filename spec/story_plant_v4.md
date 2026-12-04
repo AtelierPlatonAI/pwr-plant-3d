@@ -1,0 +1,73 @@
+# Film v4: Thomas's review of the v3 film (2026-12-04)
+
+Read `spec/story_plant_v3.md` (and through it v2): everything there still holds EXCEPT what this file changes. Its general rules R1 to
+R9 apply to every change below. Times are v3 video seconds (`out/video/plant-1080x1350.mp4` on main 63159a4, raw frames in
+`out/video/raw/`, plan in `out/video/plan.json`). Thomas liked v3: this is a fix round, change nothing he did not ask for.
+
+## 0. Render budget rule (new)
+Only re-render the frames whose 3D image changes. A shot that only moves in time keeps its raw frames: rename them to the new index,
+after checking on 3 frames per moved shot (start, middle, end) that a fresh render matches the renamed one (mean abs diff < 2 on
+8-bit). Label-only changes are compose-only (`render_video.sh encode`). Replaced raw frames go to `out/video/raw_replaced_v4/`,
+never deleted. Keep the total length and every shot boundary after 39 s unchanged when you can, so the later raw frames stay valid.
+
+## 1. Opening order (v3 15 to 39 s): "28 then 29 is odd: we were already in the primary circuit"
+Thomas: start with the presentation of the three circuits (the reveal, as now), THEN highlight the primary circuit with "we are
+here", THEN the whole explanation of the pellet that heats, THEN the molecule that heats. "Make it smooth, it must flow."
+New order:
+1. street, rise, reveal (0 to 15 s, unchanged).
+2. wide1 (v3 29.6 to 33.2): the primary loop lit, the other two dimmed, caption "Primary circuit", the "we are here" marker on the
+   reactor. It now follows the reveal directly: start from the reveal's last camera, no cut, no jump in look or exposure.
+3. containment, core_dolly, fuel_assembly, fission, fuel1d (v3 15 to 29.6, unchanged inside), right after wide1. The wide1 to
+   containment link is one continuous, decelerating camera move (A to B scale, v2 speed limits) or a crossfade of at most 0.6 s,
+   never a hard cut between two different places.
+4. Drop prim_b1 (v3 33.2 to 34.6, the B shot of the vessel with a ring in the core). fuel1d links to sub (the water between the rods,
+   "Let's follow this water molecule"), which starts 1.4 s earlier: from the heated rod to the water around it, as one move or a
+   crossfade, so the viewer sees that the water next to the hot rod is where the molecule starts and heats up. The HUD and the
+   1D/3D strip appear with sub.
+5. Everything from cfd_vessel (39 s) on is unchanged. Opening total stays 39.0 s.
+Check: a 540x675 motion preview of 0 to 42 s with the overlay; R8 (nothing in front of the vessel) on the new links.
+
+## 2. Hero marker cut by the scene (v3 ~34 s core, 46.6 to 48 s hot leg, 52 to 54 s U-tube): "planes crushing each other"
+The white ring and the hero halo are 3D objects inside the geometry: the rods, the pipe and the tube walls cut them. At 34 s only half
+of the ring shows and the halo is a wedge clipped by the fuel grid; at 47.5 s the pipe hides the lower part of the ring; at 53.5 s the
+U-tube wall cuts both. Plus small white arcs and a vertical line on top of the hero at 34 s: a pile of layers.
+Rule (every frame where the ring or the halo shows): ONE marker, a complete ring plus a round halo, never cut, never with other strokes
+on it. Either move them along the camera ray toward the camera (a `ring_lift` already exists) until they are in front of every surface
+of their pipe or equipment, scaled to keep the same apparent size, or draw them in compose from the projected hero. Choose what
+re-renders the fewest frames. Add a check: per frame, the ring is fully visible (ray test on points of the ring) and the halo is not
+clipped; report the worst value per shot.
+
+## 3. Crowd above the hot leg (v3 46.6 to 53.8 s, prim_b2): "the molecules on the left look raised compared with those further right,
+it does not follow the pipe"
+At 47.5 s the crowd near the vessel (left) floats above the pipe, while further right it is inside. The v3 R2 check reported 0
+molecules outside: the check is wrong for this pipe (it tests something other than the rendered hot leg, nozzle included). Fix both:
+- crowd and hero follow the real axis of the rendered hot leg, from the vessel outlet nozzle to the SG inlet;
+- R2 tested against the rendered meshes (ray casts from the molecule to the pipe inner wall), and on screen: the projected crowd band
+  stays centred on the projected pipe axis within 15 % of the pipe's projected diameter, along the whole visible length.
+Run that same corrected check on every shot with a crowd and report it.
+
+## 4. Labels that point at nothing (rule R10, new, every leader in the film)
+- Boiling (v3 66.8 to 69.3 s): "steam" has its dot up near the caption, "liquid water" has its dot at the very bottom of the frame,
+  behind the HUD. Thomas does not understand what they point at.
+- Relay 2 (v3 112.5 to 116.1 s): the "Steam, outside" leader runs down into the 1D strip; it points at nothing visible.
+R10: the dot of a leader sits ON the thing named, in that frame, and follows it (project the actual 3D object: one given steam bubble,
+one given steam molecule, the liquid region between bubbles, the water surface of the hotwell). The dot and the label are inside the
+frame and outside the HUD boxes (caption block, 1D strip, bottom HUD). Leader at most 15 % of the frame width; label right next to its
+dot; no label that wraps with one orphan word ("inside the / tube": rewrap or shorten). Add this to `video_checks.py` for every
+frame with a leader and report the worst per label.
+In the boiling shot, a steam bubble must not look like the hero marker (today both are thin white rings): give the bubbles a pale,
+translucent fill with a soft rim, a few molecules inside and far apart, so "steam" obviously points at a bubble.
+
+## 5. Condenser (v3 105 to 112.2 s)
+- 108 to 110.2 s: the hero (cyan) is pressed against the top right corner, against the shell. Put it in the middle of the steam
+  space, in the central third of the frame, in the crowd, while it goes down toward the tubes.
+- "liquid water" on the hotwell (111.3 to 112.2 s) shows 0.8 s: too short. The hotwell moment with its label must last at least
+  3 s, the label readable at least 2.5 s. Take the time from the condenser shot itself if it stays readable (relay 2 then keeps its
+  start at 112.2 s and every later frame stays valid); otherwise lengthen the film and shift the later raw frames by renaming (rule 0).
+
+## Review package before the full-resolution render (for the coordinator)
+1. `out/video/v4_checks.md`: per changed shot the ring/halo check (2), the corrected crowd check (3) on every crowd shot, R10 for every
+   leader of the film, R1, R8, camera limits on the new links, and the list of frames to re-render vs renamed vs unchanged.
+2. Keystills every 1 s at 1080 for 13 to 42 s, 45 to 56 s, 64 to 72 s, 104 to 118 s (overlay included), with contact sheets.
+3. 540x675 motion previews with the overlay of 0 to 42 s, 45 to 56 s, 64 to 72 s, 104 to 118 s.
+Then stop and report. The full render comes after the coordinator's review.
