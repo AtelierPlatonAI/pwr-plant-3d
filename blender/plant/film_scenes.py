@@ -64,6 +64,7 @@ dart, chains = FL.dart, FL.chains          # pure numpy layout helpers live in f
 
 
 SG_SIGMA = 2.5                        # absorption of the secondary water of the SG cut (1/m): the pocket of the tubes (15 cm) stays clear, the far wall of the shell is hidden
+SG_MILK = 1.8                   # scatter density (1/m) of the milky water at the top of the bundle (void fraction 0.74)
 SG_EMIT_RATIO = 0.75 / 90.0             # same far field colour as the other liquid looks (emission over absorption)
 BOIL_BLUE = (0.0010, 0.0180, 0.0385)     # linear colour of the liquid of the boiling close-up (the dark navy of the approved core look)
 
@@ -660,8 +661,20 @@ class CondenserScene:
         self.hw_rank = rng.random(len(pts))
         self.par = FL.Particles(len(pts), 17)
         self.hw_ob = FX.new_object("crowd_hotwell", FX.fx_collection(), FX.molecule_material("h2o_crowd_hotwell", emit=0.55, rough=0.55))
+        # film v4 (spec 8d): the steam reaches the top tube of its column and condenses ON it; the condensate drops fall from the bottom of the banks to the hotwell
+        self.tx, self.tz = x, z
+        self.drops = FX.new_object("crowd_cond_drops", FX.fx_collection(), FX.molecule_material("h2o_crowd_cond_drops", emit=0.55, rough=0.55))
+        self.film = FX.new_object("crowd_cond_film", FX.fx_collection(), FX.molecule_material("h2o_crowd_cond_film", emit=0.55, rough=0.55))
+        nd = 60
+        rr = np.random.default_rng(23)
+        cols = np.unique(np.round(x, 3))
+        self.d_x = rr.choice(cols, nd)
+        self.d_y = c["ycut"] + 0.25 + 1.0 * rr.random(nd)
+        self.d_ph = rr.random(nd)
+        self.d_par = FL.Particles(nd, 61)
+        self.f_par = FL.Particles(80, 62)
 
-    def build_tubes(self, x, z, m=14, length=0.5, depth=0.12):
+    def build_tubes(self, x, z, m=14, length=1.6, depth=0.12):
         """Symbolic tube ends of the first shell (the real 25 mm tubes are sub-pixel here): short steel tubes seen end-on, cut at the cut plane, a dark rim,
         a bore and the cold water inside (teal disc at the bottom of the bore, brighter in the middle). Static geometry, built once."""
         c = FL.COND
@@ -721,6 +734,53 @@ class CondenserScene:
         V, Fm, Cc = FX.molecule_mesh(P, self.Rc * par.size[:n] * fade * g, R, 0.5, subdiv=2, sides=8)
         self.hw_ob.hide_render = False
         FX.set_mesh(self.hw_ob, V, Fm, {"col": (Cc, "FLOAT_COLOR")})
+        self.drops_frame(rec, fx, fade)
+
+    LIQ_TINT = np.array([0.55, 0.80, 1.0], np.float32)
+
+    def tube_top(self, xq):
+        """z of the top of the highest tube of the column nearest to xq, and its x."""
+        d = np.abs(self.tx[None, :] - np.asarray(xq)[:, None])
+        j = np.argmin(d + 5.0 * (self.tz[None, :] < self.tz.max() - 0.01), axis=1)
+        return self.tx[j], self.tz[j]
+
+    def drops_frame(self, rec, fx, fade):
+        """Condensate: liquid molecules sliding on the tubes of the top row (the film) and drops falling from the bottom of the banks into the hotwell. They
+        appear when the steam arrives at the tubes (shot time) and are a function of the video time only."""
+        c = FL.COND
+        tt = float(fx.get("tt", 99.0))
+        on = float(FL.smoothstep((tt - 1.6) / 1.2))
+        if on <= 0.004:
+            self.drops.hide_render = True
+            self.film.hide_render = True
+            return
+        t = rec["t"]
+        z_b = float(self.tz.min()) - 0.1
+        z_h = c["hotwell_z"] + 0.1 + c["hotwell_h"]
+        fall = 2.8
+        ph = (self.d_ph + t / 3.4) % 1.0
+        tau = ph * fall
+        z = z_b - 0.5 * (2.0 * (z_b - z_h) / fall ** 2) * tau ** 2
+        P = np.stack([self.d_x, self.d_y, z], axis=1)
+        rr = 0.12 * FL.CROWD_SCALE * self.d_par.size
+        vis = on * fade * FL.smoothstep((z - z_h) / 0.3)
+        R = FX.rodrigues(self.d_par.axes, self.d_par.ang0 + self.d_par.spin * 0.9 * t)
+        V, Fm, Cc = FX.molecule_mesh(P, rr * vis, R, 0.5, subdiv=2, sides=8, tint=self.LIQ_TINT)
+        self.drops.hide_render = False
+        FX.set_mesh(self.drops, V, Fm, {"col": (Cc, "FLOAT_COLOR")})
+        # film: liquid molecules sitting on the upper half of the top-row tubes, creeping around the tube
+        top_x = np.unique(np.round(self.tx[self.tz > self.tz.max() - 0.01], 3))
+        n = 80
+        k = np.arange(n)
+        xi = top_x[(k * 7) % len(top_x)]
+        ang = (0.35 + 0.55 * ((k * 0.618) % 1.0) + 0.04 * np.sin(0.6 * t + k)) * math.pi
+        r_o = FL.COND_SYM_OD / 2 + 0.03
+        yy = c["ycut"] + 0.25 + 1.0 * ((k * 0.381) % 1.0)
+        Pf = np.stack([xi + r_o * np.cos(ang), yy, self.tz.max() + r_o * np.sin(ang)], axis=1)
+        Rf = FX.rodrigues(self.f_par.axes[:n], self.f_par.ang0[:n] + self.f_par.spin[:n] * 0.9 * t)
+        V, Fm, Cc = FX.molecule_mesh(Pf, 0.06 * FL.CROWD_SCALE * self.f_par.size[:n] * on * fade, Rf, 0.5, subdiv=2, sides=8, tint=self.LIQ_TINT)
+        self.film.hide_render = False
+        FX.set_mesh(self.film, V, Fm, {"col": (Cc, "FLOAT_COLOR")})
 
 
 def _cond_lanes():
@@ -754,13 +814,24 @@ def steam_frame(self, rec, fx, cam, hero_pos, hz_ref, ag, vis):
     q, z0, e0, z_top, z_bot = self.lanes
     par = self.sp
     n = len(q)
+    c_ = FL.COND
+    if not hasattr(self, "st_xy"):                       # film v4 (8d): same depth as the tubes (slice behind the cut), the column of a tube of the top row
+        xs = q[:, 0].copy()
+        gap = np.abs(xs - c_["xc"]) < c_["lane"] / 2 + 0.5
+        xs[gap] = c_["xc"] + np.where(xs[gap] >= c_["xc"], 1.0, -1.0) * (c_["lane"] / 2 + 0.7)
+        cx, cz = self.tube_top(xs)
+        ys = c_["ycut"] + 0.25 + 1.0 * ((np.arange(n) * 0.618034) % 1.0)
+        self.st_xy = (cx, ys, cz + FL.COND_SYM_OD / 2 + 0.55 * 0.25 * FL.CROWD_SCALE)
+    cx, ys, z_hit = self.st_xy
+    q = np.stack([cx, ys], axis=1)
+    z_bot = float(z_hit.max())
     H = z_top - z_bot
     dz = (hero_pos[2] - hz_ref) * (1.0 + e0)                   # the hero goes down (negative), so does the crowd
     z = z_top - ((z_top - z0) - dz) % H
     a_h, ph, pt = ag
     Rc = 0.25 * FL.CROWD_SCALE
     P = np.stack([q[:, 0], q[:, 1], z], axis=1) + FL.jiggle(par.jph[:n], ph, float(FL.agit_amp(a_h)) * 2.0 * 0.25)
-    fade_z = FL.smoothstep((z - z_bot) / 1.2) * FL.smoothstep((z_top - z) / 0.8)
+    fade_z = FL.smoothstep((z - z_hit) / 0.35) * FL.smoothstep((z_top - z) / 0.8)       # the molecule shrinks into the film in the last 35 cm above its tube
     keep = (fade_z > 0.05) & FL.clear_line(P, cam, hero_pos, 0.25 * 4.6)
     ii = np.nonzero(keep)[0]
     if len(ii) == 0:
@@ -921,8 +992,12 @@ class SGWater:
         self.z_ts = float(BL.SG_Z_TS1)
         self.z_level = float(d["z_level"])
         self.cone = (float(BL.SG_Z_CONE0), float(BL.SG_Z_CONE1))
+        zb = float(sg["boiling_starts_z_m"])
+        zh = float(d["z_deck"]) - 0.06
+        vt = np.interp(np.linspace(zb, zh, 9), self.z_tab, self.void_tab)
+        stops = [(float(u), float(v / vt.max())) for u, v in zip(np.linspace(0.0, 1.0, 9), vt)]
         self.liq = LQ.Liquid(A, "sg", sigma=SG_SIGMA, emit=SG_SIGMA * SG_EMIT_RATIO, noise_scale=0.9, noise_amp=0.30, face_alpha=0.10, face_strength=0.7,
-                             stretch=(1.0, 1.0, 0.5))
+                             stretch=(1.0, 1.0, 0.5), milk=(zb, zh, stops, SG_MILK))
         for ob in (self.liq.vol, self.liq.face, self.liq.bub):
             link_recv(A, ob)
         rng = np.random.default_rng(57)
@@ -1001,14 +1076,10 @@ class SGWater:
         corners = np.array([self.W(sn * self.d["r_up_in"], sm * self.d["r_up_in"], z) for sn in (-1, 1) for sm in (0, 1) for z in (self.z_ts, self.z_level)])
         dep = (corners - cam) @ f
         LQ.set_volume_range(max(float(dep.min()) - 0.3, 0.05), float(dep.max()) + 0.3, samples=160)
-        # bubbles: random positions, shown when the 1D void fraction at their height exceeds their threshold
-        vmax = float(self.void(self.z_hi))
-        vis = (self.b_t < self.void(self.b_z) / max(vmax, 1e-6)).astype(float)
-        ii = np.nonzero(vis > 0)[0]
-        grow = (0.55 + 0.45 * self.void(self.b_z[ii]) / vmax)
-        rad = (0.0050 + 0.0065 * self.b_u[ii]) * grow
-        cen = self.W(self.b_n[ii], self.b_m[ii], self.b_z[ii])
-        lq.set_bubbles(cen, rad, np.full(len(ii), 0.75), sub=1)
+        # no individual bubble in the wide cutaway (spec 1, round 2): 1 to 2 px specks read as noise. The void fraction shows as the milky gradient of the
+        # water (medium_material, milk). Drift: the noise pattern rises slowly with the height (video time).
+        lq.drift((0.0, 0.0, -0.18 * float(rec["t"])))
+        lq.bub.hide_render = True
 
 
 def LQ_smooth(x):

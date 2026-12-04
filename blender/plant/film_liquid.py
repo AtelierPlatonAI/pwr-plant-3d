@@ -27,7 +27,7 @@ def log(*a):
 # ---------------------------------------------------------------------------
 # Materials
 # ---------------------------------------------------------------------------
-def medium_material(name, sigma, emit, noise_scale, noise_amp=0.35, absorb=(0.55, 0.82, 1.0), tint=LIQUID_RGB, stretch=(1.0, 1.0, 1.0)):
+def medium_material(name, sigma, emit, noise_scale, noise_amp=0.35, absorb=(0.55, 0.82, 1.0), tint=LIQUID_RGB, stretch=(1.0, 1.0, 1.0), milk=None):
     """Volume shader of the liquid: absorption (red first) and a faint self emission, both modulated by a soft noise that drifts
     (the 'refraction pattern'). sigma: absorption density (1/m). emit: emission strength. noise_scale: 1/m."""
     m = bpy.data.materials.new(name)
@@ -66,7 +66,53 @@ def medium_material(name, sigma, emit, noise_scale, noise_amp=0.35, absorb=(0.55
     nt.links.new(mul2.outputs[0], em.inputs["Strength"])
     nt.links.new(ab.outputs[0], add.inputs[0])
     nt.links.new(em.outputs[0], add.inputs[1])
-    nt.links.new(add.outputs[0], out.inputs["Volume"])
+    last = add
+    if milk is not None:
+        # Film v4 (spec 1): the water gets milkier with the height (1D void fraction, a ramp in world z from z0 to z1 with the end value 'frac' of the full
+        # milk), paler and a little denser, modulated by the same drifting noise: no particle at all, so nothing can sizzle in a wide shot.
+        z0, z1, stops, sc_density = milk                  # stops: list of (position 0..1 along z0..z1, milk value 0..1), e.g. the 1D void fraction normalised
+        geo = nt.nodes.new("ShaderNodeNewGeometry")
+        sp = nt.nodes.new("ShaderNodeSeparateXYZ")
+        mr = nt.nodes.new("ShaderNodeMapRange")
+        mr.inputs["From Min"].default_value, mr.inputs["From Max"].default_value = z0, z1
+        mr.inputs["To Min"].default_value, mr.inputs["To Max"].default_value = 0.0, 1.0
+        mr.clamp = True
+        cr = nt.nodes.new("ShaderNodeValToRGB")
+        cr.color_ramp.elements[0].position, cr.color_ramp.elements[0].color = stops[0][0], (stops[0][1],) * 3 + (1.0,)
+        cr.color_ramp.elements[1].position, cr.color_ramp.elements[1].color = stops[-1][0], (stops[-1][1],) * 3 + (1.0,)
+        for pos_, val_ in stops[1:-1]:
+            e_ = cr.color_ramp.elements.new(pos_)
+            e_.color = (val_, val_, val_, 1.0)
+        mk = nt.nodes.new("ShaderNodeMath")
+        mk.operation = "MULTIPLY"
+        nt.links.new(geo.outputs["Position"], sp.inputs["Vector"])
+        nt.links.new(sp.outputs["Z"], mr.inputs["Value"])
+        nt.links.new(mr.outputs["Result"], cr.inputs["Fac"])
+        nt.links.new(cr.outputs["Color"], mk.inputs[0])
+        nt.links.new(rm.outputs["Result"], mk.inputs[1])
+        sc_ = nt.nodes.new("ShaderNodeVolumeScatter")
+        sc_.inputs["Color"].default_value = (0.80, 0.90, 1.0, 1.0)
+        sc_.inputs["Anisotropy"].default_value = 0.2
+        dm = nt.nodes.new("ShaderNodeMath")
+        dm.operation = "MULTIPLY"
+        dm.inputs[1].default_value = sc_density
+        nt.links.new(mk.outputs[0], dm.inputs[0])
+        nt.links.new(dm.outputs[0], sc_.inputs["Density"])
+        emm = nt.nodes.new("ShaderNodeEmission")
+        emm.inputs["Color"].default_value = (0.62, 0.78, 0.92, 1.0)
+        dm2 = nt.nodes.new("ShaderNodeMath")
+        dm2.operation = "MULTIPLY"
+        dm2.inputs[1].default_value = emit * 2.2
+        nt.links.new(mk.outputs[0], dm2.inputs[0])
+        nt.links.new(dm2.outputs[0], emm.inputs["Strength"])
+        a2 = nt.nodes.new("ShaderNodeAddShader")
+        a3 = nt.nodes.new("ShaderNodeAddShader")
+        nt.links.new(add.outputs[0], a2.inputs[0])
+        nt.links.new(sc_.outputs[0], a2.inputs[1])
+        nt.links.new(a2.outputs[0], a3.inputs[0])
+        nt.links.new(emm.outputs[0], a3.inputs[1])
+        last = a3
+    nt.links.new(last.outputs[0], out.inputs["Volume"])
     m["map_node"] = mp.name
     return m
 
@@ -277,10 +323,10 @@ def sphere_set(centers, radii, vis, sub=2):
 class Liquid:
     """The medium of one liquid region: a volume object (front face = the cut plane), its cut face sheet and the bubbles."""
 
-    def __init__(self, A, tag, sigma, emit, noise_scale, noise_amp=0.35, face_alpha=0.10, face_strength=0.9, absorb=(0.55, 0.82, 1.0), stretch=(1.0, 1.0, 1.0)):
+    def __init__(self, A, tag, sigma, emit, noise_scale, noise_amp=0.35, face_alpha=0.10, face_strength=0.9, absorb=(0.55, 0.82, 1.0), stretch=(1.0, 1.0, 1.0), milk=None):
         self.A, self.tag = A, tag
         self.col = FX.fx_collection()
-        self.mat = medium_material(f"liq_medium_{tag}", sigma, emit, noise_scale, noise_amp, absorb, stretch=stretch)
+        self.mat = medium_material(f"liq_medium_{tag}", sigma, emit, noise_scale, noise_amp, absorb, stretch=stretch, milk=milk)
         self.vol = FX.new_object(f"liq_medium_{tag}", self.col, self.mat)
         self.face_mat = face_material(f"liq_face_{tag}", face_alpha, strength=face_strength)
         self.face = FX.new_object(f"liq_face_{tag}", self.col, self.face_mat)

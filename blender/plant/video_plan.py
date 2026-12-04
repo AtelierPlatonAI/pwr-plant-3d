@@ -191,7 +191,7 @@ SHOTS = [
     dict(name="wide2", dur=3.6, scale="A", prof="all", look=1.0, cut=True, hero="m2", sim=(0.0, 0.0), fx=dict(kind="loops", active="secondary"), rows=[
         R(0.0, W2_T, A_AZ + 0, 28.0, 340.0, A_LENS), R(3.6, W2_T, A_AZ + 3, 29.0, 300.0, A_LENS)]),
     dict(name="sec_b1", dur=5.4, scale="B", prof="inner", look=0.0, cut=True, hero="m2", sim=(0.0, S_STEAMLINE), hud=True,
-         fx=dict(kind="crowd", hero="m2", dens=1.0, pipe="sg"), rows=[
+         fx=dict(kind="crowd", hero="m2", dens=1.0, pipe="sg", liquid=True), rows=[
         R(0.0, None, -100, 16.0, 26.0, 35, lead=1.0, gain=1.8, rk=0.07), R(5.4, None, -110, 18.0, 26.0, 35, lead=3.0, gain=1.8, rk=0.07)]),
     dict(name="sec_b2", dur=7.2, scale="B", prof="inner", look=0.0, cut=False, hero="m2", sim=(S_STEAMLINE, S_HP0), hud=True,
          fx=dict(kind="crowd", hero="m2", dens=0.33, pipe="steam", world="hall", loop="secondary", ghost=("operating_deck",)), rows=[
@@ -718,19 +718,19 @@ _L1, _L2, _L3 = FL.flow_layout(1, TR), FL.flow_layout(2, TR), FL.flow_layout(3, 
 # Region labels with a leader ending in a dot inside the region (R6): key, text, shot, a, b (shot-relative s), circuit colour, tip(tt), dx, dy (px at 1080, text offset from the dot)
 LEADERS = [
     dict(key="r1_in", text="Primary water, inside the tube", shot="relay1", a=0.3, b=3.9, col="primary", tip=_lay_tip(1, 0.0, 0.0035, 0.012), dx=-40, dy=-110),
-    dict(key="r1_out", text="Secondary water, outside", shot="relay1", a=0.3, b=3.9, col="secondary", tip=_lay_tip(1, _L1["gap_c"] + 0.004, 0.004, -0.014), dx=-30, dy=110),
-    dict(key="b_liq", text="liquid water", shot="boil", a=2.0, b=4.5, col="secondary", tip=lambda tt: FL.lay_P(_L3, _L3["gap_c"] + 0.004, 0.004, FL.ZC0 + 0.012 - 0.028), dx=90, dy=60),
-    dict(key="b_vap", text="steam", shot="boil", a=2.0, b=4.5, col="secondary", tip=lambda tt: FL.lay_P(_L3, _L3["gap_c"] + 0.004, 0.004, FL.ZC0 + 0.012 + 0.030), dx=90, dy=-60),
+    dict(key="r1_out", text="Secondary water, outside", shot="relay1", a=0.3, b=3.9, col="secondary", tip=_lay_tip(1, _L1["gap_c"] + 0.004, 0.004, -0.006), dx=-30, dy=110),
+    dict(key="b_liq", text="liquid water", shot="boil", a=1.8, b=5.6, col="secondary", tip=lambda tt: _boil_liquid(tt), dx=90, dy=60),
+    dict(key="b_vap", text="steam", shot="boil", a=1.8, b=5.6, col="secondary", tip=lambda tt: _boil_steam(tt), dx=90, dy=-60),
     dict(key="r2_in", text="Cooling water, inside the tube", shot="relay2", a=0.3, b=3.9, col="cooling", tip=_lay_tip(2, 0.0, 0.0035, 0.012), dx=-40, dy=-110),
-    dict(key="r2_out", text="Steam, outside", shot="relay2", a=0.3, b=3.9, col="secondary", tip=_lay_tip(2, _L2["gap_c"] - 0.004, 0.004, -0.014), dx=30, dy=110),
-    dict(key="sg", text="Steam generator: the primary heat boils the secondary water", shot="sec_b1", a=0.1, b=2.0, col="secondary", tip=lambda tt: np.asarray(seg_mid("m2", "sg_bundle", 0.5)), dx=-120, dy=-210),
-    dict(key="gen", text="Generator", shot="generator", a=0.1, b=4.6, col="secondary", tip=lambda tt: np.array([148.0, 0.0, 9.0]), dx=-60, dy=-200),
-    dict(key="cond_steam", text="steam from the turbine", shot="condenser", a=0.6, b=3.0, col="secondary", tip=lambda tt: np.asarray(COND_TIPS["steam"]), dx=120, dy=-150),
-    dict(key="cond_tubes", text="cold water tubes", shot="condenser", a=3.3, b=5.2, col="cooling", tip=lambda tt: np.asarray(COND_TIPS["tubes"]), dx=-120, dy=-60),
-    dict(key="cond_liq", text="liquid water", shot="condenser", a=6.3, b=7.2, col="secondary", tip=lambda tt: np.asarray(COND_TIPS["liquid"]), dx=120, dy=90),
+    dict(key="r2_out", text="Steam, outside", shot="relay2", a=0.3, b=3.9, col="secondary", tip=lambda tt: _STEAM2(tt), dx=30, dy=110),
+    dict(key="sg", text="Steam generator: the primary heat boils the secondary water", shot="sec_b1", a=0.1, b=2.0, col="secondary", tip=lambda tt: np.asarray(seg_mid("m2", "sg_bundle", 0.5)), dx=-95, dy=-120),
+    dict(key="gen", text="Generator", shot="generator", a=0.1, b=4.6, col="secondary", tip=lambda tt: np.array([148.0, 0.0, 9.0]), dx=-50, dy=-130),
+    dict(key="cond_steam", text="steam from the turbine", shot="condenser", a=0.4, b=2.6, col="secondary", tip=lambda tt: np.asarray(COND_TIPS["steam"]), dx=120, dy=-150),
+    dict(key="cond_tubes", text="cold water tubes", shot="condenser", a=2.6, b=4.3, col="cooling", tip=lambda tt: np.asarray(COND_TIPS["tubes"]), dx=-120, dy=-60),
+    dict(key="cond_liq", text="liquid water", shot="condenser", a=4.3, b=7.2, col="secondary", tip=lambda tt: np.asarray(COND_TIPS["liquid"]), dx=120, dy=90),
     dict(key="fill_film", text="water film flowing down", shot="fill", a=0.2, b=2.4, col="cooling", tip=lambda tt: np.array([FILL_LAY["x_front"], FILL_LAY["y_c"] + 0.05, 8.15]), dx=150, dy=60),
     dict(key="fill_air", text="air rising", shot="fill", a=0.8, b=2.7, col="cooling", tip=lambda tt: np.array([FILL_LAY["x_gap"], FILL_LAY["y_c"] + 0.02, 8.75]), dx=70, dy=-70),
-    dict(key="tower", text="Cooling tower", shot="wide3", a=0.8, b=4.0, col="cooling", tip=lambda tt: np.asarray(TOWER_CENTER) * np.array([1, 1, 0.55]), dx=-300, dy=-120),
+    dict(key="tower", text="Cooling tower", shot="wide3", a=0.8, b=4.0, col="cooling", tip=lambda tt: np.asarray(TOWER_CENTER) * np.array([1, 1, 0.55]), dx=-130, dy=-60),
 ]
 def _cond_tube_tip():
     """A tube of the east bank, near the middle of the bank: the dot of the label 'cold water tubes' sits on the water of this tube."""
@@ -852,6 +852,72 @@ def anchors_at(f, cam):
     return out
 
 
+_L4 = FL.flow_layout(4, TR)
+_SITES4 = FL.chain_sites(FL.flow_crowd(3, _L4)["sites"])
+_PICK = {}                      # leader key -> identity of the object the dot is on (kept while it stays valid, so the dot follows ONE bubble / molecule)
+
+
+def _chain_bubbles(tt):
+    """Bubbles of the chain (relay 1 + boiling) at the shot time tt of the boil shot (pure numpy, the same call as the render): (centre, radius, id)."""
+    ts = tt + FL.CHAIN_T1
+    v0 = FL.FlowTimeline.V0[4]
+    tb, zb0 = FL.chain_boil(ts, v0)
+    zc = FL.ZC0 + FL.zoff(4, ts)
+    out = []
+    for w, z, r, vv, i, cyc, u in FL.boil_bubbles_v4(_L4, _SITES4, tb, zb0, v0, 1.0, zc=zc, start_gate=True):
+        if vv > 0.9 and i >= 0 and r > 0.0008:
+            out.append((FL.lay_P(_L4, w, r * 1.02 + 0.0002, z), r, (i, cyc)))
+    return out
+
+
+def _boil_steam(tt):
+    return dict(cands=_chain_bubbles(tt), want=(0.62, 0.36))
+
+
+def _boil_liquid(tt):
+    """A point of the liquid between the bubbles: outside the tubes (water gap), away from every bubble."""
+    ts = tt + FL.CHAIN_T1
+    zc = FL.ZC0 + FL.zoff(4, ts)
+    bub = _chain_bubbles(tt)
+    cands = []
+    for dz in np.linspace(-0.035, 0.035, 15):
+        for w in (_L4["gap_c"] + 0.003, _L4["gap_c"] + 0.0015, _L4["gap_c"] + 0.0045):
+            P = FL.lay_P(_L4, w, 0.004, zc + dz)
+            if all(np.linalg.norm(P - b[0]) > 2.2 * b[1] + 0.004 for b in bub):
+                cands.append((P, 0.004, ("liq", round(float(dz), 4), round(float(w), 4))))
+    return dict(cands=cands, want=(0.64, 0.62))
+
+
+_MOLS = {}
+_STEAM2 = None
+
+
+def _outside_mols(which):
+    if which not in _MOLS:
+        lay = FL.flow_layout(which, TR)
+        q, z0 = FL.flow_crowd(which, lay)["outside"]
+        _MOLS[which] = (lay, q, z0, FL.Particles(len(q), 4))
+    return _MOLS[which]
+
+
+def _steam_mol(which, tt_off=0.0):
+    """Steam molecules outside the central tube of relay 2 (positions of the render without the agitation jiggle: within a molecule radius)."""
+    lay, q, z0, par = _outside_mols(which)
+
+    def f(tt):
+        ts = tt + tt_off
+        v0, cf = FL.FlowTimeline.V0[which], FL.FlowTimeline.CFOL[which]
+        zc = FL.ZC0 + FL.zoff(which, ts)
+        dist = np.maximum(np.hypot(q[:, 0], q[:, 1]) - lay["r_o"], 0.0)
+        P, dz, _, _ = FL.plane_crowd_world(par, q, z0, dist, lay, ts, v0, zc, FL.ZC0, cf, FL.LIQ_W, 0.0, 0.0, 0.0, lay["R"])
+        ok = (np.abs(dz) < 0.04) & (np.abs(q[:, 0] * lay["side"]) > lay["r_o"] + 0.004)
+        return dict(cands=[(P[i], lay["Rc"], ("mol", int(i))) for i in np.nonzero(ok)[0]], want=(0.62, 0.62))
+    return f
+
+
+_STEAM2 = _steam_mol(2)
+
+
 def leaders_at(f, cam, shot):
     """Leader labels visible in this frame: text, dot position (px of the 2160 frame), text offset (px of the 1080 frame), colour name, alpha."""
     t = f / FPS
@@ -864,11 +930,42 @@ def leaders_at(f, cam, shot):
         al = min(smoothstep((tt - ld["a"]) / LEADER_FADE), 1.0 - smoothstep((tt - (ld["b"] - LEADER_FADE)) / LEADER_FADE))
         if al <= 0.004:
             continue
-        pr = project(pos, tgt, lens, shift, ld["tip"](tt))
+        tip = ld["tip"](tt)
+        if isinstance(tip, dict):                       # film v4 (R10): the dot sits on one given object, chosen among candidates and followed while it is valid
+            tip = _pick_tip(ld["key"], tip, pos, tgt, lens, shift)
+            if tip is None:
+                continue
+        pr = project(pos, tgt, lens, shift, tip)
         if pr is None:
             continue
-        out.append(dict(text=ld["text"], x=round((pr[0] * 0.5 + 0.5) * W, 1), y=round((0.5 - pr[1] * 0.5) * H, 1), dx=ld["dx"], dy=ld["dy"], col=ld["col"], a=round(al, 4)))
+        out.append(dict(key=ld["key"], text=ld["text"], x=round((pr[0] * 0.5 + 0.5) * W, 1), y=round((0.5 - pr[1] * 0.5) * H, 1), dx=ld["dx"], dy=ld["dy"], col=ld["col"], a=round(al, 4)))
     return out
+
+
+DOT_WIN = (0.10, 0.22, 0.90, 0.70)         # window of the dot (fractions of the frame): clear of the caption block, the 1D strip and the bottom HUD
+
+
+def _dot_ok(pr, margin=0.0):
+    x, y = pr[0] * 0.5 + 0.5, 0.5 - pr[1] * 0.5
+    return DOT_WIN[0] + margin <= x <= DOT_WIN[2] - margin and DOT_WIN[1] + margin <= y <= DOT_WIN[3] - margin
+
+
+def _pick_tip(key, tip, pos, tgt, lens, shift):
+    cands = tip["cands"]
+    ok = []
+    for P, rad, ident in cands:
+        pr = project(pos, tgt, lens, shift, P)
+        if pr is not None and _dot_ok(pr, 0.015):
+            ok.append((P, rad, ident, pr))
+    if not ok:
+        return None
+    for P, rad, ident, pr in ok:                        # keep the object chosen before
+        if _PICK.get(key) == ident:
+            return P
+    wx, wy = tip["want"]
+    P, rad, ident, pr = min(ok, key=lambda c: (c[3][0] * 0.5 + 0.5 - wx) ** 2 + (0.5 - c[3][1] * 0.5 - wy) ** 2)
+    _PICK[key] = ident
+    return P
 
 
 def module_gain(t, mod):
