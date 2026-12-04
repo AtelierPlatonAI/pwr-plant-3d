@@ -32,8 +32,8 @@ ZONE_R = {
 }
 # Inner radius (m) of the fluid volume per segment (0 where the segment is an equipment without a crowd volume)
 ZONE_RAD = {
-    "m1": {"core": 0.0, "upper_plenum": 0.0, "outlet_nozzle": 0.37, "hot_leg": 0.37, "sg_inlet_plenum": 0.0, "sg_tubes": 0.0},
-    "m2": {"sg_bundle": 1.3, "sg_separators": 1.2, "sg_dryers": 1.2, "sg_steam_outlet": 0.5, "main_steam_line": 0.38, "steam_valves": 0.38,
+    "m1": {"core": 0.0, "upper_plenum": 0.0, "outlet_nozzle": 0.37, "hot_leg": 0.37, "sg_inlet_plenum": 0.9, "sg_tubes": 0.12},      # v4 (spec 8b): the crowd follows the hero into the plenum and the U-tube (the tube is drawn as a symbolic 12 cm stream: the real 15 mm tube is thinner than the hero)
+    "m2": {"sg_bundle": 1.3, "sg_separators": 1.8, "sg_dryers": 1.9, "sg_steam_outlet": 0.5, "main_steam_line": 0.38, "steam_valves": 0.38,
            "hp_turbine": 0.0, "crossunder": 0.7, "msr": 0.0, "crossover": 1.1, "lp_turbine": 0.0, "condenser_shell": 1.6},
     "m3": {"condenser_tube": 0.0, "cw_outlet_box": 1.0, "cw_return_pipe": 1.0, "tower_riser": 0.9, "tower_distribution": 0.7, "tower_spray": 0.0,
            "tower_fill": 0.0, "tower_air": 0.0, "plume": 0.0},
@@ -132,7 +132,35 @@ def interp_xyz(track, tau):
     return np.stack([np.interp(tau, track.t, track.xyz[:, k]) for k in range(3)], axis=1)
 
 
-def track_crowd(par, n, track, sim, sref, w_tau, rad_fn, R_h, cam, hero_pos, a_mean, ph_jig, t_video, crowd_scale=0.8, half_disc=True, win=None):
+_STRAIGHT = {}
+
+
+def sg_straight(track):
+    """Film v4 (spec 6): the hero's own track in the steam generator is a 4-turn helix in its separator, then a zigzag in the dryers. The crowd must not replay it
+    (one twisted rope from the deck to the nozzle): over the separators and the dryers its axis is the vertical line through the middle of the helix, blended
+    in and out over a short length of the track. Returns a function (C, tg, s) -> (C, tg), or None for a track without separators."""
+    names = [sg["name"] for sg in track.segments]
+    if "sg_separators" not in names:
+        return None
+    key = id(track)
+    if key not in _STRAIGHT:
+        i0, i1 = names.index("sg_separators"), names.index("sg_dryers")
+        m = (track.segidx == i0) | (track.segidx == i1)
+        cxy = track.xyz[m][:, :2].mean(axis=0)
+        s_a = float(track.s_at(track.segments[i0]["t_enter_s"]))
+        s_b = float(track.s_at(track.segments[i1]["t_exit_s"]))
+
+        def fix(C, tg, s):
+            w = smoothstep((s - s_a) / 0.8) * (1.0 - smoothstep((s - (s_b - 0.4)) / 0.6))
+            C2 = C.copy()
+            C2[:, :2] = C[:, :2] * (1.0 - w)[:, None] + cxy[None, :] * w[:, None]
+            t2 = tg * (1.0 - w)[:, None] + np.array([0.0, 0.0, 1.0])[None, :] * w[:, None]
+            return C2, t2 / np.maximum(np.linalg.norm(t2, axis=1, keepdims=True), 1e-12)
+        _STRAIGHT[key] = fix
+    return _STRAIGHT[key]
+
+
+def track_crowd(par, n, track, sim, sref, w_tau, rad_fn, R_h, cam, hero_pos, a_mean, ph_jig, t_video, crowd_scale=0.8, half_disc=True, win=None, straight=None):
     """World positions of the crowd of a track follow. Returns a dict with the molecule centres P (with jiggle), the axis points C, the
     arclength s, the inner radius rl, the centre offset from the axis, the molecule radius, and the indices kept.
     Everything is a function of (sim, t_video): a frame never depends on another one."""
@@ -156,6 +184,8 @@ def track_crowd(par, n, track, sim, sref, w_tau, rad_fn, R_h, cam, hero_pos, a_m
     tg = interp_xyz(track, np.clip(tau + d, 0.0, track.t_end)) - interp_xyz(track, np.clip(tau - d, 0.0, track.t_end))
     tg /= np.maximum(np.linalg.norm(tg, axis=1, keepdims=True), 1e-12)
     s = np.interp(tau, track.t, track.s)
+    if straight is not None:
+        C, tg = straight(C, tg, s)
     v = np.asarray(hero_pos, float) - np.asarray(cam, float)
     v /= np.linalg.norm(v)
     # the half disc facing away from the camera is fixed at the hero (view direction projected on the cross-section there) and carried along the track
@@ -250,11 +280,27 @@ def pulse(x, a, b, c):
     return float(smoothstep((x - a) / max(b - a, 1e-9)) * (1.0 - smoothstep((x - b) / max(c - b, 1e-9))))
 
 
+CHAIN_T1, CHAIN_DUR = 7.4, 13.8               # film v4: relay 1 (7.4 s) and the boiling (6.4 s) are one scene of 13.8 s
+CHAIN_CF_BOIL, CHAIN_CF_TRANS = 0.6, 1.2      # the camera follows the flow at 1.0 in relay 1, then at 0.6 (the nucleation sites stay in frame) after a smooth transition
+
+
+def zoff(which, tt):
+    """Height (m) of the camera centre above the scene origin ZC0 at scene time tt: the camera follows the flow at the fraction CFOL of its speed. The chain
+    relay 1 + boiling (which 4) follows it at 1.0, then at 0.6 after CHAIN_T1 (analytic integral of a smoothstep, no state)."""
+    v0 = FlowTimeline.V0[which]
+    if which != 4 or tt <= CHAIN_T1:
+        return FlowTimeline.CFOL[which] * v0 * tt
+    u = (tt - CHAIN_T1) / CHAIN_CF_TRANS
+    d = 1.0 - CHAIN_CF_BOIL
+    iu = (u ** 3 - 0.5 * u ** 4) if u < 1.0 else 0.5 + (u - 1.0)                 # integral of the smoothstep 3u^2 - 2u^3
+    return v0 * (tt - d * CHAIN_CF_TRANS * iu)
+
+
 class FlowTimeline:
     """State of a tube close-up at scene time tt (s): visibility, temperatures, agitation of the two sides (near the wall and far from it),
     the wall, the tags. All the agitation phases are integrated over the frames of the scene (no phase jump, no flicker)."""
-    V0 = {1: 0.0085, 2: 0.0085, 3: 0.0085}        # world flow speed of the scene (m/s of video time): 0.12 frame heights per second at fh 0.07 m
-    CFOL = {1: 1.0, 2: 1.0, 3: 0.6}               # fraction of the flow speed followed by the camera
+    V0 = {1: 0.0085, 2: 0.0085, 3: 0.0085, 4: 0.0085}        # world flow speed of the scene (m/s of video time): 0.12 frame heights per second at fh 0.07 m
+    CFOL = {1: 1.0, 2: 1.0, 3: 0.6, 4: 1.0}               # fraction of the flow speed followed by the camera (4: the chain relay 1 + boiling, see chain_zoff)
     HERO_BORN = (3.0, 3.8)
 
     def __init__(self, which, dur, num, fps=30.0):
@@ -274,6 +320,16 @@ class FlowTimeline:
     # temperatures and levels (the scene ranges of the spec: relay 1 230 to 327 degC, relay 2 27 to 43, boiling uses the relay 1 scale)
     def _raw(self, t):
         w, num = self.which, self.num
+        if w == 4:             # film v4: relay 1 then the boiling, ONE continuous scene (no cut, no jump of agitation phase): relay 1 values, blended into the boiling ones
+            a1, a3 = self._raw1(t, 1), self._raw1(t - CHAIN_T1, 3)
+            g = float(smoothstep((t - CHAIN_T1) / 1.0))
+            a = {k: (1 - g) * a1["a"][k] + g * a3["a"][k] for k in a1["a"]}
+            a["m_new"] = (1 - g) * a1["a"]["m_new"] + g * min(1.0, a1["a"]["m_new"] + 0.25 * float(smoothstep((t - CHAIN_T1 - 0.5) / 3.0)))
+            return dict(a=a, T=dict(old=a1["T"]["old"], new=a1["T"]["new"]))
+        return self._raw1(t, w)
+
+    def _raw1(self, t, w):
+        num = self.num
         if w == 1:
             lo, hi = 230.0, 327.0
             T_p, T_m2_in, T_m2_out = num["m1_handoff_T"], num["m2_in_T"], num["t_sat"]
@@ -318,7 +374,7 @@ class FlowTimeline:
         d = self.dur
         t = self.tt[i]
         st = dict(fade=float(min(smoothstep(t / 0.5), 1.0 - smoothstep((t - (d - 0.5)) / 0.5))), zt=self.V0[self.which] * t, v0=self.V0[self.which],
-                  cf=self.CFOL[self.which])
+                  cf=self.CFOL[self.which], zoff=round(zoff(self.which, t), 6))
         for k, (a, ph, pt) in self.tab.items():
             st[k] = [round(float(a[i]), 4), round(float(ph[i]), 4), round(float(pt[i]), 4)]
         st["T_old"], st["T_new"] = round(float(self.T["old"][i]), 2), round(float(self.T["new"][i]), 2)
@@ -528,17 +584,36 @@ def bubble_rise(y, v0):
     return v0 * (1.15 * y + BUB_ACC * (y - BUB_TAU * (1.0 - math.exp(-y / BUB_TAU))))
 
 
-def boil_bubbles_v4(lay, sites, tt, zc0, v0, cf):
+def chain_boil(tt, v0):
+    """Chain (which 4): time since the start of the boiling and the scene origin zc0 for which the boiling functions put the nucleation site of the hero
+    where the hero is when it reaches it (the hero flows up the wall at v0 from relay 1, continuous)."""
+    z_site = ZC0 + 0.006 + v0 * (CHAIN_T1 + BT_N)
+    return tt - CHAIN_T1, z_site + 0.015 - v0 * BT_M1 + 1.15 * v0 * (BT_M1 - BT_D)
+
+
+def chain_sites(sites):
+    """Nucleation sites of the chain: the boiling starts after relay 1, the first bubbles of the sites appear one after the other in the first 3 s."""
+    out = []
+    for i, s_ in enumerate(sites):
+        d = dict(s_)
+        d["t0"] = 0.4 + 3.0 * ((i * 0.618034) % 1.0)
+        out.append(d)
+    return out
+
+
+def boil_bubbles_v4(lay, sites, tt, zc0, v0, cf, zc=None, start_gate=False):
     """Film v4 bubbles of the boiling close-up: born small on their site, grow, detach, then rise faster and faster up to the top edge of the frame
     (no fade out in the middle of the frame). The previous cycle of a site is kept while its bubble is still in the frame. Same tuples as boil_bubbles
     (centre w, centre z, radius, visibility, site index, cycle, cycle phase); the last one is the hero's."""
     out = []
-    zc = zc0 + cf * v0 * tt
+    zc = zc0 + cf * v0 * tt if zc is None else zc
     grow = 0.62
     for i, s in enumerate(sites):
         c_now = int(math.floor((tt - s["t0"]) / s["per"]))
         for cyc in (c_now, c_now - 1):
             x = tt - s["t0"] - cyc * s["per"]
+            if start_gate and cyc < 0:
+                continue
             u = x / s["per"]
             r = s["rmax"] * math.sqrt(min(u / grow, 1.0))
             z = zc0 + s["z"] + (0.0 if u < grow else bubble_rise(x - grow * s["per"], v0))
@@ -617,6 +692,15 @@ def hero_paths(lay, which, tt, zc0, v0):
         g = float(smoothstep((tt - 0.8) / 2.6))
         w_start, w_end = side * (r_o + 0.0105), side * (r_o + 4.2 * Rc)
         return (lay_P(lay, w_start + (w_end - w_start) * g, 2.6 * R, zc0 + 0.004 + zt), lay_P(lay, 0.0009, 2.6 * R, zc0 - 0.004 + zt))
+    if which == 4:
+        T1 = CHAIN_T1
+        w_wall = lay["r_o"] + HERO_WALL_GAP
+        z_new = zc0 + 0.006 + v0 * tt                    # the new molecule is already at the outer wall, flowing up with the water
+        old = lay_P(lay, -0.0011, 2.6 * R, zc0 - 0.004 + zt)
+        if tt <= T1:
+            return old, lay_P(lay, w_wall, 2.6 * R, z_new)
+        tb, zb0 = chain_boil(tt, v0)
+        return old, boil_hero(lay, tb, zb0, v0)
     p = boil_hero(lay, tt, zc0, v0)
     return p, p
 

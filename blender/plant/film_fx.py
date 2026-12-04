@@ -100,7 +100,7 @@ class FlowCrowd:
             self.ob.hide_render = True
             return
         a, ph, pt = ag
-        cr = FL.track_crowd(self.par, n, track, sim, sref, w_tau, rad_fn, R_h, cam, hero_pos, a, ph, t, win=win)
+        cr = FL.track_crowd(self.par, n, track, sim, sref, w_tau, rad_fn, R_h, cam, hero_pos, a, ph, t, win=win, straight=FL.sg_straight(track))
         P = cr["P"]
         R_c = cr["R_c"]
         keep = cr["ok"] & FL.clear_line(P, cam, hero_pos, R_h * 4.8) & (np.linalg.norm(P - hero_pos, axis=1) > R_h * 5.5)
@@ -351,7 +351,20 @@ class FilmFX:
         i = np.clip(np.searchsorted(tr.s, s), 0, len(tr.s) - 1)
         names = [sg["name"] for sg in tr.segments]
         rad = np.array([RAD[name].get(nm, 0.0) for nm in names])
-        return rad[tr.segidx[i]]
+        out = rad[tr.segidx[i]].astype(float)
+        # film v4: the radius changes smoothly across the boundary of two segments that both carry a crowd (no molecule jumps from the wide to the narrow zone)
+        s = np.asarray(s, float)
+        bounds = [float(tr.s_at(sg["t_enter_s"])) for sg in tr.segments]
+        for j in range(1, len(names)):
+            if rad[j - 1] > 0.0 and rad[j] > 0.0 and rad[j - 1] != rad[j]:
+                lens_ = (bounds[j] - bounds[j - 1], (bounds[j + 1] if j + 1 < len(bounds) else float(tr.s[-1])) - bounds[j])
+                hw = min(0.6, 0.4 * min(lens_))
+                m = np.abs(s - bounds[j]) < hw
+                if np.any(m):
+                    u = np.clip((s[m] - bounds[j] + hw) / (2.0 * hw), 0.0, 1.0)
+                    u = u * u * (3.0 - 2.0 * u)
+                    out[m] = rad[j - 1] + (rad[j] - rad[j - 1]) * u
+        return out
 
     def seg_radius(self, name, sim):
         tr = self.TR[name]

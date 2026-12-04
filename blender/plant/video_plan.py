@@ -96,15 +96,18 @@ RELAY1_AZ = -62.0                # azimuth of the camera-to-scene direction of t
 RELAY2_EL = 32.0
 
 
-def flow_rows(which, dur, az0, az1, el, dist, lens, w_t=0.0, n_t=0.0, step=0.8, **kw):
-    """Camera rows of a hand-built close-up: the target moves along the tube axis at the scene's camera speed (the camera tracks the flow, R1)."""
+def flow_rows(which, dur, az0, az1, el, dist, lens, w_t=0.0, n_t=0.0, step=0.8, t_off=0.0, el1=None, dist1=None, **kw):
+    """Camera rows of a hand-built close-up: the target moves along the tube axis at the scene's camera speed (the camera tracks the flow, R1).
+    t_off: scene time at the start of the shot (the chain relay 1 + boiling is one scene of 13.8 s); el1, dist1: end values (default: constant)."""
     lay = FL.flow_layout(which, TR)
     rows = []
     n = max(2, int(round(dur / step)) + 1)
+    el1 = el if el1 is None else el1
+    dist1 = dist if dist1 is None else dist1
     for i in range(n):
         t = dur * i / (n - 1)
-        z = FL.ZC0 + FL.FlowTimeline.CFOL[which] * FL.FlowTimeline.V0[which] * t
-        rows.append(R(t, tuple(float(x) for x in FL.lay_P(lay, w_t, n_t, z)), az0 + (az1 - az0) * t / dur, el, dist, lens, **kw))
+        z = FL.ZC0 + FL.zoff(which, t_off + t)
+        rows.append(R(t, tuple(float(x) for x in FL.lay_P(lay, w_t, n_t, z)), az0 + (az1 - az0) * t / dur, el + (el1 - el) * t / dur, dist + (dist1 - dist) * t / dur, lens, **kw))
     return rows
 
 
@@ -181,15 +184,16 @@ SHOTS = [
         R(0.0, None, -80, 24.0, 20.0, 35, lead=1.5, gain=1.6, rk=0.07), R(3.0, None, -88, 26.0, 20.0, 35, lead=1.5, gain=1.6, rk=0.07),
         R(5.4, None, -100, 22.0, 17.0, 35, lead=1.0, gain=1.4, rk=0.07), R(7.2, None, -110, 18.0, 16.0, 35, lead=0.5, gain=1.4, rk=0.07)]),
     dict(name="relay1", dur=7.4, scale="C", prof="relay1", look=0.0, cut=True, hero="m1", sim=(4.3200, 4.3212), hud=True, handbuilt=True,
-         fx=dict(kind="relay", which=1), rows=flow_rows(1, 7.4, RELAY1_AZ + 12.0, RELAY1_AZ + 16.0, 9.0, 0.105, 62, w_t=0.0065, gain=0.8, rk=0.07)),
+         fx=dict(kind="relay", which=4, liquid=True, tt_off=0.0), rows=flow_rows(4, 7.4, RELAY1_AZ + 12.0, RELAY1_AZ + 16.0, 9.0, 0.105, 62, w_t=0.0065, gain=0.8, rk=0.07)),
+    # film v4 (spec 8a): relay 1 and the boiling are ONE continuous close-up (the new molecule is already at the outer wall when relay 1 ends, it boils there), then the wide shot
+    dict(name="boil", dur=6.4, scale="C", prof="relay1", look=0.0, cut=False, hero="m2", sim=(0.0, 0.0), hud=True, handbuilt=True,
+         fx=dict(kind="relay", which=4, liquid=True, tt_off=7.4, zc0=0.004), rows=flow_rows(4, 6.4, RELAY1_AZ + 16.0, RELAY1_AZ + 20.0, 9.0, 0.105, 62, w_t=0.0065, gain=0.8, rk=0.07, t_off=7.4, el1=8.0, dist1=0.12)),
     dict(name="wide2", dur=3.6, scale="A", prof="all", look=1.0, cut=True, hero="m2", sim=(0.0, 0.0), fx=dict(kind="loops", active="secondary"), rows=[
         R(0.0, W2_T, A_AZ + 0, 28.0, 340.0, A_LENS), R(3.6, W2_T, A_AZ + 3, 29.0, 300.0, A_LENS)]),
-    dict(name="boil", dur=6.4, scale="C", prof="relay1", look=0.0, cut=True, hero="m2", sim=(0.0, 0.0), hud=True, handbuilt=True,
-         fx=dict(kind="relay", which=3, zc0=0.004, zb_rel=0.012), rows=flow_rows(3, 6.4, RELAY1_AZ + 10.0, RELAY1_AZ + 14.0, 8.0, 0.12, 62, w_t=0.0065, gain=0.8, rk=0.07)),
     dict(name="sec_b1", dur=5.4, scale="B", prof="inner", look=0.0, cut=True, hero="m2", sim=(0.0, S_STEAMLINE), hud=True,
          fx=dict(kind="crowd", hero="m2", dens=1.0, pipe="sg"), rows=[
         R(0.0, None, -100, 16.0, 26.0, 35, lead=1.0, gain=1.8, rk=0.07), R(5.4, None, -110, 18.0, 26.0, 35, lead=3.0, gain=1.8, rk=0.07)]),
-    dict(name="sec_b2", dur=7.2, scale="B", prof="inner", look=0.0, cut=True, hero="m2", sim=(S_STEAMLINE, S_HP0), hud=True,
+    dict(name="sec_b2", dur=7.2, scale="B", prof="inner", look=0.0, cut=False, hero="m2", sim=(S_STEAMLINE, S_HP0), hud=True,
          fx=dict(kind="crowd", hero="m2", dens=0.33, pipe="steam", world="hall", loop="secondary", ghost=("operating_deck",)), rows=[
         R(0.0, None, -100, 36.0, 52.0, 35, lead=4.0, gain=1.8, rk=0.06), R(3.6, None, -90, 42.0, 58.0, 35, lead=4.0, gain=1.6, rk=0.06),
         R(7.2, None, -92, 40.0, 56.0, 35, lead=3.0, gain=1.5, rk=0.06)]),
@@ -726,7 +730,7 @@ LEADERS = [
     dict(key="cond_liq", text="liquid water", shot="condenser", a=6.3, b=7.2, col="secondary", tip=lambda tt: np.asarray(COND_TIPS["liquid"]), dx=120, dy=90),
     dict(key="fill_film", text="water film flowing down", shot="fill", a=0.2, b=2.4, col="cooling", tip=lambda tt: np.array([FILL_LAY["x_front"], FILL_LAY["y_c"] + 0.05, 8.15]), dx=150, dy=60),
     dict(key="fill_air", text="air rising", shot="fill", a=0.8, b=2.7, col="cooling", tip=lambda tt: np.array([FILL_LAY["x_gap"], FILL_LAY["y_c"] + 0.02, 8.75]), dx=70, dy=-70),
-    dict(key="tower", text="Cooling tower: the water cools by evaporating", shot="wide3", a=0.8, b=4.0, col="cooling", tip=lambda tt: np.asarray(TOWER_CENTER) * np.array([1, 1, 0.55]), dx=-300, dy=-120),
+    dict(key="tower", text="Cooling tower", shot="wide3", a=0.8, b=4.0, col="cooling", tip=lambda tt: np.asarray(TOWER_CENTER) * np.array([1, 1, 0.55]), dx=-300, dy=-120),
 ]
 def _cond_tube_tip():
     """A tube of the east bank, near the middle of the bank: the dot of the label 'cold water tubes' sits on the water of this tube."""
@@ -887,7 +891,7 @@ def flow_tl(which):
     """Timeline of a hand-built close-up (temperatures, agitation channels, tag visibility): built once from the shot duration and the 1D outputs."""
     if which not in FLOW_TL:
         sh = next(s_ for s_ in SHOTS if s_["fx"]["kind"] == "relay" and s_["fx"]["which"] == which)
-        FLOW_TL[which] = FL.FlowTimeline(which, sh["dur"], NUM)
+        FLOW_TL[which] = FL.FlowTimeline(which, FL.CHAIN_DUR if which == 4 else sh["dur"], NUM)
     return FLOW_TL[which]
 
 
@@ -912,6 +916,7 @@ def fx_state(t, s):
     if fx["kind"] == "sub":
         fx["sim0"] = round(sim_of_video(h, s["t0"]), 5)
     if fx["kind"] == "relay":
+        fx["tt"] = round(fx["tt"] + fx.get("tt_off", 0.0), 4)               # scene time (the chain relay 1 + boiling is one scene)
         tl = flow_tl(fx["which"])
         fx["st"] = tl.at(fx["tt"])
         fx["zc0"] = FL.ZC0
@@ -1067,8 +1072,9 @@ def make_rec(f, seg, shot, clock, owners):
         fxr = rec["fx"]
         w_, st_ = fxr["which"], fxr["st"]
         if rec["hud"] is not None:
-            rec["hud"]["temp"] = round(st_["T_new"] if w_ == 3 else st_["T_old"], 1)          # the HUD follows the molecule of the scene, not the 1D track at the hand-off
-        if w_ in (1, 2) and st_["tag_a"] > 0.004:
+            new_ = w_ == 3 or (w_ == 4 and fxr["tt"] > FL.CHAIN_T1)
+            rec["hud"]["temp"] = round(st_["T_new"] if new_ else st_["T_old"], 1)          # the HUD follows the molecule of the scene, not the 1D track at the hand-off
+        if w_ in (1, 2, 4) and st_["tag_a"] > 0.004:
             lay_ = FL.flow_layout(w_, TR)
             newp = FL.hero_paths(lay_, w_, fxr["tt"], FL.ZC0, st_["v0"])[1]
             pr_ = project(pos, tgt, lens, shift, newp)

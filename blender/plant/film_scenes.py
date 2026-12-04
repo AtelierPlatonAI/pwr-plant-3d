@@ -118,7 +118,7 @@ class FlowScene:
         self.wash = {k: FX.Layer(f"v3_wash_{k}", strength=0.5, col=col) for k in ("in", "out", "film")}
         self.bub = FX.Layer("v3_bubbles", strength=3.0, col=col)
         self.bubmol = FX.new_object("crowd_bubble_mol", FX.fx_collection(), FX.molecule_material("h2o_bubble_mol", emit=0.27, rough=0.55))
-        crowd = FL.flow_crowd(which, lay)
+        crowd = FL.flow_crowd(3 if which == 4 else which, lay)
         if crowd["inside"] is not None:
             q, z0, e0 = crowd["inside"]
             self.inside = PlaneCrowd(f"in{which}", q, z0, r_i - np.hypot(q[:, 0], q[:, 1]), 2, lum=0.5, eps=e0)
@@ -132,8 +132,8 @@ class FlowScene:
             self.film = PlaneCrowd("film2", q, z0, np.zeros(len(q)), 6, lum=0.5, tint=np.array([0.7, 0.88, 1.0], np.float32))
         else:
             self.film = None
-        if which == 3:                       # boiling bubbles: sites on the tube surfaces, growth then detachment and rise at 1.15 x the flow speed
-            self.sites, self.bm_off = crowd["sites"], crowd["bm_off"]
+        if which in (3, 4):                  # boiling bubbles: sites on the tube surfaces, growth then detachment and rise at 1.15 x the flow speed
+            self.sites, self.bm_off = (FL.chain_sites(crowd["sites"]) if which == 4 else crowd["sites"]), crowd["bm_off"]
             self.bm_par = FL.Particles(len(self.sites) * 4 + 4, 12)
 
     # ------------------------------------------------------------------
@@ -148,7 +148,7 @@ class FlowScene:
                 c.ob.hide_render = not on
 
     def frame(self, rec, fx, cam):
-        if fx.get("liquid") and self.which == 3:
+        if fx.get("liquid") and self.which in (3, 4):
             return self.frame_liquid(rec, fx, cam)
         self.liq_hide()
         F, which, lay = self.F, self.which, self.lay
@@ -259,6 +259,10 @@ class FlowScene:
         self.mat_liq_outer = g
         self.ghost_mats = {ob.name: list(ob.data.materials) for ob in self.obs}
 
+    def t_chain(self, tb):
+        """Scene time of a time tb of the boiling functions (the chain starts its boiling at CHAIN_T1)."""
+        return tb + FL.CHAIN_T1 if self.which == 4 else tb
+
     def liq_source_ids(self, i, cyc, zc0, v0, cf):
         """Indices of the three liquid molecules next to the nucleation site i at the birth of its bubble of cycle cyc: they leave the liquid
         and become the steam molecules of that bubble. Deterministic (positions at the birth time, without jiggle)."""
@@ -266,11 +270,13 @@ class FlowScene:
         if key not in self.liq_ids:
             lay, s = self.lay, self.sites[i]
             tb = s["t0"] + cyc * s["per"]
+            tq = self.t_chain(tb)
+            zcq = zc0 + FL.zoff(self.which, tq)
             wn, z0 = self.liq_out.wn, self.liq_out.z0
-            dz = wrap(z0 - zc0 + (1.0 - cf) * v0 * tb, LQ_W)
-            zw = zc0 + cf * v0 * tb + dz
+            zw = zcq + wrap(z0 + v0 * tq - zcq, LQ_W)
             w_s = s["k"] * lay["pitch"] + s["side"] * (lay["r_o"] + 0.0006)
-            z_s = zc0 + s["z"]
+            _, zb0 = FL.chain_boil(tq, v0) if self.which == 4 else (0.0, zc0)
+            z_s = zb0 + s["z"]
             d = np.hypot(wn[:, 0] - w_s, wn[:, 1] - 0.0016) ** 2 + (zw - z_s) ** 2
             self.liq_ids[key] = np.argsort(d)[:3]
         return self.liq_ids[key]
@@ -294,13 +300,13 @@ class FlowScene:
             LQ.ANCHORS["liquid"] = dict(x=p[0], y=p[1], idx=int(i))
 
     def frame_liquid(self, rec, fx, cam):
-        F, lay = self.F, self.lay
+        F, lay, which = self.F, self.lay, self.which
         if getattr(self, "liq", None) is None:
             self.liq_build()
         lq = self.liq
         st = fx["st"]
         tt, fade = fx["tt"], st["fade"]
-        v0, cf = st["v0"], st["cf"]
+        v0 = st["v0"]
         R, Rc = lay["R"], lay["Rc"]
         self.show(True)
         for ob in self.obs:
@@ -313,20 +319,24 @@ class FlowScene:
         self.bubmol.hide_render = False
         self.lens = rec["lens"]
         zc0 = float(fx.get("zc0", 0.004))
-        zc = zc0 + cf * v0 * tt
+        zc = zc0 + st["zoff"]                                           # centre of the frame (the camera follows the flow at a fraction of its speed)
+        cf = st["zoff"] / (v0 * tt) if tt > 1e-6 else st["cf"]          # the same as an effective fraction, for the helpers that take cf
         W = LQ_W
-        hero_pos, _ = self.hero_paths(tt, zc0, v0)
-        bub = FL.boil_bubbles_v4(lay, self.sites, tt, zc0, v0, cf)
-        self.snap = dict(sets=[], h_old=hero_pos, h_new=hero_pos)
+        chain = which == 4
+        tb, zb0 = FL.chain_boil(tt, v0) if chain else (tt, zc0)         # time and origin of the boiling functions
+        h_old, hero_pos = self.hero_paths(tt, zc0, v0)
+        sites = self.sites
+        bub = FL.boil_bubbles_v4(lay, sites, tb, zb0, v0, cf, zc=zc, start_gate=chain)
+        self.snap = dict(sets=[], h_old=h_old, h_new=hero_pos)
         # packed liquid: inside the tube (primary water) and between the tubes (secondary water), only in the thin slice behind the cut face
         hid = np.zeros(self.liq_out.n, bool)
-        for i, s in enumerate(self.sites):                                  # the liquid molecules that became steam: gone from the liquid for good
-            cyc_now = int(math.floor((tt - s["t0"]) / s["per"]))
-            for cyc in range(cyc_now - 2, cyc_now + 1):
-                if s["t0"] + cyc * s["per"] <= tt:
+        for i, s in enumerate(sites):                                  # the liquid molecules that became steam: gone from the liquid for good
+            cyc_now = int(math.floor((tb - s["t0"]) / s["per"]))
+            for cyc in range(max(cyc_now - 2, 0 if chain else -99), cyc_now + 1):
+                if s["t0"] + cyc * s["per"] <= tb:
                     hid[self.liq_source_ids(i, cyc, zc0, v0, cf)] = True
         P_in, dz, _ = self.liq_in.world(lay, tt, v0, zc, zc0, cf, W, st["in_far"][0], st["in_near"][0], st["in_far"][1], R)
-        keep = FL.clear_line(P_in, cam, hero_pos, R * 4.6) & (np.abs(dz) < W * 0.98)
+        keep = FL.clear_line(P_in, cam, h_old if chain and st["born"] < 0.5 else hero_pos, R * 4.6) & (np.abs(dz) < W * 0.98)
         self.liq_in.draw(P_in, keep, Rc, st["in_far"][2], fade)
         P_out, dz, _ = self.liq_out.world(lay, tt, v0, zc, zc0, cf, W, st["out_far"][0], st["out_near"][0], st["out_far"][1], R)
         keep = (np.abs(dz) < W * 0.98) & FL.clear_line(P_out, cam, hero_pos, R * 4.6) & ~hid
@@ -337,7 +347,12 @@ class FlowScene:
         self.liq_out.draw(P_out, keep, Rc, st["out_far"][2], fade)
         self.snap["sets"].append(dict(name="outside", P=P_out, jg=self.liq_out.last_jg, keep=keep, hero="new"))
         # hero
-        self.draw_hero(F.heroes["m2"], hero_pos, st, "m_new", "T_new", cam, rec, fade, 0.9 * SMOOTH(tt / 0.4) * (1 - SMOOTH((tt - 0.45) / 0.35)), ring_scale=5.6)
+        if chain:                                                       # relay 1 then boiling: the old hero (primary water) and the new one, born at the outer wall
+            self.draw_hero(F.heroes["m1"], h_old, st, "m_old", "T_old", cam, rec, fade, 0.0)
+            ring_new = 0.9 * st["born"] * (1 - SMOOTH((tb - 0.45) / 0.35))        # one ring only: it goes when the bubble takes the hero in (its rim is the marker)
+            self.draw_hero(F.heroes["m2"], hero_pos, st, "m_new", "T_new", cam, rec, fade * st["born"], ring_new, st["born"], ring_scale=4.4)
+        else:
+            self.draw_hero(F.heroes["m2"], hero_pos, st, "m_new", "T_new", cam, rec, fade, 0.9 * SMOOTH(tt / 0.4) * (1 - SMOOTH((tt - 0.45) / 0.35)), ring_scale=5.6)
         self.draw_wall(st, tt, zc, cam, fade)
         # the liquid: a backdrop behind the back row of tubes (one blue, same material as the inside of the cut tube) and the translucent cut face
         orig = lay["base"] + lay["ax"] * zc
