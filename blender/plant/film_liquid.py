@@ -71,6 +71,53 @@ def medium_material(name, sigma, emit, noise_scale, noise_amp=0.35, absorb=(0.55
     return m
 
 
+def backdrop_material(name, base, e_w, e_v, rgb, scale=90.0, amp=0.18, stretch=0.25):
+    """Film v4, boiling close-up: ONE blue for all the liquid, on the backdrop of the water AND on the inside of the cut tube (same material, so the same
+    tone and brightness inside and outside the tube). Flat emission of colour rgb, modulated by a soft noise of the position in the plane of the cut
+    (u across the tubes, v along them) that drifts with the flow (Mapping Location, see Liquid.drift). The tubes in front of the backdrop stay steel."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.clear()
+    N, L = nt.nodes, nt.links
+    out = N.new("ShaderNodeOutputMaterial")
+    geo = N.new("ShaderNodeNewGeometry")
+    sub = N.new("ShaderNodeVectorMath")
+    sub.operation = "SUBTRACT"
+    sub.inputs[1].default_value = tuple(float(x) for x in base)
+    L.new(geo.outputs["Position"], sub.inputs[0])
+    du = N.new("ShaderNodeVectorMath")
+    du.operation = "DOT_PRODUCT"
+    du.inputs[1].default_value = tuple(float(x) for x in e_w)
+    dv = N.new("ShaderNodeVectorMath")
+    dv.operation = "DOT_PRODUCT"
+    dv.inputs[1].default_value = tuple(float(x) for x in e_v)
+    L.new(sub.outputs[0], du.inputs[0])
+    L.new(sub.outputs[0], dv.inputs[0])
+    cb = N.new("ShaderNodeCombineXYZ")
+    L.new(du.outputs["Value"], cb.inputs["X"])
+    L.new(dv.outputs["Value"], cb.inputs["Y"])
+    mp = N.new("ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = (1.0, stretch, 1.0)
+    L.new(cb.outputs[0], mp.inputs["Vector"])
+    nz = N.new("ShaderNodeTexNoise")
+    nz.inputs["Scale"].default_value = scale
+    nz.inputs["Detail"].default_value = 2.0
+    nz.inputs["Roughness"].default_value = 0.55
+    L.new(mp.outputs[0], nz.inputs["Vector"])
+    rm = N.new("ShaderNodeMapRange")
+    rm.inputs["From Min"].default_value, rm.inputs["From Max"].default_value = 0.30, 0.70
+    rm.inputs["To Min"].default_value, rm.inputs["To Max"].default_value = 1.0 - amp, 1.0 + amp
+    rm.clamp = True
+    L.new(nz.outputs["Fac"], rm.inputs["Value"])
+    em = N.new("ShaderNodeEmission")
+    em.inputs["Color"].default_value = (*rgb, 1.0)
+    L.new(rm.outputs["Result"], em.inputs["Strength"])
+    L.new(em.outputs[0], out.inputs["Surface"])
+    m["map_node"] = mp.name
+    return m
+
+
 def face_material(name, alpha, tint=LIQUID_RGB, strength=0.9):
     """The cut face of the water: a lightly lit translucent blue sheet in the cut plane. Vertex value 'a' (0..1) modulates the opacity."""
     m = bpy.data.materials.new(name)
@@ -271,6 +318,7 @@ class Liquid:
 
 
 STATE = {"range_set": False}
+ANCHORS = {}                    # leader anchors of the frame (pixels of the 2160 x 2700 render), filled by the scenes and dumped by animate.py (R10)
 
 
 def set_volume_range(near, far, samples=64, tile="4", dist=0.2):

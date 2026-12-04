@@ -262,11 +262,6 @@ class FilmFX:
                 for nm in ("lp_outer_casing", "lp_outer_casing.001", "lp_outer_casing.002"):
                     if D.get(nm) is not None:
                         self.ghostify(D[nm], weak=True)
-        elif mode == "sgcut":
-            # the tubes of the bundle seen through the water: steel with a wet, blue-grey tint (not the bright white of the dry cutaway)
-            for nm in ("u_tubes", "u_tubes_hi"):
-                if D.get(nm) is not None:
-                    self.restyle(D[nm], self.flat_material("v4_tube_wet", (0.07, 0.13, 0.19), 0.75, 0.38))
         elif mode == "contain":
             # R8: the loop 4 steam generator and its supports stand between the camera and the reactor vessel: they read as glass
             for ob in D:
@@ -463,6 +458,8 @@ class FilmFX:
             self.fill_scene.frame(rec, fx, cam, hero_pos, sim, ag, R, m["vis"])
         elif fx.get("dens", 1.0) > 0:
             self.crowd.update(tr, sim, fx["sref"], fx["wt"], R, fx.get("dens", 1.0), hero_pos, cam, ag, rec["t"], lambda ss_: self.rad_at_s(hero, ss_), fade=m["vis"], win=fx.get("win"))
+        if fx.get("liquid") and fx.get("pipe") == "sg":
+            self.sg_water(rec, fx, cam)
 
     # --- rod frame ----------------------------------------------------
     def rod_frame(self):
@@ -661,26 +658,12 @@ class FilmFX:
         hp = hero_pos + self.hero_jiggle("m1", R_h, fx["ag"]["hero"])
         h.update(hp, R_h * 1.25, tr_temp(self, m), cam, t=pt_h, ring=ring, halo=1.0, halo_scale=3.2, ring_lift=4.0, ring_scale=4.4, ring_w=0.26 * R_h)
 
-    # --- Film v4: steam generator cutaway with the water cut by the same plane as the steel -------------
-    def k_sgcut(self, rec, fx, cam):
-        from film_scenes import SGCut
-        if getattr(self, "sg_cut", None) is None:
-            self.sg_cut = SGCut(self)
-        hero = fx["hero"]
-        ms = [m for m in rec["mols"] if m["id"] == hero]
-        tr = self.TR[hero]
-        R_h = fx["R"]
-        ag = fx["ag"]["hero"]
-        hero_pos = np.array(tr.pos(ms[0]["sim"])) if ms else np.array(rec["tgt"])
-        sg = self.sg_cut
-        hero_pos = hero_pos + sg.ELL * (sg.m_hero - float(np.dot(hero_pos - sg.C, sg.ELL)))          # the hero sits in the middle of the water pocket, behind the cut face
-        sg.frame(rec, fx, cam, hero_pos)
-        if ms:
-            h = self.heroes[hero]
-            tr_t = tr.temp_at(ms[0]["sim"])
-            hp = hero_pos + self.hero_jiggle(hero, R_h, ag)
-            LQ.ANCHORS["hero"] = dict(zip("xy", LQ.project_px(cam, rec["tgt"], rec["lens"], rec.get("shift", 0.0), hp)[:2]))
-            h.update(hp, R_h, tr_t, cam, t=ag[2], ring=0.95, halo=1.0, halo_scale=3.0, ring_lift=3.0, ring_scale=6.0, ring_w=0.3 * R_h)
+    # --- Film v4: steam generator cutaway, the water of the shell cut by the same plane as the steel ---
+    def sg_water(self, rec, fx, cam):
+        from film_scenes import SGWater
+        if getattr(self, "sg_w", None) is None:
+            self.sg_w = SGWater(self)
+        self.sg_w.frame(rec, fx, cam)
 
     # --- fuel rod 1D --------------------------------------------------
     def k_fuel1d(self, rec, fx, cam):

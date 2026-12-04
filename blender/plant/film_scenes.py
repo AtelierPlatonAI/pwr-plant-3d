@@ -63,6 +63,11 @@ class PlaneCrowd:
 dart, chains = FL.dart, FL.chains          # pure numpy layout helpers live in flow.py (the plan needs them without Blender)
 
 
+SG_SIGMA = 2.5                        # absorption of the secondary water of the SG cut (1/m): the pocket of the tubes (15 cm) stays clear, the far wall of the shell is hidden
+SG_EMIT_RATIO = 0.75 / 90.0             # same far field colour as the other liquid looks (emission over absorption)
+BOIL_BLUE = (0.0010, 0.0180, 0.0385)     # linear colour of the liquid of the boiling close-up (the dark navy of the approved core look)
+
+
 class FlowScene:
     """One tube close-up. which: 1 relay 1 (primary inside, secondary outside), 2 relay 2 (cooling water inside, steam outside), 3 boiling."""
 
@@ -220,6 +225,7 @@ class FlowScene:
                 for m_ in self.ghost_mats[ob.name]:
                     ob.data.materials.append(m_)
             lq.hide()
+            self.bd.hide_render = True
             for c in (self.liq_in, self.liq_out):
                 c.ob.hide_render = True
             LQ.restore_volume_range()
@@ -227,7 +233,7 @@ class FlowScene:
     def liq_build(self):
         A = self.F.A
         self.liq = LQ.Liquid(A, "boil", sigma=90.0, emit=0.75, noise_scale=90.0, noise_amp=0.75, face_alpha=0.06, stretch=(1.0, 1.0, 0.25))
-        for ob in (self.liq.vol, self.liq.face, self.liq.bub):
+        for ob in (self.liq.face, self.liq.bub):
             link_recv(A, ob)
         crowd = FL.flow_crowd_liquid(self.lay)
         q, z0 = crowd["inside"]
@@ -235,20 +241,21 @@ class FlowScene:
         q, z0 = crowd["outside"]
         self.liq_out = PlaneCrowd("lout3", q, z0, np.maximum(np.hypot(q[:, 0], q[:, 1]) - self.lay["r_o"], 0.0), 4, lum=0.42, eps=np.zeros(len(q)))
         self.liq_ids = {}
-        m = bpy.data.materials.new("v4_tube_liquid")          # inside of the cut tube: the same liquid seen through a few mm of water
-        m.use_nodes = True
-        b = m.node_tree.nodes["Principled BSDF"]
-        b.inputs["Base Color"].default_value = (0.012, 0.05, 0.09, 1.0)
-        b.inputs["Metallic"].default_value = 0.1
-        b.inputs["Roughness"].default_value = 0.55
-        self.mat_liq_tube = m
+        # ONE blue for all the liquid: the backdrop of the water and the inside of the cut tube share one material (same colour, same pattern);
+        # the other tubes are neutral steel in front of the backdrop, never tinted
+        lay = self.lay
+        self.mat_liq_tube = LQ.backdrop_material("v4_liquid_backdrop", lay["base"], lay["w"], lay["ax"], BOIL_BLUE, scale=70.0, amp=0.30)
+        self.bd_map = self.mat_liq_tube.node_tree.nodes[self.mat_liq_tube["map_node"]]
+        self.bd = FX.new_object("liq_backdrop_boil", self.liq.col, self.mat_liq_tube)
+        self.bd.visible_shadow = False
+        self.bd.visible_glossy = False
         self.mat_steel = bpy.data.materials["v3_steel"]
-        g = bpy.data.materials.new("v4_tube_liquid_outer")      # the other tubes of the bundle: opaque dark steel, so that the bubbles clearly sit on a wall
+        g = bpy.data.materials.new("v4_tube_neutral")
         g.use_nodes = True
         b = g.node_tree.nodes["Principled BSDF"]
-        b.inputs["Base Color"].default_value = (0.03, 0.055, 0.085, 1.0)
-        b.inputs["Metallic"].default_value = 0.3
-        b.inputs["Roughness"].default_value = 0.5
+        b.inputs["Base Color"].default_value = (0.055, 0.055, 0.058, 1.0)
+        b.inputs["Metallic"].default_value = 0.45
+        b.inputs["Roughness"].default_value = 0.45
         self.mat_liq_outer = g
         self.ghost_mats = {ob.name: list(ob.data.materials) for ob in self.obs}
 
@@ -309,7 +316,7 @@ class FlowScene:
         zc = zc0 + cf * v0 * tt
         W = LQ_W
         hero_pos, _ = self.hero_paths(tt, zc0, v0)
-        bub = FL.boil_bubbles(lay, self.sites, tt, zc0, v0)
+        bub = FL.boil_bubbles_v4(lay, self.sites, tt, zc0, v0, cf)
         self.snap = dict(sets=[], h_old=hero_pos, h_new=hero_pos)
         # packed liquid: inside the tube (primary water) and between the tubes (secondary water), only in the thin slice behind the cut face
         hid = np.zeros(self.liq_out.n, bool)
@@ -330,18 +337,17 @@ class FlowScene:
         self.liq_out.draw(P_out, keep, Rc, st["out_far"][2], fade)
         self.snap["sets"].append(dict(name="outside", P=P_out, jg=self.liq_out.last_jg, keep=keep, hero="new"))
         # hero
-        self.draw_hero(F.heroes["m2"], hero_pos, st, "m_new", "T_new", cam, rec, fade, 0.9 * SMOOTH(tt / 0.4) * (1 - SMOOTH((tt - 2.0) / 0.6)), ring_scale=5.6)
+        self.draw_hero(F.heroes["m2"], hero_pos, st, "m_new", "T_new", cam, rec, fade, 0.9 * SMOOTH(tt / 0.4) * (1 - SMOOTH((tt - 0.45) / 0.35)), ring_scale=5.6)
         self.draw_wall(st, tt, zc, cam, fade)
-        # the medium: one slab behind the cut plane (its front face IS the cut plane) and its translucent cut face
+        # the liquid: a backdrop behind the back row of tubes (one blue, same material as the inside of the cut tube) and the translucent cut face
         orig = lay["base"] + lay["ax"] * zc
-        depth = 0.046
-        Vv, Fv = LQ.box_mesh(orig, lay["w"], lay["ax"], lay["n"], (-W, W), (-W, W), (0.0002, depth))
-        lq.set_volume(Vv, Fv)
-        Vf = np.array([orig + lay["w"] * a + lay["ax"] * b + lay["n"] * 0.00012 for a, b in ((-W, -W), (W, -W), (W, W), (-W, W))])
+        n_bd, hw = 0.046, 0.16
+        Vb = np.array([orig + lay["w"] * a_ + lay["ax"] * b_ + lay["n"] * n_bd for a_, b_ in ((-hw, -hw), (hw, -hw), (hw, hw), (-hw, hw))])
+        FX.set_mesh(self.bd, Vb, np.array([[0, 1, 2], [0, 2, 3]], np.int32), smooth=False)
+        self.bd.hide_render = False
+        self.bd_map.inputs["Location"].default_value = (0.0, -0.25 * v0 * tt, 0.0)
+        Vf = np.array([orig + lay["w"] * a_ + lay["ax"] * b_ + lay["n"] * 0.00012 for a_, b_ in ((-W, -W), (W, -W), (W, W), (-W, W))])
         lq.set_face(Vf, np.array([[0, 1, 2], [0, 2, 3]], np.int32), np.full(4, fade))
-        lq.drift(-lay["ax"] * (v0 * tt) + lay["base"] * 0.0)
-        dist = float(np.linalg.norm(cam - orig))
-        LQ.set_volume_range(max(dist - 0.06, 0.01), dist + depth + 0.05, samples=64)
         # bubbles: spheres in the liquid, born on the tube wall; the steam molecules inside them come from the liquid
         cen, rad, vis, mpos, msz = [], [], [], [], []
         for b in bub:
@@ -877,115 +883,117 @@ class FillScene:
 # ---------------------------------------------------------------------------
 # Film v4, spec section 7: the steam generator cutaway, water cut by the same plane as the steel
 # ---------------------------------------------------------------------------
-class SGCut:
-    """Water of the tube bundle pocket of the cut steam generator: the inner volume of the equipment (here the pocket between the cut plane and the dark
-    riser chamber, over the tube rows), its front face IS the cut plane (same plane as the steel), a lightly lit translucent face on it, bubbles that cross
-    the cut face (their number follows the void fraction of the 1D model along the bundle), and a packed liquid crowd in the thin slice just behind the cut face.
-    Molecules and bubbles are symbolic in size (as everywhere in the film)."""
+class SGWater:
+    """Film v4 (spec 7), steam generator in cut: the secondary water of the whole shell, from the tubesheet up to the normal water level, cut by the same
+    plane as the steel (the front of the volume IS the cut plane), with a translucent cut face and a meniscus line at the level. Above the level the
+    steam space stays empty. Inside the wrapper the boiling shows as small random bubbles (smaller than the tube pitch, no grid, symbolic positions in
+    depth) that get more numerous with the height as the 1D void fraction of the bundle. The v3 hero and crowd (behind the plane) are left as they are."""
 
-    R_C = 0.0135                   # oxygen radius of the crowd (m, symbolic: the real molecule is 10^-10 m)
-    B_MAX = 700                    # bubble candidates on the cut face: ring coverage 0.25 x (local void / exit void), the 1D void is 0.74 at the bundle exit
-
-    m_hero = 0.030                 # depth of the hero behind the cut face (m)
-    WIN = 5.8                      # height of the window of the liquid crowd (m), periodic
+    N_CAND = 21000                  # bubble candidates (uniform in the wrapper): a candidate is shown when the local void fraction exceeds its threshold
+    M_DEPTH = 0.13                  # bubbles live in the first 13 cm behind the cut face (clear water in front of the tube pocket)
 
     def __init__(self, F):
         import json
         import nuclear as N
+        import build_loop as BL
         self.F = F
         A = F.A
-        self.N = N
         self.d = d = N.sg_dims()
         self.C, self.NRM, self.ELL = np.array(N.SG_C), np.array(N.NRM), np.array(N.ELL)
         sg = json.load(open(A.os.path.join(A.ROOT, "out", "secondary1d.json")))["sg"]
         self.z_tab, self.void_tab = np.array(sg["z_m"]), np.array(sg["void_fraction"])
         self.z_boil = float(sg["boiling_starts_z_m"])
-        self.z_lo, self.z_hi = d["z_w0"] + 0.05, d["z_deck"] - 0.03
-        self.m_depth = d["m_trench"]
-        self.liq = LQ.Liquid(A, "sg", sigma=34.0, emit=0.3, noise_scale=1.6, noise_amp=0.75, face_alpha=0.15, face_strength=0.7, stretch=(1.0, 1.0, 0.35))
-        self.crowd_ob = FX.new_object("crowd_sg_liq", F.col, FX.molecule_material("h2o_crowd_sg_liq", emit=0.55, rough=0.55))
-        for ob in (self.liq.vol, self.liq.face, self.liq.bub, self.crowd_ob):
+        self.z_ts = float(BL.SG_Z_TS1)
+        self.z_level = float(d["z_level"])
+        self.cone = (float(BL.SG_Z_CONE0), float(BL.SG_Z_CONE1))
+        self.liq = LQ.Liquid(A, "sg", sigma=SG_SIGMA, emit=SG_SIGMA * SG_EMIT_RATIO, noise_scale=0.9, noise_amp=0.30, face_alpha=0.10, face_strength=0.7,
+                             stretch=(1.0, 1.0, 0.5))
+        for ob in (self.liq.vol, self.liq.face, self.liq.bub):
             link_recv(A, ob)
         rng = np.random.default_rng(57)
-        # bubble candidates: blue noise on the cut face, a threshold each (visible when the local void fraction exceeds it)
-        r_n = d["r_w_in"] - 0.09
-        pts = FL.packed_points(rng, ((-r_n, 0.0, self.z_lo), (r_n, 1e-6, self.z_hi)), 0.16, lambda q: np.ones(len(q), bool), None, n_try=9000, n_max=self.B_MAX)
-        self.b_n, self.b_z = pts[:, 0], pts[:, 2]
-        self.b_r = rng.uniform(0.050, 0.072, len(pts))
-        self.b_theta = rng.uniform(0.0, 1.0, len(pts))
-        self.b_span = self.z_hi - self.z_lo
-        # liquid crowd: single layer at the cut face
-        ex = FL.H2O_EXT * self.R_C
-        self.m_c = ex + 0.003
-        self.c_n, self.c_zrel = FL.packed_hex(rng, -r_n, r_n, 0.0, self.WIN, FL.LIQ_PACK * self.R_C)
-        self.WIN_EFF = self.WIN
-        self.par = FL.Particles(len(self.c_n), 13)
-        self.c_jph = np.random.default_rng(31).uniform(0, 2 * math.pi, (len(self.c_n), 3, 3))
+        self.z_hi = float(d["z_deck"]) - 0.06
+        self.r_in_w = d["r_w_in"] - 0.05
+        n = self.N_CAND
+        self.b_n = rng.uniform(-self.r_in_w, self.r_in_w, n)
+        self.b_z = rng.uniform(self.z_boil, self.z_hi, n)
+        self.b_m = rng.uniform(0.004, self.M_DEPTH, n)
+        self.b_t = rng.uniform(0.0, 1.0, n)
+        self.b_u = rng.uniform(0.0, 1.0, n)
 
-    def W(self, n, m, z):
-        return self.C[None, :] * 0 + self.C + self.NRM * np.asarray(n)[..., None] + self.ELL * np.asarray(m)[..., None] + np.array([0.0, 0.0, 1.0]) * np.asarray(z)[..., None]
+    def r_in(self, z):
+        z = np.asarray(z, float)
+        return np.interp(z, [self.cone[0], self.cone[1]], [self.d["r_low_in"], self.d["r_up_in"]])
 
     def void(self, z):
         return np.interp(z, self.z_tab, self.void_tab)
 
+    def W(self, n, m, z):
+        return self.C + self.NRM * np.asarray(n)[..., None] + self.ELL * np.asarray(m)[..., None] + np.array([0.0, 0.0, 1.0]) * np.asarray(z)[..., None]
+
+    def shell_mesh(self, inset=0.03, n_th=36):
+        """Closed half-shell of revolution, from the tubesheet to the water level, with the cut plane as its flat side (m = 0.0003)."""
+        zs = np.unique(np.r_[np.linspace(self.z_ts + 0.02, self.z_level, 40), self.cone])
+        zs = zs[(zs >= self.z_ts + 0.02) & (zs <= self.z_level)]
+        th = np.linspace(0.0, math.pi, n_th)
+        V, F = [], []
+        for z in zs:
+            r = float(self.r_in(z)) - inset
+            for t in th:
+                V.append(self.W(r * math.cos(t), max(r * math.sin(t), 0.0003), z))
+        K = len(th)
+        for i in range(len(zs) - 1):
+            for j in range(K - 1):
+                a, b = i * K + j, i * K + j + 1
+                c, d_ = (i + 1) * K + j, (i + 1) * K + j + 1
+                F += [[a, b, d_], [a, d_, c]]
+            a, b = i * K, i * K + K - 1                      # flat side, in the cut plane
+            c, d_ = (i + 1) * K, (i + 1) * K + K - 1
+            F += [[a, c, d_], [a, d_, b]]
+        for i, flip in ((0, True), (len(zs) - 1, False)):    # bottom and top caps (fans on the plane side point)
+            for j in range(1, K - 1):
+                tri = [i * K, i * K + j, i * K + j + 1]
+                F.append(tri[::-1] if flip else tri)
+        V = np.array(V)
+        F = np.array(F, np.int32)
+        cen = V.mean(0)                                      # orient the faces outwards (positive signed volume)
+        vol = np.einsum("ij,ij->i", V[F[:, 0]] - cen, np.cross(V[F[:, 1]] - cen, V[F[:, 2]] - cen)).sum()
+        if vol < 0:
+            F = F[:, ::-1].copy()
+        return V, F
+
     def hide(self):
         self.liq.hide()
-        self.crowd_ob.hide_render = True
 
-    def frame(self, rec, fx, cam, hero_pos):
-        d = self.d
+    def frame(self, rec, fx, cam):
         lq = self.liq
-        tt = fx["tt"]
-        z_c = float(rec["tgt"][2])
-        z_a, z_b = z_c - self.WIN / 2, z_c + self.WIN / 2
-        # medium: pocket slab (front face = cut plane), clipped in n by the wrapper radius
-        r_n = d["r_w_in"] - 0.006
-        Vv, Fv = LQ.box_mesh(self.C, self.NRM, self.ELL, np.array([0.0, 0.0, 1.0]), (-r_n, r_n), (0.0003, self.m_depth), (self.z_lo, self.z_hi))
-        lq.set_volume(Vv, Fv)
-        Vf = np.array([self.C + self.NRM * a + self.ELL * 0.00015 + np.array([0, 0, 1.0]) * b for a, b in ((-r_n, self.z_lo), (r_n, self.z_lo), (r_n, self.z_hi), (-r_n, self.z_hi))])
-        lq.set_face(Vf, np.array([[0, 1, 2], [0, 2, 3]], np.int32), np.ones(4))
-        v_flow = 0.5                                   # m/s of film time (slow motion x5 of the real 2.5 m/s vapour velocity at the bundle exit)
-        lq.drift(-np.array([0.0, 0.0, 1.0]) * (v_flow * tt))
-        cen = self.W(np.zeros(1), np.zeros(1), np.zeros(1))[0]
-        dist = float(np.linalg.norm(cam - (cen + np.array([0, 0, z_c]))))
-        LQ.set_volume_range(max(dist - 2.4, 0.5), dist + 2.4, samples=64, dist=0.0)
-        # bubbles
-        z = self.z_lo + (self.b_z - self.z_lo + v_flow * tt) % self.b_span
-        al = self.void(z) / 0.74                                           # 1 at the bundle exit
-        vis = LQ_smooth((al * 1.0 - self.b_theta) / 0.12)
-        vis *= LQ_smooth((z - self.z_boil) / 0.25) * LQ_smooth((self.z_hi - z) / 0.25)
-        hn = float(np.dot(hero_pos - self.C, self.NRM))
-        vis *= LQ_smooth((np.hypot(self.b_n - hn, z - hero_pos[2]) - 0.18) / 0.08)                  # no bubble over the hero
-        ii = np.nonzero((vis > 0.02) & (z > z_a) & (z < z_b))[0]
-        r = self.b_r[ii] * (0.35 + 0.65 * vis[ii])
-        cen_b = self.W(self.b_n[ii], r * 1.03 + 0.002, z[ii])
-        lq.set_bubbles(cen_b, r, vis[ii], sub=4)
-        # liquid crowd: one layer, moves with the liquid, never inside a bubble, never beyond the visible window
-        zc = z_a + (self.c_zrel + 0.35 * v_flow * tt) % (z_b - z_a)
-        nn = self.c_n
-        P = self.W(nn, np.full(len(nn), self.m_c), zc)
-        ok = (zc > self.z_boil - 0.5) & (zc < self.z_hi)
-        pw = nn
-        for k in ii:
-            ok &= np.hypot(self.b_n[k] - pw, self.z_at(k, z) - zc) > self.b_r[k] * (0.35 + 0.65 * vis[k]) + 0.045
-        a_i = np.full(len(nn), 0.8)
-        P = P + FL.jiggle(self.c_jph, fx["ag"]["hero"][1], FL.agit_amp(a_i) * 2.0 * self.R_C)
-        ok &= FL.clear_line(P, cam, hero_pos, self.R_C * 5.0) & (np.linalg.norm(P - hero_pos, axis=1) > 0.16)
-        idx = np.nonzero(ok)[0]
-        if len(idx) == 0:
-            self.crowd_ob.hide_render = True
-        else:
-            self.crowd_ob.hide_render = False
-            par = self.par
-            Rm = FX.rodrigues(par.axes[idx], par.ang0[idx] + par.spin[idx] * 0.9 * fx["ag"]["hero"][2])
-            dh = np.linalg.norm(P[idx] - hero_pos, axis=1)
-            dim = (0.6 + 0.4 * np.exp(-(dh / 0.8) ** 2))[:, None, None] * np.ones((1, 1, 3))
-            V, Fm, Cc = FX.molecule_mesh(P[idx], self.R_C * par.size[idx], Rm, 0.20, subdiv=2, sides=8, tint=dim)
-            FX.set_mesh(self.crowd_ob, V, Fm, {"col": (Cc, "FLOAT_COLOR")})
-
-    @staticmethod
-    def z_at(k, z):
-        return z[k]
+        V, Fm = self.shell_mesh()
+        lq.set_volume(V, Fm)
+        # translucent cut face over the water, a little brighter in a band under the level (the surface of the water seen edge on)
+        zs = np.array([self.z_ts + 0.02, self.z_level - 0.35, self.z_level - 0.04, self.z_level])
+        al = np.array([1.0, 1.0, 2.2, 0.0])
+        Vf, Ff, Af = [], [], []
+        for z, a in zip(zs, al):
+            r = float(self.r_in(z)) - 0.03
+            Vf += [self.W(-r, 0.00012, z), self.W(r, 0.00012, z)]
+            Af += [a, a]
+        for i in range(len(zs) - 1):
+            Ff += [[2 * i, 2 * i + 1, 2 * i + 3], [2 * i, 2 * i + 3, 2 * i + 2]]
+        lq.set_face(np.array(Vf), np.array(Ff, np.int32), np.array(Af))
+        # volume depth range of the frame: from the nearest to the farthest point of the water along the view axis
+        tgt = np.array(rec["tgt"], float)
+        f = tgt - cam
+        f /= np.linalg.norm(f)
+        corners = np.array([self.W(sn * self.d["r_up_in"], sm * self.d["r_up_in"], z) for sn in (-1, 1) for sm in (0, 1) for z in (self.z_ts, self.z_level)])
+        dep = (corners - cam) @ f
+        LQ.set_volume_range(max(float(dep.min()) - 0.3, 0.05), float(dep.max()) + 0.3, samples=160)
+        # bubbles: random positions, shown when the 1D void fraction at their height exceeds their threshold
+        vmax = float(self.void(self.z_hi))
+        vis = (self.b_t < self.void(self.b_z) / max(vmax, 1e-6)).astype(float)
+        ii = np.nonzero(vis > 0)[0]
+        grow = (0.55 + 0.45 * self.void(self.b_z[ii]) / vmax)
+        rad = (0.0050 + 0.0065 * self.b_u[ii]) * grow
+        cen = self.W(self.b_n[ii], self.b_m[ii], self.b_z[ii])
+        lq.set_bubbles(cen, rad, np.full(len(ii), 0.75), sub=1)
 
 
 def LQ_smooth(x):

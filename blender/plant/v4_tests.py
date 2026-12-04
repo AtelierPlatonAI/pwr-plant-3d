@@ -28,26 +28,13 @@ def make_plan():
     for name, f in TESTS.items():
         rec = plan["frames"][f]
         rec["fx"]["liquid"] = True
-        if name == "sg":
-            sg_test_camera(rec)
+    for f in range(1940, 2140):          # the whole boiling shot, to check the bubbles over time
+        fx = plan["frames"][f]["fx"]
+        if fx.get("kind") == "relay" and fx.get("which") == 3:
+            fx["liquid"] = True
     os.makedirs(OUT, exist_ok=True)
     json.dump(plan, open(os.path.join(OUT, "plan_tests.json"), "w"))
     print("plan_tests.json written")
-
-
-def sg_test_camera(rec):
-    """SG cutaway over the U-bends: the camera looks at the cut plane (normal -ELL, from az -135) from the removed side, a little oblique."""
-    sg_c = np.array([11.01, 0.0, 0.0])
-    tgt = sg_c + np.array([0.0, 0.0, 8.9])
-    az, el, dist = np.radians(-126.0), np.radians(5.0), 7.0
-    cam = tgt + dist * np.array([np.cos(az) * np.cos(el), np.sin(az) * np.cos(el), np.sin(el)])
-    rec.update(cam=cam.tolist(), tgt=tgt.tolist(), lens=50.0, shift=0.0, dist=dist, kdist=dist, az=-126.0, el=5.0, prof="inner", look=0.0, cher=0.0,
-               mols=[dict(id="m2", sim=1.0, vis=1.0, born=1.0)], pulse=None, shot="sec_b1")
-    rec["rig"].update(scale=dist * 0.07, gain=1.0, mods=[1, 1, 1], linked_all=1, on=1.0)
-    ag = rec["fx"]["ag"]
-    rec["fx"] = dict(kind="sgcut", liquid=True, hero="m2", R=0.028, tt=1.3, world="sgcut", hide=["pump_motor"], shot="sec_b1", scale="B", ag=ag, u=0.3, dur=5.4)
-    rec["hud"] = dict(rec["hud"], place="tube bundle")
-    rec["leaders"] = []
 
 
 def v3_frame(f):
@@ -65,14 +52,13 @@ def compose(names, raw=os.path.join(OUT, "raw")):
         ap = os.path.join(raw, f"raw_{TESTS[n]:04d}.anchors.json")
         if os.path.exists(ap):
             a = json.load(open(ap))
-            leaders = []
+            leaders = []                  # the SG keeps the v3 leader (its dot is on the v3 hero)
+            if n == "sg":
+                continue
             if "steam" in a:
                 leaders.append(dict(text="steam", x=a["steam"]["x"], y=a["steam"]["y"], dx=-150, dy=-95, col="secondary", a=1.0))
             if "liquid" in a:
                 leaders.append(dict(text="liquid water", x=a["liquid"]["x"], y=a["liquid"]["y"], dx=70, dy=-70, col="secondary", a=1.0))
-            if "hero" in a:             # SG cutaway: the label of the shot, its dot on the hero
-                lead = plan["frames"][TESTS[n]]["leaders"] or [dict(text="Steam generator: the primary heat boils the secondary water", dx=-120, dy=-210, col="secondary", a=1.0)]
-                leaders = [dict(lead[0], x=a["hero"]["x"] - 66, y=a["hero"]["y"], a=1.0, dx=-40, dy=-170)]
             plan["frames"][TESTS[n]]["leaders"] = leaders
     json.dump(plan, open(os.path.join(OUT, "plan_final.json"), "w"))
     env = dict(os.environ, PLAN_JSON=os.path.join(OUT, "plan_final.json"), COMPOSE_W="1080")

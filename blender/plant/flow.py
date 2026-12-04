@@ -428,9 +428,9 @@ def flow_crowd(which, lay):
 
 
 LIQ_W = 0.045                  # half height of the window of the liquid crowd (m): the layout is periodic in z with period 2 LIQ_W
-LIQ_SLICE = 0.0034             # depth of the packed liquid slice behind the cut face (m)
+LIQ_SLICE = 0.0062             # depth of the packed liquid slice behind the cut face (m): two or three layers of molecules, the crowd reads as a dense liquid
 LIQ_PACK = 4.5
-LIQ_PACK_BOIL = 4.1                 # minimal distance between two liquid molecules, in crowd oxygen radii (the H2O extent is 4.4: almost touching)
+LIQ_PACK_BOIL = 3.9                 # minimal distance between two liquid molecules, in crowd oxygen radii (the H2O extent is 4.4: almost touching)
 
 
 def packed_points(rng, box, min_dist, accept, period_z=None, n_try=30000, n_max=100000):
@@ -513,6 +513,38 @@ def boil_bubbles(lay, sites, tt, zc0, v0):
         if r > 0.0002 and vis > 0.02:
             cyc = int(math.floor((tt - s["t0"]) / s["per"]))
             out.append((w, z, r, vis, i, cyc, u))
+    wb, zb, rb = boil_bubble(lay, tt, zc0, v0)
+    if rb > 0.0002:
+        out.append((wb, zb, rb, 1.0, -1, 0, 0.0))
+    return out
+
+
+BUB_ACC, BUB_TAU = 8.0, 0.5            # film v4: after the detachment a bubble accelerates up to about 9 x the flow speed (buoyancy) and leaves the frame
+BUB_TOP = 0.052                        # a bubble that rose above this height over the camera centre (m) is out of the frame: it is dropped, never faded
+
+
+def bubble_rise(y, v0):
+    """Height gained y seconds after the detachment: the speed goes from 1.15 v0 to (1.15 + BUB_ACC) v0 with the time constant BUB_TAU."""
+    return v0 * (1.15 * y + BUB_ACC * (y - BUB_TAU * (1.0 - math.exp(-y / BUB_TAU))))
+
+
+def boil_bubbles_v4(lay, sites, tt, zc0, v0, cf):
+    """Film v4 bubbles of the boiling close-up: born small on their site, grow, detach, then rise faster and faster up to the top edge of the frame
+    (no fade out in the middle of the frame). The previous cycle of a site is kept while its bubble is still in the frame. Same tuples as boil_bubbles
+    (centre w, centre z, radius, visibility, site index, cycle, cycle phase); the last one is the hero's."""
+    out = []
+    zc = zc0 + cf * v0 * tt
+    grow = 0.62
+    for i, s in enumerate(sites):
+        c_now = int(math.floor((tt - s["t0"]) / s["per"]))
+        for cyc in (c_now, c_now - 1):
+            x = tt - s["t0"] - cyc * s["per"]
+            u = x / s["per"]
+            r = s["rmax"] * math.sqrt(min(u / grow, 1.0))
+            z = zc0 + s["z"] + (0.0 if u < grow else bubble_rise(x - grow * s["per"], v0))
+            if r <= 0.0002 or z - zc > BUB_TOP:
+                continue
+            out.append((s["k"] * lay["pitch"] + s["side"] * (lay["r_o"] + 0.85 * r), z, r, float(smoothstep(u / 0.08)), i, cyc, u))
     wb, zb, rb = boil_bubble(lay, tt, zc0, v0)
     if rb > 0.0002:
         out.append((wb, zb, rb, 1.0, -1, 0, 0.0))
