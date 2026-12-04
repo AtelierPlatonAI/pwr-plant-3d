@@ -75,6 +75,28 @@ as one twisted rope from the deck up to the nozzle.
 - Check every other crowd shot whose track is not a pipe axis (bundle, dryers, turbine stages, condenser) for the same effect and fix it
   the same way. Add keystills every 0.5 s and a preview for 70 to 78 s to the review package.
 
+## 7. Liquid water vs steam, in the whole film: "no clear visual difference between liquid water and steam"
+Boiling (v3 64 to 71 s): "we don't understand why molecules leave from nowhere". Today the space around the tube is black with sparse
+molecules (liquid looks like steam) and the bubbles are thin white rings floating in the middle. Look to build in Blender, no fluid
+simulation, procedural and deterministic per frame (any frame range renders alone, rule 0):
+- Liquid is a medium: translucent, slightly blue volume (refraction IOR 1.33, light absorption, a soft refraction pattern that drifts at
+  the local 1D speed along the flow), in every liquid region shown: vessel and core between the rods, primary pipes in cut, SG downcomer
+  and bundle, feedwater, condenser hotwell, tower fill film and basin. ONE liquid colour for the whole film; temperature stays on the
+  molecules (colour, agitation).
+- Steam is a hole in that medium: bubbles with a bright silvery rim (total reflection at the interface) and a clear inside. Steam spaces
+  (SG dome, steam lines, turbines, condenser shell): no medium, at most a faint pale haze.
+- Molecule density from the 1D outputs: liquid about 20 times denser than steam (about 745 vs 35 kg/m3 at 67 bar; primary about
+  705 kg/m3). Liquid crowds packed, molecules almost touching, but only in a thin slice at the cut plane with the medium behind, so the
+  screen stays readable; the hero keeps its ring. Steam crowds: few molecules, far apart, faster.
+- Boiling: bubbles are born at fixed nucleation sites on the outer wall of the tube, grow, detach and rise. The hero sits in the liquid
+  at the wall, a bubble grows on its site and takes it in. No molecule appears from nowhere.
+- Core, optional and very faint: the blue Cherenkov glow of the water around the fuel rods (real in any operating core). No
+  sensational effect.
+- Pressurizer, if a shot shows it: liquid at the bottom, steam at the top (the only place of the primary with steam, on purpose).
+ORDER: before applying this to the film, make two test stills at 1080 with the overlay, each next to the v3 frame: the boiling close-up
+(~67 s) and a core close-up between the rods. Then STOP and report: the coordinator shows them to Thomas first. This section changes most
+shots: give the re-render estimate.
+
 ## Review package before the full-resolution render (for the coordinator)
 1. `out/video/v4_checks.md`: per changed shot the ring/halo check (2), the corrected crowd check (3) on every crowd shot, R10 for every
    leader of the film, R1, R8, camera limits on the new links, and the list of frames to re-render vs renamed vs unchanged.
