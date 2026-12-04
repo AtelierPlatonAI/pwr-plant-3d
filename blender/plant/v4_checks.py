@@ -128,13 +128,20 @@ def main():
     L.append("")
     # ---- ring / halo
     hc = []
-    for nm in ("hero_clear.json", "hero_clear_a.json", "hero_clear_b.json"):
+    for nm in ("hero_clear_r1.json", "hero_clear_r2.json"):
         p = os.path.join(VID, nm)
         if os.path.exists(p):
             hc.append((nm, json.load(open(p))))
     L += ["## Hero ring and halo clearance (section 2)", ""]
+    p1 = os.path.join(VID, "hero_lift_v4.json")
+    if os.path.exists(p1):
+        d1 = json.load(open(p1))["stats"]
+        L += ["First pass (no lift, probes every 3rd frame, in between the elementwise max of the two neighbours): the lift stored in the plan (field `hl`) cancels it. "
+              "Before the lift: frames where the ring or halo was cut by the scene / probed frames, worst cut fraction.", "",
+              "| shot | cut before the lift / probed | worst before |", "|---|---|---|"]
+        L += [f"| {k} | {v['clipped']} / {v['frames']} | {v['worst'] * 100:.1f} % |" for k, v in d1.items()] + [""]
     if hc:
-        L += ["Residual after the lift of the plan (`animate.py --hero-clear`, second pass): fraction of the ring or halo cut by the scene, worst per shot.", "",
+        L += ["Residual after the lift (second pass, every 6th frame, shots changed by v4 only): fraction of the ring or halo still cut, worst per shot.", "",
               "| shot | probed frames | frames still cut (> 0.3 %) | worst |", "|---|---|---|---|"]
         st = {}
         for nm, d in hc:
@@ -148,6 +155,30 @@ def main():
         L.append("")
     else:
         L += ["not run", ""]
+    # ---- crowd
+    pc = os.path.join(VID, "crowd_check.json")
+    L += ["## Crowd check (section 3), key stills every 2 s on every crowd shot", ""]
+    if os.path.exists(pc):
+        rows = json.load(open(pc))["rows"]
+        by = {}
+        for r in rows:
+            b = by.setdefault(r["shot"], dict(stills=0, crowd=0, tab=0, ray=0, off=0.0, offm=[]))
+            b["stills"] += 1
+            b["crowd"] += r["crowd"]
+            b["tab"] += r["out_table"]
+            b["ray"] += r["out_ray"]
+            b["off"] = max(b["off"], r.get("axis_off_max", 0.0))
+            if "axis_off_med" in r:
+                b["offm"].append(r["axis_off_med"])
+        L += ["Per shot: molecules checked, outside by the radius table, outside by the ray cast from the corrected axis (the axis point C must be inside the pipe, the ray from C through the "
+              "molecule must not hit a wall before the molecule), and the offset of C from the middle of the walls (rays on both sides across the flow, as a fraction of the pipe diameter; "
+              "median and worst). The ray cast also hits objects inside a pipe volume (valves, MSR plates, neighbouring pipes at the crossover and crossunder), see known defects.", "",
+              "| shot | stills | molecules | outside (table) | outside (ray cast) | axis offset median / worst |", "|---|---|---|---|---|---|"]
+        for k, b in by.items():
+            if b["crowd"]:
+                om = float(np.median(b["offm"])) if b["offm"] else None
+                L.append(f"| {k} | {b['stills']} | {b['crowd']} | {b['tab']} | {b['ray']} | {'-' if om is None else f'{om:.2f} / {b['off']:.2f}'} |")
+        L.append("")
     # ---- camera
     L += ["## Camera (planner values) and R1 / R8", "",
           "| shot | scale | t (s) | pos ratio (/s) | rot (deg/s) | lens (%/s) | hero (fh/s) / limit | hero visible (%) | R1 worst | R2 outside / checked | R8 worst |", "|---|---|---|---|---|---|---|---|---|---|---|"]
@@ -167,6 +198,24 @@ def main():
         vis = "-" if m["vis"] is None else f"{m['vis']:.0f}"
         L.append(f"| {s['name']} | {s['scale']} | {s['t0']:.1f} to {s['t1']:.1f} | {m['pos_ratio']:.2f} | {m['rot']:.1f} | {m['lens']:.1f} | {m['hero_fh']:.3f} / {'-' if not lim else f'{lim:.2f}'} | {vis} | {r1} | {r2} | {r8} |")
     L.append("")
+    pv = os.path.join(VID, "v4_verify.json")
+    if os.path.exists(pv):
+        L += ["## Renamed frames: fresh render against the v3 raw frame (3 per moved shot)", "",
+              "Full resolution, 64 samples, mean absolute difference on 8 bit (limit 2). The thermal jiggle phase and the slow drift depend on the video time, which is why the signature leaves them out.", "",
+              "| shot | v4 frame | v3 frame renamed | mean abs diff |", "|---|---|---|---|"]
+        L += [f"| {r['shot']} | {r['v4']} | {r['v3']} | {r['mad']:.2f} |" for r in json.load(open(pv))] + [""]
+    L += ["## Render estimate (full resolution, not launched)", "",
+          f"{tot['new']} frames to render of {V.N_FRAMES} (rest: {tot['same']} kept, {tot['moved']} renamed with the verification above). v3 chunks of 100 frames took 1.3 to 19 s per frame and instance "
+          "(mean 6.7 s, 64 samples, 2160 x 2700); the liquid and cutaway shots are in the upper half. With 2 instances: about 2.5 h. `out/video/raw/` stays untouched until the go; "
+          "the frames replaced at the real render go to `out/video/raw_replaced_v4/` (nothing is replaced yet). Per frame list: `out/video/v4_frames.json` ([class, v3 index]).", "",
+          "## Known defects", "",
+          "- Relay 2 (112 to 119 s) keeps the v3 look (cooling water inside the tube as a teal medium, steam outside as molecules): the liquid-only-inside look of section 7 is not applied there.",
+          "- Condenser: the film on the top-row tubes and the falling drops are liquid-tinted molecules (symbolic, no wet shell on the tubes); the tubes are 1.6 m deep blocks seen at 14 degrees off the axis.",
+          "- Crowd ray cast (section 3): the table check is 0, the ray cast flags molecules in the crossover, crossunder and steam valve pipes (rays hit valves, MSR plates and neighbouring pipes inside the volume) and a few at the hot leg wall (molecule touching the wall).",
+          "- Relay 1 and boiling R2 (cut plane frame): 40 and 28 packed liquid molecules in the sampled frames cross the cut plane or a tube footprint by less than one molecule radius (agitation jiggle of the packed layer), against 0 in v3 where the crowd was sparse.",
+          "- Boiling R1 worst 5.1 (median 0.13): the hero rides its bubble at 1.15 x the flow speed while the liquid crowd flows at 1.0 (v3: 0.51).",
+          "- Hero ring lift is applied where the cut exceeds 8 % of the camera distance in the shots of the remarks and the shots changed by v4, and 30 % elsewhere (rule 0: the other shots keep their v3 frames). The residual pass (every 6th frame) was run before this threshold was set.",
+          "- sec_b1 is framed wider than in v3 because its camera now continues into sec_b2 without a cut (one move); the SG is about a third of the frame width.", ""]
     open(os.path.join(VID, "v4_checks.md"), "w").write("\n".join(L) + "\n")
     print("wrote", os.path.join(VID, "v4_checks.md"), tot)
 

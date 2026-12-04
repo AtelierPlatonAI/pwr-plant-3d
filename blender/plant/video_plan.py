@@ -1109,6 +1109,9 @@ def overlay_state(t, s, fx):
         fx["tag_a"] = round(smoothstep((tt - 0.2) / 0.5) * (1.0 - smoothstep((tt - (dur - 0.5)) / 0.5)), 4)
 
 
+HL_SHOTS = {"sub", "cfd_vessel", "prim_b2", "sec_b1", "sec_b2", "condenser"}     # the shots of the remarks of Thomas and the shots changed by v4: every cut over HL_MIN is lifted
+HL_MIN_OTHER = 0.3               # the other shots keep their v3 frames unless the ring or halo is clearly cut
+HL_MIN = 0.08                    # smallest ring or halo lift (fraction of the camera distance) that is applied to a frame
 OFADE_REL = (1.2, 2.9)          # seconds after the start of the containment shot (it was the absolute window 16.2 to 17.9 s of v3: the dive started at 15.0 s)
 
 KEEP_ALT = ("cam", "tgt", "lens", "shift", "dist", "prof", "look", "rig", "cher", "rt", "reveal", "gfade", "ffade", "exposure", "samples",
@@ -1226,6 +1229,9 @@ def plan():
     lift_p = os.path.join(ROOT, "out", "video", "hero_lift_v4.json")          # clearance of the hero ring and halo (animate.py --hero-clear, then copied to this name)
     if os.path.exists(lift_p):
         for key, tbl in json.load(open(lift_p))["table"].items():
+            shot_hl = frames[int(key.rstrip("a"))]["shot"]
+            if max(max(a) for v in tbl.values() for a in v.values()) < (HL_MIN if shot_hl in HL_SHOTS else HL_MIN_OTHER):      # a small cut is not visible: keep the v3 frame (rule 0)
+                continue
             if key.endswith("a"):
                 if frames[int(key[:-1])].get("alt"):
                     frames[int(key[:-1])]["alt"]["hl"] = tbl
