@@ -1,10 +1,12 @@
 """Export two planar slices of the 3D CFD meshes (real cut cells + cell fields) for the video.
 
-    .venv/bin/python tools/export_mesh_slices.py [vessel|tower|all] [--skip-foam]
+    .venv/bin/python tools/export_mesh_slices.py [vessel|tower|all] [--skip-foam] [--walls-only]
 
-Writes (see "Contract: out/mesh/" in spec/story_plant_v2.md):
-    out/mesh/vessel_slice.json, out/mesh/tower_slice.json
-    out/mesh/vessel_preview.png, out/mesh/tower_preview.png, out/mesh/summary.md
+Writes (see "Contract: out/mesh/" and "Contract additions: out/mesh/" in spec/story_plant_v2.md):
+    out/mesh/{vessel,tower}_slice.json     plane A (vessel y = 0; tower vertical plane along the wind)
+    out/mesh/{vessel,tower}_slice_b.json   plane B through the axis, perpendicular to A (see tools/export_mesh_walls.py for the walls)
+    out/mesh/{vessel,tower}_wall.json      real wall faces (patches `walls` / `tower_shell`)
+    out/mesh/{vessel,tower}_preview.png, out/mesh/summary.md
 
 Method
     1. OpenFOAM v2512 (docker) runs `postProcess -parallel -func cutSlice` on a thin work case whose processor*/ and constant/ are
@@ -46,6 +48,9 @@ TOWER_STREAMLINES = os.path.join(MAIN_TREE, "out", "cfd_tower", "streamlines.jso
 # Tower crop in the local frame (x' downwind, z above grade), metres, with margin around the visible plume (plume_points.json:
 # x' in [-61, 620] m, z up to 364 m; tower radius ~70 m, height 169 m); the domain is x' -200..1000, y' +-400, z 0..600.
 TOWER_CROP = {"x_min": -100.0, "x_max": 700.0, "z_max": 400.0}
+# Plane B of the tower (x' = 0, perpendicular to the wind): crop |y'| <= 150 m, z <= 300 m above grade (spec, Round 2).
+TOWER_CROP_B = {"y_abs": 150.0, "z_max": 300.0}
+SKIP_FOAM = False
 
 CUT_DICT = """FoamFile {{ version 2.0; format ascii; class dictionary; object cutSlice; }}
 type surfaces; libs (sampling);
@@ -72,7 +77,7 @@ DECOMPOSE_DICT = ("FoamFile { version 2.0; format ascii; class dictionary; objec
 
 # ------------------------------------------------------------------------------------------------
 # OpenFOAM cut
-def run_cut(name, case, fields, point, normal):
+def run_cut(name, case, fields, point, normal):  # name: work case directory (zone, or zone_b for plane B)
     """Cut the solved case `case` with a plane (case frame) and return the path of the .vtp written by OpenFOAM."""
     wd = os.path.join(WORK, name)
     os.makedirs(os.path.join(wd, "system"), exist_ok=True)
@@ -98,6 +103,10 @@ def run_cut(name, case, fields, point, normal):
     with open(os.path.join(wd, "system", "cutSlice"), "w") as fh:
         fh.write(CUT_DICT.format(fields=" ".join(fields), px=point[0], py=point[1], pz=point[2],
                                  nx=normal[0], ny=normal[1], nz=normal[2]))
+    out_dir = os.path.join(wd, "postProcessing", "cutSlice")
+    if SKIP_FOAM and os.path.isdir(out_dir):
+        t_old = sorted(os.listdir(out_dir), key=float)[-1]
+        return os.path.join(out_dir, t_old, "slice.vtp"), t_old
     uid_gid = f"{os.getuid()}:{os.getgid()}"
     inner = ("cd /work && source /usr/lib/openfoam/openfoam2512/etc/bashrc && rm -rf postProcessing && "
              f"mpirun --oversubscribe -np {n_proc} postProcess -parallel -func cutSlice -latestTime > log.cut 2>&1")
@@ -239,34 +248,42 @@ def load_module(path, name):
     return mod
 
 
-def build_slice(zone):
-    """Return (slice dict, extras dict) for 'vessel' or 'tower'."""
+
+
+def tower_obj():
+    return load_module(os.path.join(ROOT, "cfd_tower", "common.py"), "tower_common").Tower()
+
+
+def build_slice(zone, plane="a"):
+    """Return (slice dict, extras dict) for zone 'vessel' or 'tower', plane 'a' or 'b'."""
+    eps = PLANE_EPS[zone]
+    if plane == "a":
+        point_case, normal_case = [0.0, eps, 0.0], [0.0, 1.0, 0.0]  # case frame; y = 0 plane (vessel), y' = 0 plane (tower)
+    else:
+        point_case, normal_case = [eps, 0.0, 0.0], [1.0, 0.0, 0.0]  # perpendicular to A, also through the axis
     if zone == "vessel":
         case, fields, solver = VESSEL_CASE, ["U", "C"], "simpleFoam"
-        point_case, normal_case = [0.0, PLANE_EPS[zone], 0.0], [0.0, 1.0, 0.0]
         frame = "geometry.json"
-        to_frame = lambda p: p  # noqa: E731  (the vessel case is written in the geometry.json frame)
+        to_frame = lambda p: p  # noqa: E731  (the vessel case is meshed in the geometry.json frame)
         transform_note = ("none: the vessel case is meshed in the geometry.json frame (origin on the vessel axis at the nozzle "
                           "centreline, z up, loop 1 hot leg along +x), like data/primary/streamlines.json")
-        plane_out = {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 1.0, 0.0]}
-        reveal = [0.0, 0.0, 1.0]
+        plane_out = {"origin": [0.0, 0.0, 0.0], "normal": normal_case}
         digits = 4
     else:
         case, fields, solver = TOWER_CASE, ["U", "C", "T"], "towerFoam"
-        tower = load_module(os.path.join(ROOT, "cfd_tower", "common.py"), "tower_common").Tower()
-        point_case, normal_case = [0.0, PLANE_EPS[zone], 0.0], [0.0, 1.0, 0.0]
+        tower = tower_obj()
         frame = "site"
         to_frame = tower.to_site
         a = np.radians(tower.wind_toward)
         transform_note = (f"Tower.to_site of cfd_tower/common.py: rotation by wind_toward = {tower.wind_toward:g} deg about z, "
                           f"translation to the tower axis ({tower.center[0]:g}, {tower.center[1]:g}) and z + grade_z "
                           f"({tower.grade_z:g} m); case frame is x' downwind, y' crosswind, z above grade")
-        plane_out = {"origin": [float(tower.center[0]), float(tower.center[1]), float(tower.grade_z)],
-                     "normal": [float(-np.sin(a)), float(np.cos(a)), 0.0]}
-        reveal = [0.0, 0.0, 1.0]
+        n_out = [float(-np.sin(a)), float(np.cos(a)), 0.0] if plane == "a" else [float(np.cos(a)), float(np.sin(a)), 0.0]
+        plane_out = {"origin": [float(tower.center[0]), float(tower.center[1]), float(tower.grade_z)], "normal": n_out}
         digits = 3
+    reveal = [0.0, 0.0, 1.0]
     cells_total = mesh_cell_count(case)
-    vtp, time_name = run_cut(zone, case, fields, point_case, normal_case)
+    vtp, time_name = run_cut(zone if plane == "a" else zone + "_b", case, fields, point_case, normal_case)
     points, tris, data = read_vtp(vtp)
     u_tri = data["U"]
     vertices, faces, face_tri = merge_cells(points, tris, data["C"], digits)
@@ -278,17 +295,23 @@ def build_slice(zone):
     n_edges_full = len(edges)
     crop_info = "none (the whole slice of the case domain is exported)"
     if zone == "tower":
-        # crop to the region seen by the camera, in the local frame (x' downwind, z above grade)
+        # crop to the region seen by the camera, in the local frame (x' downwind, y' crosswind, z above grade)
         loc = np.array(vertices)
         centroid = np.array([loc[f].mean(axis=0) for f in faces])
-        keep = ((centroid[:, 0] >= TOWER_CROP["x_min"]) & (centroid[:, 0] <= TOWER_CROP["x_max"])
-                & (centroid[:, 2] <= TOWER_CROP["z_max"]))
+        if plane == "a":
+            keep = ((centroid[:, 0] >= TOWER_CROP["x_min"]) & (centroid[:, 0] <= TOWER_CROP["x_max"])
+                    & (centroid[:, 2] <= TOWER_CROP["z_max"]))
+            crop_info = (f"local frame x' in [{TOWER_CROP['x_min']:g}, {TOWER_CROP['x_max']:g}] m (domain -200..1000), "
+                         f"z in [0, {TOWER_CROP['z_max']:g}] m above grade (domain 0..600), whole y' = 0 plane; cells kept whole "
+                         f"(by cell centroid), {n_edges_full} edges before the crop")
+        else:
+            keep = (np.abs(centroid[:, 1]) <= TOWER_CROP_B["y_abs"]) & (centroid[:, 2] <= TOWER_CROP_B["z_max"])
+            crop_info = (f"local frame |y'| <= {TOWER_CROP_B['y_abs']:g} m (domain +-400), z in [0, {TOWER_CROP_B['z_max']:g}] m "
+                         f"above grade (domain 0..600), plane x' = 0; cells kept whole (by cell centroid), "
+                         f"{n_edges_full} edges before the crop")
         faces = [f for f, k in zip(faces, keep) if k]
         fld = {k: v[keep] for k, v in fld.items()}
         vertices, faces, fld, edges = compact(vertices, faces, fld)
-        crop_info = (f"local frame x' in [{TOWER_CROP['x_min']:g}, {TOWER_CROP['x_max']:g}] m (domain -200..1000), "
-                     f"z in [0, {TOWER_CROP['z_max']:g}] m above grade (domain 0..600), whole y' = 0 plane; cells kept whole "
-                     f"(by cell centroid), {n_edges_full} edges before the crop")
     out_vertices = to_frame(vertices)
     ranges = {k: [float(v.min()), float(v.max())] for k, v in fld.items()}
     units = {"U_mag": "m/s", "T_c": "C"}
@@ -332,13 +355,12 @@ def validate(doc):
 
 # ------------------------------------------------------------------------------------------------
 def plane_coords(doc, pts):
-    """In-plane coordinates (s along the plane, z) of 3D points of the zone frame; also the signed distance to the plane."""
+    """In-plane coordinates (s along the plane, z) of 3D points of the zone frame; also the signed distance to the plane.
+
+    s runs along (n_y, -n_x, 0): +x for the vessel plane A (normal +y), downwind for the tower plane A."""
     pts = np.asarray(pts, float)
     o, n = np.array(doc["plane"]["origin"]), np.array(doc["plane"]["normal"])
-    if doc["zone"] == "vessel":
-        s_dir = np.array([1.0, 0.0, 0.0])
-    else:
-        s_dir = np.array([n[1], -n[0], 0.0])  # downwind direction
+    s_dir = np.array([n[1], -n[0], 0.0])
     d = (pts - o) @ n
     return np.stack([(pts - o) @ s_dir, pts[:, 2]], axis=1), d
 
@@ -374,78 +396,153 @@ def check_streamlines(doc, frame, lines, band):
             "band_m": band, "n_outside_crop": int((~in_box).sum()), "bbox_points": [np.min(pts, 0).tolist(), np.max(pts, 0).tolist()]}
 
 
-def preview(doc, lines, path, title, streamline_note, panels):
+def check_planes(doc_a, doc_b):
+    """Planes A and B must both contain the axis (a vertical line through the tower / vessel axis) and be perpendicular."""
+    na, nb = np.array(doc_a["plane"]["normal"]), np.array(doc_b["plane"]["normal"])
+    oa, ob = np.array(doc_a["plane"]["origin"]), np.array(doc_b["plane"]["origin"])
+    perp = float(abs(na @ nb))
+    axis_dist_a = float(abs((ob - oa) @ na))  # distance of B's origin (on the axis) to plane A
+    axis_dist_b = float(abs((oa - ob) @ nb))
+    return {"dot_normals": perp, "axis_to_plane_a": axis_dist_a, "axis_to_plane_b": axis_dist_b}
+
+
+def preview_zone(zone, docs, wall, lines, path, title, note, fields):
+    """Preview: row(s) of plane A and plane B (field colour, thin mesh lines, streamlines, wall outline), then wall elevation and
+    plan view (wall section at mid height with the traces of A and B, which cross on the axis)."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.collections import LineCollection, PolyCollection
-    verts = np.array(doc["vertices"])
-    vp, _ = plane_coords(doc, verts)
-    polys = [vp[f] for f in doc["faces"]]
-    edges = np.array(doc["edges"])
-    segs = vp[edges]
-    ext = np.array([vp.min(0), vp.max(0)])
-    span = ext[1] - ext[0]
-    width_in = 16.0
-    panel_h = width_in * span[1] / span[0] + 0.8
-    fig, axes = plt.subplots(len(panels), 1, figsize=(width_in, panel_h * len(panels)), dpi=150, squeeze=False)
-    for ax, (name, cmap, label) in zip(axes[:, 0], panels):
-        vals = np.array(doc["fields"][name])
-        lo, hi = doc["ranges"][name]
-        pc = PolyCollection(polys, array=vals, cmap=cmap, clim=(lo, hi), edgecolors="none", linewidths=0)
+    tol_wall = 0.02 if zone == "vessel" else 0.6  # m, wall vertices this close to a plane are drawn as its outline
+    wv = np.array(wall["vertices"])
+    ext = {}
+    for k, d in docs.items():
+        vp, _ = plane_coords(d, np.array(d["vertices"]))
+        ext[k] = np.array([vp.min(0), vp.max(0)])
+    wa, wb = ext["a"][1][0] - ext["a"][0][0], ext["b"][1][0] - ext["b"][0][0]
+    hz = max(ext["a"][1][1] - ext["a"][0][1], ext["b"][1][1] - ext["b"][0][1])
+    n_rows = len(fields) + 1
+    width_in = 20.0
+    row_h = width_in * hz / (wa + wb) + 1.0
+    fig = plt.figure(figsize=(width_in, row_h * n_rows), dpi=110)
+    gs = fig.add_gridspec(n_rows, 2, width_ratios=[wa, wb])
+
+    def draw_slice(ax, d, key, name, cmap, with_lines):
+        vp, _ = plane_coords(d, np.array(d["vertices"]))
+        polys = [vp[f] for f in d["faces"]]
+        lo, hi = d["ranges"][name]
+        pc = PolyCollection(polys, array=np.array(d["fields"][name]), cmap=cmap, clim=(lo, hi), edgecolors="none", linewidths=0)
         ax.add_collection(pc)
-        ax.add_collection(LineCollection(segs, colors=(0.0, 0.0, 0.0, 0.55), linewidths=0.12))
-        for p in lines:
-            xy, d = plane_coords(doc, p)
-            ax.plot(xy[:, 0], xy[:, 1], color="white", lw=1.6, alpha=0.9, zorder=3)
-            ax.plot(xy[:, 0], xy[:, 1], color="#d6006f", lw=0.7, alpha=0.95, zorder=4)
-        ax.set_xlim(ext[0, 0] - 0.01 * span[0], ext[1, 0] + 0.01 * span[0])
-        ax.set_ylim(ext[0, 1] - 0.01 * span[1], ext[1, 1] + 0.01 * span[1])
-        ax.set_aspect("equal")
+        ax.add_collection(LineCollection(vp[np.array(d["edges"])], colors=(0, 0, 0, 0.5), linewidths=0.12))
+        if with_lines:
+            for p in lines:
+                xy, _ = plane_coords(d, p)
+                ax.plot(xy[:, 0], xy[:, 1], color="white", lw=1.2, alpha=0.8, zorder=3)
+                ax.plot(xy[:, 0], xy[:, 1], color="#d6006f", lw=0.55, alpha=0.9, zorder=4)
+        wxy, dist = plane_coords(d, wv)
+        near = np.abs(dist) < tol_wall
+        ax.scatter(wxy[near, 0], wxy[near, 1], s=1.2, c="white", edgecolors="none", zorder=5)
+        e = ext[key]
+        sp = e[1] - e[0]
+        ax.set_xlim(e[0, 0] - 0.01 * sp[0], e[1, 0] + 0.01 * sp[0])
+        ax.set_ylim(e[0, 1] - 0.01 * sp[1], e[1, 1] + 0.01 * sp[1])
+        ax.set_aspect("equal", adjustable="box")
         ax.set_xlabel("in-plane coordinate (m)")
         ax.set_ylabel("z (m)")
-        ax.set_title(f"{title}: {label}", fontsize=11)
-        cb = fig.colorbar(pc, ax=ax, fraction=0.025, pad=0.01)
-        cb.set_label(f"{name} ({doc['units'][name]})")
-    fig.text(0.01, 0.005, streamline_note, fontsize=8)
-    fig.tight_layout(rect=(0, 0.015, 1, 1))
+        ax.set_title(f"{title}, plane {key.upper()}: {name}", fontsize=10)
+        cb = fig.colorbar(pc, ax=ax, fraction=0.04, pad=0.01)
+        cb.set_label(f"{name} ({d['units'][name]})")
+
+    for r, (name, cmap) in enumerate(fields):
+        draw_slice(fig.add_subplot(gs[r, 0]), docs["a"], "a", name, cmap, with_lines=True)
+        draw_slice(fig.add_subplot(gs[r, 1]), docs["b"], "b", name, cmap, with_lines=True)
+    # wall elevation, in the coordinates of plane A
+    ax = fig.add_subplot(gs[n_rows - 1, 0])
+    wp, _ = plane_coords(docs["a"], wv)
+    ax.add_collection(LineCollection(wp[np.array(wall["edges"])], colors=(0.1, 0.1, 0.1, 0.5), linewidths=0.12))
+    ax.autoscale_view()
+    ax.set_xlim(wp[:, 0].min(), wp[:, 0].max())
+    ax.set_ylim(wp[:, 1].min(), wp[:, 1].max())
+    ax.set_aspect("equal", adjustable="box")
+    ax.set_title(f"{title}: wall ({len(wall['edges']):,} edges, {len(wall['faces']):,} faces), view along plane A normal", fontsize=10)
+    ax.set_xlabel("in-plane coordinate of plane A (m)")
+    ax.set_ylabel("z (m)")
+    # plan view at mid height
+    ax = fig.add_subplot(gs[n_rows - 1, 1])
+    z0 = -3.0 if zone == "vessel" else wv[:, 2].min() + 60.0
+    tol_z = 0.02 if zone == "vessel" else 1.0
+    sel = np.abs(wv[:, 2] - z0) < tol_z
+    ax.scatter(wv[sel, 0], wv[sel, 1], s=1.5, c="k", edgecolors="none")
+    for key, col in (("a", "#d6006f"), ("b", "#0070c0")):
+        d = docs[key]
+        o, n = np.array(d["plane"]["origin"]), np.array(d["plane"]["normal"])
+        t = np.array([n[1], -n[0], 0.0])
+        rng = max(np.ptp(wv[sel, 0]), np.ptp(wv[sel, 1])) * 0.55
+        pts = np.stack([o - t * rng, o + t * rng])
+        ax.plot(pts[:, 0], pts[:, 1], color=col, lw=1.2, label=f"plane A" if key == "a" else "plane B")
+    ax.plot([docs["a"]["plane"]["origin"][0]], [docs["a"]["plane"]["origin"][1]], "k+", ms=10)
+    ax.set_aspect("equal", adjustable="box")
+    ax.set_title(f"{title}: wall section at z = {z0:.1f} m, traces of planes A and B", fontsize=10)
+    ax.set_xlabel("x (m)")
+    ax.set_ylabel("y (m)")
+    ax.legend(loc="upper right")
+    fig.text(0.01, 0.003, note, fontsize=8)
+    fig.tight_layout(rect=(0, 0.012, 1, 1))
     fig.savefig(path)
     plt.close(fig)
 
 
-def main():
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+def main(argv=None):
+    global SKIP_FOAM
+    argv = sys.argv[1:] if argv is None else argv
+    args = [a for a in argv if not a.startswith("--")]
+    SKIP_FOAM = "--skip-foam" in argv
+    walls_only = "--walls-only" in argv
     zones = ["vessel", "tower"] if not args or args[0] == "all" else [args[0]]
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(WORK, exist_ok=True)
+    sys.path.insert(0, HERE)
+    import export_mesh_walls as emw
     summary = {}
     for zone in zones:
-        doc, ex = build_slice(zone)
-        problems = validate(doc)
+        tower = tower_obj() if zone == "tower" else None
+        wall, wex = emw.build_wall(zone, tower.to_site if tower else None)
+        problems = emw.validate_wall(wall)
         if problems:
-            raise SystemExit(f"{zone}: contract violations: {problems}")
-        with open(os.path.join(OUT, f"{zone}_slice.json"), "w", encoding="utf-8") as fh:
-            json.dump(doc, fh, separators=(",", ":"))
+            raise SystemExit(f"{zone} wall: contract violations: {problems}")
+        with open(os.path.join(OUT, f"{zone}_wall.json"), "w", encoding="utf-8") as fh:
+            json.dump(wall, fh, separators=(",", ":"))
+        print(zone, "wall edges", len(wall["edges"]), "faces", len(wall["faces"]), "real edges", wall["n_edges_real"])
+        if walls_only:
+            continue
+        docs, exs, chks = {}, {}, {}
         sl_path = VESSEL_STREAMLINES if zone == "vessel" else TOWER_STREAMLINES
         frame, lines = streamline_points(sl_path)
-        if frame != doc["frame"]:
-            raise SystemExit(f"{zone}: streamlines frame {frame} != slice frame {doc['frame']}")
-        band = 0.25 if zone == "vessel" else 6.0
-        chk = check_streamlines(doc, frame, lines, band)
-        if zone == "vessel":
-            panels = [("U_mag", "turbo", "velocity magnitude per cut cell, plane y = 0 (hot legs 1 and 3 in plane)")]
-            title = "Vessel (simpleFoam)"
-        else:
-            panels = [("U_mag", "turbo", "velocity magnitude per cut cell, vertical plane through the tower axis along the wind"),
-                      ("T_c", "inferno", "air temperature per cut cell")]
-            title = "Cooling tower (towerFoam)"
-        note = (f"Magenta: existing streamlines of {os.path.relpath(sl_path, MAIN_TREE)} ({len(lines)} lines, frame {frame}) "
-                f"projected on the plane; {chk['n_inside']}/{chk['n_near_plane']} points within {band} m of the plane (inside the "
-                f"exported extent) lie inside a cut cell.")
-        preview(doc, lines, os.path.join(OUT, f"{zone}_preview.png"), title, note, panels)
-        summary[zone] = {"doc": doc, "ex": ex, "chk": chk, "n_lines": len(lines), "sl_path": sl_path}
-        print(zone, "edges", len(doc["edges"]), "faces", len(doc["faces"]), "vertices", len(doc["vertices"]), chk)
-    write_summary(summary)
+        for plane in ("a", "b"):
+            doc, ex = build_slice(zone, plane)
+            problems = validate(doc)
+            if problems:
+                raise SystemExit(f"{zone} plane {plane}: contract violations: {problems}")
+            suffix = "" if plane == "a" else "_b"
+            with open(os.path.join(OUT, f"{zone}_slice{suffix}.json"), "w", encoding="utf-8") as fh:
+                json.dump(doc, fh, separators=(",", ":"))
+            if frame != doc["frame"]:
+                raise SystemExit(f"{zone}: streamlines frame {frame} != slice frame {doc['frame']}")
+            band = 0.25 if zone == "vessel" else 6.0
+            chks[plane] = check_streamlines(doc, frame, lines, band)
+            docs[plane], exs[plane] = doc, ex
+            print(zone, plane, "edges", len(doc["edges"]), "faces", len(doc["faces"]), "vertices", len(doc["vertices"]), chks[plane])
+        pchk = check_planes(docs["a"], docs["b"])
+        title = "Vessel (simpleFoam)" if zone == "vessel" else "Cooling tower (towerFoam)"
+        fields = [("U_mag", "turbo")] if zone == "vessel" else [("U_mag", "turbo"), ("T_c", "inferno")]
+        note = (f"Magenta: existing streamlines of {os.path.relpath(sl_path, MAIN_TREE)} ({len(lines)} lines, frame {frame}) projected on "
+                f"each plane; A: {chks['a']['n_inside']}/{chks['a']['n_near_plane']}, B: {chks['b']['n_inside']}/{chks['b']['n_near_plane']} "
+                f"points near the plane (inside the exported extent) lie inside a cut cell. White dots: wall vertices on the plane.")
+        preview_zone(zone, docs, wall, lines, os.path.join(OUT, f"{zone}_preview.png"), title, note, fields)
+        summary[zone] = {"docs": docs, "exs": exs, "chks": chks, "pchk": pchk, "wall": wall, "wex": wex, "n_lines": len(lines),
+                         "sl_path": sl_path}
+    if summary:
+        write_summary(summary)
 
 
 def write_summary(summary):
@@ -462,33 +559,43 @@ def write_summary(summary):
                 old[cur].append(line)
     sections = {}
     for zone, s in summary.items():
-        doc, ex, chk = s["doc"], s["ex"], s["chk"]
-        n_e, n_f, n_v = len(doc["edges"]), len(doc["faces"]), len(doc["vertices"])
-        pl = doc["plane"]
+        da, db, wall, wex = s["docs"]["a"], s["docs"]["b"], s["wall"], s["wex"]
+        ea, chk_a, chk_b, pchk = s["exs"]["a"], s["chks"]["a"], s["chks"]["b"], s["pchk"]
+        rel = os.path.relpath(s["sl_path"], MAIN_TREE)
         lines = [f"## {zone}", "",
-                 f"- Solver: {doc['solver']}, solution time {ex['time']}; 3D mesh: {doc['cells_total']:,} cells.",
-                 f"- Slice file: `{zone}_slice.json`, frame `{doc['frame']}` (same frame as `{os.path.relpath(s['sl_path'], MAIN_TREE)}`).",
-                 f"- Plane: origin {pl['origin']}, normal {pl['normal']} (offset {PLANE_EPS[zone]} m from the axis plane, which would "
-                 f"run along cell faces).",
-                 f"- Exported: {n_e:,} edges (limit {MAX_EDGES:,}), {n_f:,} faces (cut cells), {n_v:,} vertices.",
-                 f"- Transform: {ex['transform_note']}.",
-                 f"- Crop: {ex['crop_info']}.",
-                 "- Fields (one value per cut cell, no interpolation): "
-                 + ", ".join(f"{k} {doc['ranges'][k][0]:.3f} to {doc['ranges'][k][1]:.3f} {doc['units'][k]}" for k in doc["fields"])
-                 + (". No T_c: the vessel case is incompressible simpleFoam, it solves no temperature" if zone == "vessel" else "") + ".",
-                 f"- Streamline check: {s['n_lines']} existing lines ({chk['n_points']:,} points); {chk['n_inside']:,} of the "
-                 f"{chk['n_near_plane']:,} points within {chk['band_m']} m of the plane (inside the exported extent; "
-                 f"{chk['n_outside_crop']:,} points lie outside it) fall inside a cut cell of the slice. "
-                 f"Streamline bounding box {np.round(chk['bbox_points'][0], 1).tolist()} to "
-                 f"{np.round(chk['bbox_points'][1], 1).tolist()}.",
-                 f"- Preview: `{zone}_preview.png` (mesh in thin lines, field in colour, streamlines in magenta).", ""]
+                 f"- Solver: {da['solver']}, solution time {ea['time']}; 3D mesh: {da['cells_total']:,} cells.",
+                 f"- Frame `{da['frame']}` for all files (same as `{rel}`). Transform: {ea['transform_note']}.", ""]
+        for key, doc, ex, chk, fname in (("A", da, ea, chk_a, f"{zone}_slice.json"), ("B", db, s["exs"]["b"], chk_b, f"{zone}_slice_b.json")):
+            pl = doc["plane"]
+            lines += [f"### Plane {key} (`{fname}`)", "",
+                      f"- Plane: origin {np.round(pl['origin'], 3).tolist()}, normal {np.round(pl['normal'], 4).tolist()} (case plane offset "
+                      f"{PLANE_EPS[zone]} m from the axis plane, which would run along cell faces).",
+                      f"- Exported: {len(doc['edges']):,} edges (limit {MAX_EDGES:,}), {len(doc['faces']):,} faces (cut cells), "
+                      f"{len(doc['vertices']):,} vertices.",
+                      f"- Crop: {ex['crop_info']}.",
+                      "- Fields (one value per cut cell, no interpolation): "
+                      + ", ".join(f"{k} {doc['ranges'][k][0]:.3f} to {doc['ranges'][k][1]:.3f} {doc['units'][k]}" for k in doc["fields"])
+                      + (". No T_c: the vessel case is incompressible simpleFoam, it solves no temperature" if zone == "vessel" else "") + ".",
+                      f"- Streamline check: {s['n_lines']} existing lines ({chk['n_points']:,} points); {chk['n_inside']:,} of the "
+                      f"{chk['n_near_plane']:,} points within {chk['band_m']} m of the plane (inside the exported extent; "
+                      f"{chk['n_outside_crop']:,} points lie outside it) fall inside a cut cell.", ""]
+        lines += [f"- Planes A and B: |n_A . n_B| = {pchk['dot_normals']:.1e} (perpendicular); the origin of B is {pchk['axis_to_plane_a']:.4f} m "
+                  f"from plane A and the origin of A {pchk['axis_to_plane_b']:.4f} m from plane B (both planes contain the axis).", "",
+                  f"### Wall (`{zone}_wall.json`)", "",
+                  f"- Patches: {', '.join(wall['patches'])}; {wex['n_faces']:,} real boundary faces, {wex['n_vertices']:,} vertices.",
+                  f"- Edges: {len(wall['edges']):,} exported (limit 80,000) out of {wall['n_edges_real']:,} real edges of those faces; "
+                  f"{wall['edges_mode']}.",
+                  f"- Bounding box: {np.round(wex['bbox'][0], 2).tolist()} to {np.round(wex['bbox'][1], 2).tolist()}.",
+                  f"- Preview: `{zone}_preview.png` (planes A and B with mesh lines, field colour, streamlines and wall outline; wall "
+                  f"elevation; plan view with the traces of A and B).", ""]
         sections[zone] = lines
     for zone in ("vessel", "tower"):
         if zone not in sections and zone in old:
             sections[zone] = old[zone]
-    head = ["# Mesh slices for the video (out/mesh/)", "",
-            "Generated by `tools/export_mesh_slices.py`. Real cut cells of the 3D OpenFOAM meshes, not decimated; the source cases "
-            "are read only (postProcess -parallel on symlinked processor directories).", ""]
+    head = ["# Mesh slices and walls for the video (out/mesh/)", "",
+            "Generated by `tools/export_mesh_slices.py` (and `tools/export_mesh_walls.py` for the walls). Slices: real cut cells of the "
+            "3D OpenFOAM meshes, not decimated; the source cases are read only (postProcess -parallel on symlinked processor "
+            "directories; walls read from constant/polyMesh).", ""]
     body = []
     for zone in ("vessel", "tower"):
         if zone in sections:

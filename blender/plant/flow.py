@@ -1,0 +1,437 @@
+"""Film v3: flow model of the molecule crowd (spec/story_plant_v3.md R1, R2, R3, R5). Pure numpy, no bpy.
+
+Shared by film_fx.py (drawing, inside Blender) and by video_checks.py (checks outside Blender), so that what is measured is what is drawn.
+
+Conventions
+- Every crowd molecule is a particle of the SAME flow as the hero: on a track it follows the hero's own trajectory with a time offset
+  (so it moves at the local 1D speed, whatever the segment) and a speed spread of +-10 %; in the hand-built scenes it moves along the
+  flow axis at the scene speed times (1 + eps_i).
+- Agitation (heat): smooth band-limited jiggle = sum of 3 sines with random phases. The phase is the integral of the frequency, so a change of
+  temperature never makes a phase jump (no flicker at 30 fps). amplitude 0.06 + 0.34 a hero diameters, frequency 1 + 3 a Hz on screen,
+  tumble speed x (1 + 2 a).
+"""
+import math
+
+import numpy as np
+
+# The hand-built close-ups (subchannel, relays, boiling, condenser tubes, fill film) have their own constant world size (film_scenes.py).
+# Extent radius of the ball and stick H2O in oxygen radii (O at 0.79 below the centroid, H at 1.59 with radius 0.6).
+H2O_EXT = 2.19
+SPREAD = 0.10                 # speed spread of the crowd around the local flow speed
+JIG_RATIOS = np.array([1.0, 1.37, 1.83])
+JIG_WEIGHTS = np.array([0.55, 0.30, 0.15])
+
+# World size of the molecule (oxygen radius, m) per zone: fixed, from the local inner diameter of the pipe or the size of the equipment
+# (about 0.18 x inner radius in pipes: 9 % of the diameter, the H2O extent is then 40 % of the radius). Smoothed in time by video_plan.
+ZONE_R = {
+    "m1": {"core": 0.09, "upper_plenum": 0.09, "outlet_nozzle": 0.067, "hot_leg": 0.067, "sg_inlet_plenum": 0.08, "sg_tubes": 0.04},
+    "m2": {"sg_bundle": 0.12, "sg_separators": 0.12, "sg_dryers": 0.12, "sg_steam_outlet": 0.09, "main_steam_line": 0.07, "steam_valves": 0.07,
+           "hp_turbine": 0.10, "crossunder": 0.126, "msr": 0.14, "crossover": 0.20, "lp_turbine": 0.20, "condenser_shell": 0.25},
+    "m3": {"condenser_tube": 0.18, "cw_outlet_box": 0.18, "cw_return_pipe": 0.18, "tower_riser": 0.16, "tower_distribution": 0.045,
+           "tower_spray": 0.045, "tower_fill": 0.045, "tower_fill_exit": 0.045, "tower_air": 1.2, "plume": 1.2},
+}
+# Inner radius (m) of the fluid volume per segment (0 where the segment is an equipment without a crowd volume)
+ZONE_RAD = {
+    "m1": {"core": 0.0, "upper_plenum": 0.0, "outlet_nozzle": 0.37, "hot_leg": 0.37, "sg_inlet_plenum": 0.0, "sg_tubes": 0.0},
+    "m2": {"sg_bundle": 1.3, "sg_separators": 1.2, "sg_dryers": 1.2, "sg_steam_outlet": 0.5, "main_steam_line": 0.38, "steam_valves": 0.38,
+           "hp_turbine": 0.0, "crossunder": 0.7, "msr": 0.0, "crossover": 1.1, "lp_turbine": 0.0, "condenser_shell": 1.6},
+    "m3": {"condenser_tube": 0.0, "cw_outlet_box": 1.0, "cw_return_pipe": 1.0, "tower_riser": 0.9, "tower_distribution": 0.7, "tower_spray": 0.0,
+           "tower_fill": 0.0, "tower_air": 0.0, "plume": 0.0},
+}
+
+
+def smoothstep(x):
+    x = np.clip(x, 0.0, 1.0)
+    return x * x * (3.0 - 2.0 * x)
+
+
+# ---------------------------------------------------------------------------
+# Agitation
+# ---------------------------------------------------------------------------
+def agit_level(temp_c, lo, hi):
+    return float(np.clip((temp_c - lo) / (hi - lo), 0.0, 1.0))
+
+
+def agit_amp(a):
+    """Peak amplitude of the jiggle in molecule diameters."""
+    return 0.06 + 0.34 * np.asarray(a, float)
+
+
+def agit_freq(a):
+    """Screen frequency (Hz)."""
+    return 1.0 + 3.0 * np.asarray(a, float)
+
+
+def agit_tumble(a):
+    return 1.0 + 2.0 * np.asarray(a, float)
+
+
+def agit_tables(a_series, fps=30.0):
+    """From a(t) per frame: (a, phase of the jiggle (rad), phase of the tumble (1 = one nominal turn unit)) integrated over the frames."""
+    a = np.asarray(a_series, float)
+    dt = 1.0 / fps
+    ph = np.concatenate([[0.0], np.cumsum(2.0 * math.pi * agit_freq(a[:-1]) * dt)])
+    pt = np.concatenate([[0.0], np.cumsum(agit_tumble(a[:-1]) * dt)])
+    return a, ph, pt
+
+
+def jiggle(jph, ph, amp_m):
+    """Offsets (n, 3) in m. jph (n, 3, 3) random phases, ph the jiggle phase (rad, scalar or (n,)), amp_m peak amplitude in m (scalar or (n,))."""
+    ph = np.asarray(ph, float)
+    ph = ph[..., None, None] if ph.ndim else ph
+    s = np.sin(ph * JIG_RATIOS[None, None, :] + jph)                 # (n, 3 axes, 3 sines)
+    off = (s * JIG_WEIGHTS[None, None, :]).sum(axis=2)
+    return off * np.asarray(amp_m, float).reshape(-1, 1) if np.ndim(amp_m) else off * float(amp_m)
+
+
+class Particles:
+    """Persistent random parameters of a crowd (the same for every frame, so that any frame range can be rendered)."""
+
+    def __init__(self, n_max, seed=3):
+        rng = np.random.default_rng(seed)
+        k = np.arange(1, n_max + 1)
+        self.n_max = n_max
+        self.u0 = ((k * 0.6180339887) % 1.0) * 2.0 - 1.0              # position along the window, -1..1
+        self.rho = (k * 0.7548776662) % 1.0                           # radial position (sqrt law gives an even spread over the disc)
+        self.phi = ((k * 0.5698402910) % 1.0 - 0.5) * math.pi         # half disc facing away from the camera
+        self.eps = rng.uniform(-SPREAD, SPREAD, n_max)
+        self.wph = rng.uniform(0, 2 * math.pi, (n_max, 2))            # lateral wander phases
+        self.wfq = rng.uniform(0.15, 0.35, (n_max, 2))                # Hz
+        self.jph = rng.uniform(0, 2 * math.pi, (n_max, 3, 3))
+        self.axes = rng.normal(size=(n_max, 3))
+        self.axes /= np.linalg.norm(self.axes, axis=1, keepdims=True)
+        self.ang0 = rng.uniform(0, 2 * np.pi, n_max)
+        self.spin = rng.uniform(0.4, 1.4, n_max)
+        self.size = rng.uniform(0.92, 1.08, n_max)
+
+
+def wander(par, idx, t):
+    """Slow lateral wander (phi shift in rad, radial factor 0.85..1.15), a function of time only."""
+    dphi = 0.06 * np.sin(2 * math.pi * par.wfq[idx, 0] * t + par.wph[idx, 0])
+    rf = 1.0 + 0.04 * np.sin(2 * math.pi * par.wfq[idx, 1] * t + par.wph[idx, 1])
+    return dphi, rf
+
+
+# ---------------------------------------------------------------------------
+# Crowd on a molecule track
+# ---------------------------------------------------------------------------
+def interp_xyz(track, tau):
+    return np.stack([np.interp(tau, track.t, track.xyz[:, k]) for k in range(3)], axis=1)
+
+
+def track_crowd(par, n, track, sim, sref, w_tau, rad_fn, R_h, cam, hero_pos, a_mean, ph_jig, t_video, crowd_scale=0.8, half_disc=True, win=None):
+    """World positions of the crowd of a track follow. Returns a dict with the molecule centres P (with jiggle), the axis points C, the
+    arclength s, the inner radius rl, the centre offset from the axis, the molecule radius, and the indices kept.
+    Everything is a function of (sim, t_video): a frame never depends on another one."""
+    idx = np.arange(n)
+    R_c = crowd_scale * R_h
+    # the crowd is laid out in arclength around the hero (window of the same extent as +-w_tau at the hero's place): every molecule then moves
+    # at the hero's speed times (1 + eps), whatever the 1D model does to the local velocity (R1)
+    s_h = float(np.interp(sim, track.t, track.s))
+    s_r = float(np.interp(sref, track.t, track.s))
+    if win is not None:
+        Wd = float(win)                      # half width of the window in arclength, one constant per shot (the plan): the crowd never breathes
+    else:
+        Wd = 0.5 * (float(np.interp(min(sim + w_tau, track.t_end), track.t, track.s)) - float(np.interp(max(sim - w_tau, 0.0), track.t, track.s)))
+        Wd = max(Wd, 0.6 * float(np.linalg.norm(np.asarray(hero_pos, float) - np.asarray(cam, float))), 1e-3)      # the window always covers the screen
+    ds = (par.u0[idx] * Wd + par.eps[idx] * (s_h - s_r) + Wd) % (2.0 * Wd) - Wd
+    s_i = s_h + ds
+    valid = (s_i >= 0.0) & (s_i <= float(track.s[-1]))               # nothing before the start or beyond the end of the track (no pile up at the ends)
+    tau = np.clip(np.interp(np.clip(s_i, 0.0, float(track.s[-1])), track.s, track.t), 0.0, track.t_end)
+    C = interp_xyz(track, tau)
+    d = max(1e-3, 0.004 * w_tau)
+    tg = interp_xyz(track, np.clip(tau + d, 0.0, track.t_end)) - interp_xyz(track, np.clip(tau - d, 0.0, track.t_end))
+    tg /= np.maximum(np.linalg.norm(tg, axis=1, keepdims=True), 1e-12)
+    s = np.interp(tau, track.t, track.s)
+    v = np.asarray(hero_pos, float) - np.asarray(cam, float)
+    v /= np.linalg.norm(v)
+    # the half disc facing away from the camera is fixed at the hero (view direction projected on the cross-section there) and carried along the track
+    # with the smallest rotation (parallel transport): in a bend the lanes of the crowd keep their place instead of spinning around the axis (R1)
+    th = interp_xyz(track, np.array([min(sim + d, track.t_end)]))[0] - interp_xyz(track, np.array([max(sim - d, 0.0)]))[0]
+    th /= max(float(np.linalg.norm(th)), 1e-12)
+    eh = v - (th @ v) * th
+    eh = eh / np.linalg.norm(eh) if np.linalg.norm(eh) > 1e-4 else np.cross(th, [0, 0, 1.0])
+    e1 = eh[None, :] - (tg @ eh)[:, None] * tg
+    nrm = np.linalg.norm(e1, axis=1, keepdims=True)
+    e1 = np.where(nrm > 1e-4, e1 / np.maximum(nrm, 1e-9), np.cross(tg, [0, 0, 1.0]))
+    e2 = np.cross(tg, e1)
+    rl = rad_fn(s)
+    amp = float(agit_amp(a_mean)) * 2.0 * R_c
+    margin = H2O_EXT * R_c * 1.03 + amp
+    r_max = np.maximum(np.minimum(0.93 * rl - margin, 0.79 * rl - 1.75 * amp), 0.0)      # molecule centre plus jiggle stay within 0.8 of the inner radius (R2)
+    dphi, rf = wander(par, idx, t_video)
+    phi = par.phi[idx] * (1.0 if half_disc else 2.0) + dphi
+    r = r_max * np.sqrt(par.rho[idx]) * np.clip(rf, 0.0, 1.0 / 0.93 * 0.93)
+    r = np.minimum(r, r_max)
+    off = r[:, None] * (np.cos(phi)[:, None] * e1 + np.sin(phi)[:, None] * e2)
+    jg = jiggle(par.jph[idx], ph_jig, amp)
+    # the jiggle may move the molecule, but never beyond the margin that was reserved for it
+    P = C + off + jg
+    ok = (r_max > 0.0) & valid
+    return dict(idx=idx, P=P, C=C, s=s, rl=rl, off=off, R_c=R_c, ok=ok, tau=tau, jig=jg, tg=tg, margin=margin)
+
+
+def clear_line(P, cam, target, radius):
+    """Mask of the points that do NOT hide target from the camera."""
+    cam, target = np.asarray(cam, float), np.asarray(target, float)
+    v = target - cam
+    L = np.linalg.norm(v)
+    u = v / L
+    w = P - cam
+    t = w @ u
+    perp = np.linalg.norm(w - t[:, None] * u, axis=1)
+    return ~((t < L + radius * 1.2) & (perp < radius))
+
+
+# ---------------------------------------------------------------------------
+# Hand-built close-ups (relay 1, relay 2, boiling): layout and timeline (shared by the plan, the renderer and the checks)
+# ---------------------------------------------------------------------------
+TUBE_OD, TUBE_WALL = 0.01748, 0.00102          # data/geometry.json steam_generator.tube_od, tube_wall (WC p182)
+WALL_SCALE = 2.5                               # the wall is drawn 2.5 times thicker than the real one, so that its gradient and lattice read
+R_REL = 0.0008                                 # oxygen radius of every molecule of the tube close-ups (about 6 % of the tube inner diameter)
+CROWD_SCALE = 0.8
+PITCH_F = 2.0                                  # tube pitch / OD of the close-ups (symbolic: the real bundle is 1.25 to 1.4, too tight for the water between tubes to read)
+SUB_R = 0.0009                                 # oxygen radius of the hero in the subchannel close-up (m)
+ZC0 = 0.004                                    # scene axial origin: the camera starts there and moves with the flow
+
+
+def unit(v):
+    v = np.asarray(v, float)
+    return v / np.linalg.norm(v)
+
+
+def flow_layout(which, TR):
+    """Frame of a tube close-up: base point, w (across the tubes), n (normal to the cut plane, away from the camera), ax (tube axis), tube radii,
+    pitch, the side of the outside water (+1 relay 1 and boiling: +w, -1 relay 2: -w) and the tube columns."""
+    r_o = TUBE_OD / 2
+    r_i = r_o - WALL_SCALE * TUBE_WALL
+    pitch = PITCH_F * TUBE_OD
+    if which == 2:
+        base = TR["m2"].pos(TR["m2"].events["handoff_2"])
+        el = math.radians(32.0)
+        c_dir = np.array([math.cos(el), 0.0, math.sin(el)])
+        ax = np.array([0.0, 1.0, 0.0])
+        n_dir = -c_dir
+        w_dir = unit(np.cross(ax, n_dir))
+        side = -1.0
+    else:
+        base = TR["m1"].pos(TR["m1"].events["handoff_1"])
+        c_dir = np.array([math.cos(math.radians(-62.0)), math.sin(math.radians(-62.0)), 0.0])
+        ax = np.array([0.0, 0.0, 1.0])
+        n_dir = -c_dir
+        w_dir = unit(np.cross([0, 0, 1.0], c_dir))
+        side = 1.0
+    ks = (-1, 0, 1)
+    lay = dict(which=which, base=np.asarray(base, float), w=w_dir, n=n_dir, ax=ax, r_o=r_o, r_i=r_i, pitch=pitch, side=side, ks=ks,
+               R=R_REL, Rc=CROWD_SCALE * R_REL, L=0.30)
+    lay["gap_c"] = side * (r_o + 0.5 * (pitch - 2 * r_o))          # centre of the water gap between the central tube and its neighbour on the outside
+    return lay
+
+
+def lay_P(lay, w, n, z):
+    return lay["base"] + lay["w"] * w + lay["n"] * n + lay["ax"] * z
+
+
+def pulse(x, a, b, c):
+    """0 before a, rises to 1 at b, falls back to 0 at c."""
+    return float(smoothstep((x - a) / max(b - a, 1e-9)) * (1.0 - smoothstep((x - b) / max(c - b, 1e-9))))
+
+
+class FlowTimeline:
+    """State of a tube close-up at scene time tt (s): visibility, temperatures, agitation of the two sides (near the wall and far from it),
+    the wall, the tags. All the agitation phases are integrated over the frames of the scene (no phase jump, no flicker)."""
+    V0 = {1: 0.0085, 2: 0.0085, 3: 0.0085}        # world flow speed of the scene (m/s of video time): 0.12 frame heights per second at fh 0.07 m
+    CFOL = {1: 1.0, 2: 1.0, 3: 0.6}               # fraction of the flow speed followed by the camera
+    HERO_BORN = (3.0, 3.8)
+
+    def __init__(self, which, dur, num, fps=30.0):
+        self.which, self.dur, self.fps, self.num = which, dur, fps, num
+        n = int(round(dur * fps)) + 1
+        self.tt = np.arange(n) / fps
+        ch = {k: np.zeros(n) for k in ("in_far", "in_near", "out_far", "out_near", "m_old", "m_new", "wall")}
+        self.T = {k: np.zeros(n) for k in ("old", "new")}
+        for i, t in enumerate(self.tt):
+            st = self._raw(t)
+            for k in ch:
+                ch[k][i] = st["a"][k]
+            for k in self.T:
+                self.T[k][i] = st["T"][k]
+        self.tab = {k: agit_tables(v, fps) for k, v in ch.items()}
+
+    # temperatures and levels (the scene ranges of the spec: relay 1 230 to 327 degC, relay 2 27 to 43, boiling uses the relay 1 scale)
+    def _raw(self, t):
+        w, num = self.which, self.num
+        if w == 1:
+            lo, hi = 230.0, 327.0
+            T_p, T_m2_in, T_m2_out = num["m1_handoff_T"], num["m2_in_T"], num["t_sat"]
+            a_in = agit_level(T_p, lo, hi)
+            near = pulse(t, 0.3, 1.2, 2.6)
+            a_in_far = a_in * 0.85
+            a_in_near = a_in_far + (1.0 - a_in_far) * near
+            base = agit_level(T_m2_in, lo, hi)
+            a_out_near = base + (0.95 - base) * float(smoothstep((t - 2.8) / 1.4))
+            a_out_far = base + 0.25 * float(smoothstep((t - 3.4) / 2.0))
+            T_old = T_p - 22.0 * float(smoothstep((t - 3.4) / 2.2))
+            T_new = T_m2_in + (T_m2_out - T_m2_in) * float(smoothstep((t - 3.2) / 3.2))
+            a_wall = a_in
+        elif w == 2:
+            lo, hi = 27.0, 43.0
+            T_steam, T_c_in, T_c_out = num["m2_cond_T"], num["cw_in_T"], num["m3_start_T"]
+            a_out = agit_level(T_steam, lo, hi)
+            near = pulse(t, 0.3, 1.2, 2.6)
+            a_out_far = a_out * 0.85
+            a_out_near = a_out_far + (1.0 - a_out_far) * near
+            base = agit_level(T_c_in, lo, hi)
+            a_in_near = base + (0.85 - base) * float(smoothstep((t - 2.8) / 1.4))
+            a_in_far = base + 0.25 * float(smoothstep((t - 3.4) / 2.0))
+            T_old = T_steam - 7.0 * float(smoothstep((t - 2.2) / 1.8))                       # the steam molecule lands on the film and cools
+            T_new = T_c_in + (T_c_out - T_c_in) * float(smoothstep((t - 3.2) / 3.2))
+            a_wall = a_out
+        else:
+            lo, hi = 230.0, 327.0
+            T_in, T_sat = num["m2_in_T"], num["t_sat"]
+            T_old = T_in
+            T_new = T_in + (T_sat - T_in) * float(smoothstep((t - 0.2) / 3.0))
+            a_in_far = a_in_near = 0.8
+            a_out_far = agit_level(T_in, lo, hi) + 0.1 * float(smoothstep(t / 3.0))
+            a_out_near = a_out_far + 0.25 * float(smoothstep((t - 0.5) / 2.5))
+            a_wall = 0.5
+        a = dict(in_far=a_in_far, in_near=a_in_near, out_far=a_out_far, out_near=a_out_near, wall=a_wall,
+                 m_old=agit_level(T_old, lo, hi), m_new=agit_level(T_new, lo, hi) if w != 3 else min(1.0, agit_level(T_new, lo, hi) + 0.25 * float(smoothstep((t - 0.5) / 3.0))))
+        return dict(a=a, T=dict(old=T_old, new=T_new))
+
+    def at(self, tt):
+        i = int(min(max(round(tt * self.fps), 0), len(self.tt) - 1))
+        d = self.dur
+        t = self.tt[i]
+        st = dict(fade=float(min(smoothstep(t / 0.5), 1.0 - smoothstep((t - (d - 0.5)) / 0.5))), zt=self.V0[self.which] * t, v0=self.V0[self.which],
+                  cf=self.CFOL[self.which])
+        for k, (a, ph, pt) in self.tab.items():
+            st[k] = [round(float(a[i]), 4), round(float(ph[i]), 4), round(float(pt[i]), 4)]
+        st["T_old"], st["T_new"] = round(float(self.T["old"][i]), 2), round(float(self.T["new"][i]), 2)
+        b0, b1 = self.HERO_BORN
+        st["born"] = float(smoothstep((t - b0) / (b1 - b0))) if self.which != 3 else 1.0
+        st["front"] = float(smoothstep((t - 1.4) / 0.5) * (1.0 - 0.6 * smoothstep((t - 3.4) / 1.0))) if self.which != 3 else 0.0
+        st["front_ph"] = (t / 1.5) % 1.0
+        st["old_vis"] = 1.0
+        st["tag_a"] = float(smoothstep((t - 3.4) / 0.3) * (1.0 - smoothstep((t - (3.4 + 3.2)) / 0.3))) if self.which != 3 else 0.0
+        return st
+
+
+# ---------------------------------------------------------------------------
+# Hero paths of the close-ups (pure functions: the plan puts the temperature tags on them, the checks measure R1 on them)
+# ---------------------------------------------------------------------------
+BT_N, BT_D, BT_M0, BT_M1, B_RMAX = 0.6, 2.4, 3.2, 4.3, 0.0034      # boiling: nucleation, detachment, merge start and end (s), final bubble radius (m)
+
+
+def hero_bubble_r(tt):
+    if tt < BT_N:
+        return 0.0
+    return B_RMAX * math.sqrt(min((tt - BT_N) / (BT_D - BT_N), 1.0))
+
+
+def boil_z_site(zc0, v0):
+    v_b = 1.15 * v0
+    return zc0 - 0.020 + v0 * BT_M1 - v_b * (BT_M1 - BT_D)
+
+
+def boil_bubble(lay, tt, zc0, v0):
+    """(centre w, centre z, radius) of the hero's bubble: nucleates on the tube, grows, detaches at BT_D and rises at 1.15 x the flow speed."""
+    r = hero_bubble_r(tt)
+    z = boil_z_site(zc0, v0)
+    if tt > BT_D:
+        z += 1.15 * v0 * (tt - BT_D)
+    return lay["r_o"] + 0.85 * r, z, r
+
+
+def boil_hero(lay, tt, zc0, v0):
+    wb, zb, rb = boil_bubble(lay, tt, zc0, v0)
+    w_free, z_free = lay["gap_c"], zc0 - 0.020 + v0 * tt
+    g = float(smoothstep((tt - BT_M0) / (BT_M1 - BT_M0)))
+    return lay_P(lay, w_free * (1 - g) + wb * g, 2.6 * lay["R"], z_free * (1 - g) + zb * g)
+
+
+def hero_paths(lay, which, tt, zc0, v0):
+    """World centres (before the jiggle) of the old and the new hero of a close-up. Everything travels with the flow (R1): z = z0 + v0 t."""
+    R, Rc, r_o, side = lay["R"], lay["Rc"], lay["r_o"], lay["side"]
+    zt = v0 * tt
+    if which == 1:
+        return lay_P(lay, -0.0011, 2.6 * R, zc0 - 0.004 + zt), lay_P(lay, lay["gap_c"], 2.6 * R, zc0 + 0.006 + zt)
+    if which == 2:
+        g = float(smoothstep((tt - 0.8) / 2.6))
+        w_start, w_end = side * (r_o + 0.0105), side * (r_o + 4.2 * Rc)
+        return (lay_P(lay, w_start + (w_end - w_start) * g, 2.6 * R, zc0 + 0.004 + zt), lay_P(lay, 0.0009, 2.6 * R, zc0 - 0.004 + zt))
+    p = boil_hero(lay, tt, zc0, v0)
+    return p, p
+
+
+# ---------------------------------------------------------------------------
+# Condenser cut-away (section 5): tube lattice of the first shell, identical to turbine.bank_lattice (same constants, no bpy)
+# ---------------------------------------------------------------------------
+COND = dict(xc=91.0, ay=0.0, ycut=-1.0, length=14.0, width=11.0, height=23.77, flange_z=8.5, bundle_top=-3.0, hotwell_z=8.5 - 23.77, hotwell_h=200.6 / (11.0 * 14.0),
+            tube_od=0.0254, tubes_per_shell=19932, pitch_f=1.5, lane=1.2, bank_w=4.0, lane_s=0.34)
+
+
+COND_SYM_OD = 0.15                  # symbolic tube outer diameter of the condenser close-up (m): the real tubes (25.4 mm, 10 000 per bank) are sub-pixel at this scale
+
+
+def condenser_lattice(od=None):
+    """Tube centres (x, z) of both banks of the first shell (m, world), after turbine.bank_lattice. With od (symbolic tubes, larger and fewer) the bank keeps
+    its footprint (width and height of the real bank, same lanes) and holds as many tubes of that diameter as fit at the same relative pitch."""
+    c = COND
+    d0 = c["tube_od"]
+    p0 = c["pitch_f"] * d0
+    n_real = c["tubes_per_shell"] // 2
+    nc0 = int(c["bank_w"] / p0)
+    rows0 = int(math.ceil(n_real / (nc0 - 0.5)))
+    if od is None:
+        p, nc, rows, n_bank, tube = p0, nc0, rows0, n_real, d0
+    else:
+        p = c["pitch_f"] * od
+        nc = int(c["bank_w"] / p)
+        rows = int(round(rows0 * p0 * math.sqrt(3) / 2 / (p * math.sqrt(3) / 2)))
+        n_bank, tube = int(rows * (nc - 0.5)), od
+    dz = p * math.sqrt(3) / 2
+    c_lane, r_lane = nc // 2, int(rows * 0.45)
+    pts = []
+    for r in range(rows):
+        off = 0.0 if r % 2 == 0 else p / 2
+        n_in = nc if r % 2 == 0 else nc - 1
+        for k in range(n_in):
+            pts.append((k * p + off + (c["lane_s"] if k >= c_lane else 0.0), -r * dz - (c["lane_s"] if r >= r_lane else 0.0)))
+    pts = np.array(pts[:n_bank])
+    x_east = c["lane"] / 2 + pts[:, 0]
+    z = c["bundle_top"] + pts[:, 1] - tube / 2
+    return np.concatenate([c["xc"] + x_east, c["xc"] - x_east]), np.concatenate([z, z])
+
+
+# ---------------------------------------------------------------------------
+# Fill close-up (spec section 7, revised): one fill sheet seen from the side, in cut. Symbolic choices (documented in the check report):
+# the sheet is drawn flat (its 2 cm flutes are not resolved at the molecule size), the gap to the next sheet is 0.62 m so that the air arrows read.
+# ---------------------------------------------------------------------------
+FILL_GAP = 0.62           # distance between the front face of the film sheet and the next sheet (m)
+FILL_CUT = 0.30           # the near clip plane lies this far in front of the hero plane (m); no molecule is drawn in front of it plus a margin
+FILL_AIR_V = 0.44          # on-screen speed of the air arrows (m/s): the hero's own speed in the air
+FILL_STANDOFF = 0.05      # the film molecules float this far in front of the sheet face (m): their hydrogens never touch the slab
+FILL_DETACH = 0.20        # sideways move of the hero from the film surface into the gap when it evaporates (m)
+FILL_Z_LO, FILL_Z_HI = 7.2, 9.8
+
+
+def fill_layout(TR):
+    """Geometry of the fill close-up from the track of m3: hero plane y, front face of the sheet, x of the film layer, middle of the gap."""
+    tr = TR["m3"]
+    seg = next(sg for sg in tr.segments if sg["name"] == "tower_fill")
+    p = np.asarray(tr.pos(float(seg["t_enter_s"])), float)
+    R = ZONE_R["m3"]["tower_fill"]
+    x_front = float(p[0])                         # centre of the film molecules (and of the hero while it sits on the film)
+    x_sheet = x_front - 1.1 * R - FILL_STANDOFF   # front face of the sheet
+    return dict(y_c=float(p[1]), x_front=x_front, x_sheet=x_sheet, x_gap=x_sheet + 0.46, x_next=x_sheet + FILL_GAP,
+                sim_enter=float(seg["t_enter_s"]))
+
+
+def fill_detach(shot, tt):
+    """Sideways offset of the hero from the film layer (m): zero on the film (shot 'fill'), then it leaves the surface during the first second of 'fill2'."""
+    if shot != "fill2":
+        return 0.0
+    u = min(max((tt - 0.1) / 0.8, 0.0), 1.0)
+    return FILL_DETACH * u * u * (3.0 - 2.0 * u)

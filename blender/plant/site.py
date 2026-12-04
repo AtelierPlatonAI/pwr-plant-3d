@@ -1646,6 +1646,22 @@ def gauss3(a, sigma):
     return a
 
 
+def value_noise(shape, cell, seed):
+    """Smooth value noise in [0, 1) on a grid of the given shape, lattice spacing `cell` voxels (trilinear, numpy only)."""
+    rng = np.random.default_rng(seed)
+    n = [int(math.ceil(s / cell)) + 2 for s in shape]
+    a = rng.random(tuple(n))
+    for ax in range(3):
+        c = np.arange(shape[ax]) / cell
+        i0 = np.floor(c).astype(int)
+        f = c - i0
+        f = f * f * (3.0 - 2.0 * f)
+        sh = [1, 1, 1]
+        sh[ax] = -1
+        a = np.take(a, i0, axis=ax) * (1.0 - f).reshape(sh) + np.take(a, i0 + 1, axis=ax) * f.reshape(sh)
+    return a.astype(np.float32)
+
+
 def write_plume_vdb(pts, lwc, cell, vs=None, T=None):
     import openvdb as vdb
     vs = vs or p_("plume.voxel_m", 3.0, "plume density grid voxel size (m)")
@@ -1667,14 +1683,26 @@ def write_plume_vdb(pts, lwc, cell, vs=None, T=None):
         zs = lo[2] + vs * (np.arange(shape[2]) + 0.5)
         RR = np.hypot(xs[:, None] - T.c.x, ys[None, :] - T.c.y)
         rsh = np.interp(zs - GRADE, hs, rs) - 2.5
-        outside = RR[:, :, None] > rsh[None, None, :]
-        below = (zs < zg(T.H) - 0.5)[None, None, :]
-        grid[outside & below] = 0.0
-        inside_tower = (~outside) & below
+        z_top = zg(T.H)
+        # soft transitions only (a hard mask at the tower top made a flat lower edge of the plume, a right angle with the shell)
+        outside_w = smoothstep(0.0, 10.0, RR[:, :, None] - rsh[None, None, :])
+        below_w = 1.0 - smoothstep(z_top - 8.0, z_top + 6.0, zs)
+        grid *= 1.0 - outside_w * below_w[None, None, :]
         hh = np.clip(zs - GRADE, 0.0, None)
         prof = p_("plume.in_tower_fraction", 0.5, "mist density kept just above the fill (fades with height so the inside of the shell stays readable)") \
             * np.exp(-np.clip(hh - CT("spray_above_grade") - 3.0, 0.0, None) / p_("plume.in_tower_scale_m", 9.0, "height scale of the in-tower mist (m)"))
-        grid[inside_tower] *= np.broadcast_to(prof[None, None, :], grid.shape)[inside_tower]
+        # density ramp at the exit: the mist builds up over the last tens of metres inside the shell and comes out as a column. The start height of
+        # the ramp depends on the radius (dome) and on a 3D noise, so that no iso-density surface is a horizontal plane
+        nz_r = value_noise(shape, 9, 3) * 0.7 + value_noise(shape, 4, 4) * 0.3
+        r_norm = (RR / tower_radius(T.H))[:, :, None]
+        z_thr = z_top - p_("plume.ramp_in_m", 70.0, "the in-tower mist builds up over this height below the exit (m)") * (0.15 + 1.0 * nz_r) + 28.0 * np.clip(r_norm, 0.0, 1.2) ** 2
+        ramp = smoothstep(z_thr, z_thr + p_("plume.ramp_len_m", 80.0, "length of the density ramp (m)"), zs[None, None, :])
+        grid *= prof[None, None, :] + (1.0 - prof[None, None, :]) * ramp
+        # a soft irregular boundary: occupancy blurred over about 15 m, eroded by a low frequency noise (never a straight edge)
+        occ = gauss3((grid > 0.02 * max(float(grid.max()), 1e-9)).astype(np.float64), p_("plume.edge_sigma_vox", 4.5, "plume boundary softness (voxels)"))
+        nz = value_noise(shape, 11, 7) * 0.65 + value_noise(shape, 5, 8) * 0.35
+        dens = np.clip((occ - 0.20 - 0.30 * (nz - 0.5)) / 0.45, 0.0, 1.0)
+        grid *= dens * dens * (3.0 - 2.0 * dens)
     ref = np.percentile(grid[grid > 0], 99.0) if np.any(grid > 0) else 1.0
     grid = np.clip(grid / ref, 0.0, 1.3).astype(np.float32)
     grid[grid < 0.01] = 0.0

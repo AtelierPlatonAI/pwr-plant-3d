@@ -104,3 +104,86 @@ About 140 s (30 fps, 4200 frames). Same format and outputs as v1.
   same transform. At most 60 000 edges per slice (keep the real cells; crop the far field of the tower domain to the region seen by the
   camera rather than decimating).
 - `out/mesh/summary.md`: cell counts, solver, what was cropped, the transform used, a PNG preview of each slice (`out/mesh/*_preview.png`).
+
+## Round 2: decisions after the phase-1 test stills (Thomas + coordinator, 2026-12-02)
+Where this section disagrees with the sections above, this section wins.
+
+### Three shot scales (Thomas)
+- A PLANT: the whole plant in cut-away (reveal state). Uses: reveal, the 3 transitions, final. The plant fills at least 75 % of the
+  frame width (test c was too small and too dark).
+- B SYSTEM: one circuit in frame. Primary = containment cut-away (vessel, the followed loop, SG, pump). Secondary = SG top, steam line,
+  turbine hall (HP, MSR, LP, generator). Cooling = condenser, buried pipe, tower. Default framing for follows whenever the hero is fast
+  (hot leg, steam line, turbines, buried pipe, tower riser).
+- C CLOSE: one equipment or a part of it, ONLY where the hero is slow on screen: core subchannel, the 2 CFD pauses, the 2 1D pauses,
+  relay 1 (U-tube), relay 2 (condenser tube), tower fill, film and evaporation.
+- Rule: hero speed on screen at most 0.15 frame heights per second in C and 0.30 in B (after the clock factor). If a C shot exceeds it,
+  slow the clock (the HUD shows it) or use B.
+- Per circuit: A (transition) → B (where we are, the hero and its path) → C (slow parts) → B when it speeds up → C (relay) → A.
+  Change of scale = slow dolly within the speed limits, or a 0.4 s crossfade when the move would cross more than one wall or break a
+  limit. Never A → C in one fast move.
+- Camera report per shot: scale, max position-speed ratio, max rotation deg/s, max lens change %/s, walls crossed, hero visibility %,
+  hero max on-screen speed.
+
+### Wide shots (test c)
+- Loop tubes twice as thick, active loop 100 % with glow, inactive loops 50 % (not 25 or 40). Labels at least 30 px at 1080. The
+  "you are here" label never overlaps a loop (offset with a thin leader line).
+
+### 3D CFD moments v2: volume mesh in cut-away, then results in colour
+Thomas found the flat mesh "a bit like a fence" and expected something more 3D and more colourful. Look:
+- Context: the equipment shell stays as a ghost (fresnel rim, about 15 % opacity), never hidden. No stray objects (hide whatever is
+  not the equipment or the CFD within the frame: test f1 had a row of dots and a floating hot-leg piece).
+- Quarter cut: the CFD domain is shown with one quarter removed, facing the camera. Half-plane A (existing slice) and half-plane B
+  (new perpendicular slice, `{zone}_slice_b.json`) meet on the axis and form an open corner facing the camera. The wall surface mesh
+  (`{zone}_wall.json`) covers the remaining three quarters (faces in the removed quarter dropped).
+- Panels: the half-planes are dark glass panels (background colour, about 70 % opacity) carrying their grid lines, so the wall mesh
+  behind them is occluded and lines do not pile up.
+- Lines: real cell edges, 1.2 to 1.5 px at 1080. Opacity fades with camera distance and with cell size (big far-field cells fade out:
+  no fence). Cool blue-grey #8FB3C9 on the planes, 40 % on the wall.
+- Choreography, about 8 s, camera slow orbit (at most 6 deg/s) for parallax:
+  - 0.0 to 0.6 s: shell to ghost.
+  - 0.6 to 2.4 s: the wall mesh draws itself along the reveal axis with a glowing leading edge.
+  - 1.2 to 3.2 s: the planes' cells draw the same way; label "3D simulation · OpenFOAM · {cells} cells" fades in.
+  - 3.0 to 4.6 s: results: a colour front sweeps the same way, each cell fills with its computed value and its edges take a darker
+    shade (about 60 %) of the cell colour. The mesh stays readable inside the colours: never grey lines over colours (test g2).
+  - 4.2 to 7.0 s: streamlines as thin emissive 3D tubes, coloured by local speed with the same palette, light pulses moving along at
+    the real speed scaled; lines inside the removed quarter at 60 %.
+  - 7.0 to 8.0 s: everything to opacity 0 (no residue), shell back to normal, the hero moves on.
+- Field palette (matches the page cards): low → high #1E4E5C, #2A9D8F, #E9C46A, #F4A261, #F08A4B, #FFF1D6. Vessel: U_mag from 0 to its
+  99th percentile. Tower: T_c from 12 to 34 °C, alpha 0.35 at ambient rising to 1 in the plume so the plume shape reads.
+- Tower: planes kept within about 1.4 tower radii of the axis up to the top of the shell, plus the plume region downstream on plane A
+  only, faded out with the distance from the tower (soft radial falloff, never a hard rectangle).
+
+### 1D fixes
+- Fuel rod: keep the cut-rod context liked in v1 (pellet stack, neighbours ghosted): the moment happens on that rod, not in a black
+  void. Strong ring ramp, centre → surface: #FFF6D8, #FFD27A, #F4A261, #E0602A, #8A2A12. Cladding zircaloy silver-grey (not gold),
+  dark gap. Rings drawn one by one outward.
+- HP turbine: open view (hide or ghost the pipes in front of the rotor during the moment). The 9 stage boxes light up one by one,
+  coloured with the temperature palette mapped 200 → 282 °C (strong contrast, no pale stages). Only 3 large labels (stages 1, 5, 9:
+  p and T), at least 30 px at 1080.
+
+### Water and heat fixes
+- Heat waves: fewer (3 to 4 visible at a time per path), wider soft arcs (gaussian glow, bright core), gently curved, fading in and out
+  along the path. They must not read as ")" glyphs.
+- Relay 1 (test b): the tube wall is a clearly lit solid section (metal, rim light) so both sides read; a slightly wider C shot so m2
+  has room (not squeezed between tubes).
+- 1D strip (test h): 1.5 times taller, on a soft dark backing in the bottom band above the HUD, never over the hero's pipe. Add the
+  secondary and cooling strips.
+
+### Text
+- No text under 30 px at 1080 (60 px on the 2160 master) except the HUD clock. Captions as v1.
+
+### Review package before the full render (for the coordinator, not for publication)
+1. `out/video/v2_camera_report.md`: the per-shot camera report above.
+2. Keystills: one image every 2 s at 1080 (downscaled from the 2160 master), plus contact sheets.
+3. Motion strips: 8 frames (every 4 frames) for each CFD moment, each 1D moment, each transition and each relay.
+4. A low-resolution motion preview of the whole film (540x675, low samples) to check the camera motion.
+
+### Contract additions: out/mesh/ (mesh worker)
+- `out/mesh/{zone}_slice_b.json`: same schema as `{zone}_slice.json`, plane B through the axis, perpendicular to plane A. Vessel normal
+  [1, 0, 0]. Tower normal = the downwind direction in the site frame (rotation of x' by wind_toward); crop |y'| ≤ 150 m, z ≤ 300 m
+  above grade. Same small offset trick if the plane runs along cell faces. Same fields (U_mag, and T_c for the tower).
+- `out/mesh/{zone}_wall.json`: `{"zone", "frame", "kind": "wall", "solver", "cells_total", "patches": [names], "vertices", "edges",
+  "faces"}`, the real boundary faces of the walls that give the equipment its shape (vessel: the fluid domain walls, nozzles included,
+  core barrel if it is a patch; tower: the shell, no ground, no far field). Same frame as the slices. At most 80 000 edges: if more,
+  crop to the visible region and say so; never decimate silently.
+- `summary.md` and previews updated (A, B and wall on each preview).
