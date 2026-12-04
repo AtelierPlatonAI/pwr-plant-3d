@@ -1122,10 +1122,15 @@ def hero_clear_pass(plan):
         if worst > st["worst"]:
             st["worst"], st["worst_frame"] = round(worst, 4), key
 
+    stride = int(opt("--stride", "1"))                  # probe every stride-th frame; the frames in between take the elementwise max of their two probed neighbours
+    probed = []
     for f in range(a, min(b, meta["n"] - 1) + 1):
         rec = fr[f]
         if not rec["mols"] or rec["fx"].get("kind") in ("none", "fuelctx", "fuel1d"):
             continue
+        if stride > 1 and f % stride and f != min(b, meta["n"] - 1) and fr[f]["shot"] == fr[max(f - 1, 0)]["shot"] and not rec.get("alt"):
+            continue
+        probed.append(f)
         probe_rec(rec, str(f), rec["shot"])
         if rec.get("alt") and rec.get("xfade", 0.0) > 0.004:
             alt = dict(rec)
@@ -1136,6 +1141,23 @@ def hero_clear_pass(plan):
         if f % 100 == 0:
             log("hero-clear", f, f"{time.time() - t0:.0f}s", len(table))
     FX_.Hero.probe = None
+    if stride > 1:
+        def merge(g0, g1):
+            out = {}
+            for hid in set(g0) | set(g1):
+                d0, d1 = g0.get(hid, {}), g1.get(hid, {})
+                out[hid] = {}
+                for k in set(d0) | set(d1):
+                    v0, v1 = d0.get(k), d1.get(k)
+                    out[hid][k] = list(v0 if v1 is None else v1 if v0 is None else np.maximum(v0, v1).round(4)) if (v0 is None or v1 is None or len(v0) == len(v1)) else v0
+            return {h: v for h, v in out.items() if v}
+        for p0, p1 in zip(probed[:-1], probed[1:]):
+            if p1 - p0 <= 1 or p1 - p0 > stride or fr[p0]["shot"] != fr[p1]["shot"]:
+                continue
+            for g in range(p0 + 1, p1):
+                m_ = merge(table.get(str(p0), {}), table.get(str(p1), {}))
+                if m_:
+                    table[str(g)] = m_
     name = "hero_lift" if not any(r.get("hl") for r in fr) else "hero_clear"
     json.dump(dict(table=table, stats=stats), open(os.path.join(ROOT, "out", "video", f"{name}{tag}.json"), "w"))
     log("hero-clear", name, {k: (v["clipped"], v["frames"], v["worst"]) for k, v in stats.items()})
