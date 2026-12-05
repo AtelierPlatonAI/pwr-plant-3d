@@ -16,6 +16,7 @@ from mathutils import Vector
 
 import common as C
 import flow as FL
+import film_liquid as LQ
 import fx as FX
 
 HEAT = FX.lin(FX.HEAT)
@@ -99,7 +100,7 @@ class FlowCrowd:
             self.ob.hide_render = True
             return
         a, ph, pt = ag
-        cr = FL.track_crowd(self.par, n, track, sim, sref, w_tau, rad_fn, R_h, cam, hero_pos, a, ph, t, win=win)
+        cr = FL.track_crowd(self.par, n, track, sim, sref, w_tau, rad_fn, R_h, cam, hero_pos, a, ph, t, win=win, straight=FL.sg_straight(track))
         P = cr["P"]
         R_c = cr["R_c"]
         keep = cr["ok"] & FL.clear_line(P, cam, hero_pos, R_h * 4.8) & (np.linalg.norm(P - hero_pos, axis=1) > R_h * 5.5)
@@ -115,6 +116,10 @@ class FlowCrowd:
         FX.set_mesh(self.ob, V, F, {"col": (Cc, "FLOAT_COLOR")})
 
 
+def tr_temp(F, m):
+    return F.TR["m1"].temp_at(m["sim"])
+
+
 class FilmFX:
     def __init__(self, A):
         self.A = A
@@ -123,6 +128,7 @@ class FilmFX:
         self.col = FX.fx_collection()
         self.heroes = {n: FX.Hero(n) for n in ("m1", "m2", "m3")}
         self.crowd = FlowCrowd("track")
+        self.crowd_sg = FlowCrowd("track_sg", n_max=1500)       # fix round: the crowd of the steam generator (separators, dryers) is twice as dense, the shell is wide
         self.hero_jph = {n: np.random.default_rng(40 + i).uniform(0, 2 * math.pi, (1, 3, 3)) for i, n in enumerate(("m1", "m2", "m3"))}
         self.loops = None
         self.ghost = ghost_material()
@@ -294,6 +300,8 @@ class FilmFX:
     def begin(self):
         for ob in self.col.objects:
             ob.hide_render = True
+        if LQ.STATE["range_set"]:                      # the liquid looks set their own volume depth range for the frame
+            LQ.restore_volume_range()
 
     # ------------------------------------------------------------------
     def frame(self, rec):
@@ -344,7 +352,20 @@ class FilmFX:
         i = np.clip(np.searchsorted(tr.s, s), 0, len(tr.s) - 1)
         names = [sg["name"] for sg in tr.segments]
         rad = np.array([RAD[name].get(nm, 0.0) for nm in names])
-        return rad[tr.segidx[i]]
+        out = rad[tr.segidx[i]].astype(float)
+        # film v4: the radius changes smoothly across the boundary of two segments that both carry a crowd (no molecule jumps from the wide to the narrow zone)
+        s = np.asarray(s, float)
+        bounds = [float(tr.s_at(sg["t_enter_s"])) for sg in tr.segments]
+        for j in range(1, len(names)):
+            if rad[j - 1] > 0.0 and rad[j] > 0.0 and rad[j - 1] != rad[j]:
+                lens_ = (bounds[j] - bounds[j - 1], (bounds[j + 1] if j + 1 < len(bounds) else float(tr.s[-1])) - bounds[j])
+                hw = min(0.6, 0.4 * min(lens_))
+                m = np.abs(s - bounds[j]) < hw
+                if np.any(m):
+                    u = np.clip((s[m] - bounds[j] + hw) / (2.0 * hw), 0.0, 1.0)
+                    u = u * u * (3.0 - 2.0 * u)
+                    out[m] = rad[j - 1] + (rad[j] - rad[j - 1]) * u
+        return out
 
     def seg_radius(self, name, sim):
         tr = self.TR[name]
@@ -404,12 +425,42 @@ class FilmFX:
             self.loops = FX.Loops(FX.circuit_paths(self.A.ROOT, self.TR), strength=3.6)
         alpha = fx.get("alpha", 1.0)
         if alpha > 0.004:
-            self.loops.update(cam, rec["lens"], fx.get("active"), frac=fx.get("frac"), px={"primary": 11.0, "secondary": 26.0, "cooling": 26.0}, dim=0.5 * alpha, lift=0.012, alpha=alpha)
+            self.loops.update(cam, rec["lens"], fx.get("active"), frac=fx.get("frac"), px={"primary": 11.0, "secondary": 26.0, "cooling": 26.0}, dim=0.5 * alpha, lift=0.012, alpha=alpha,
+                              mix=fx.get("mix", 1.0))
         else:
             for l in self.loops.layers.values():
                 l.hide()
         # the heroes are small beacons in the wide shots
         self.draw_heroes(rec, cam, scale_k=0.0042, cap=False)
+
+    def pipe_cover(self, track, show):
+        """Fix round 3: loop 1 of the main steam line is built as a HALF pipe (lib3d.half_pipe, cut by cut_frames: horizontal runs lose the top half, vertical runs the half
+        facing the camera). Against the black sky only the lit lower half shows, and the molecules (0.2 m extent in a 0.32 m inner radius) read as riding on a white
+        band. This draws the missing half as a ghost (fresnel rim, transparent inside) from the nozzle to the entry of the turbine hall, so that the whole pipe outline
+        reads and the crowd sits between two walls."""
+        ob = getattr(self, "pipe_cover_ob", None)
+        if ob is None:
+            ob = FX.new_object("fx_pipe_cover", self.col, self.ghost)
+            seg = [sg for sg in track.segments if sg["name"] == "main_steam_line"][0]
+            s_a, s_b = track.s_at(seg["t_enter_s"]), track.s_at(seg["t_exit_s"])
+            ss = np.arange(s_a, s_b, 0.4)
+            P = np.array([track.pos_at_s(x) for x in ss])
+            T = np.array([track.pos_at_s(x + 0.05) - track.pos_at_s(max(x - 0.05, 0.0)) for x in ss])
+            T /= np.linalg.norm(T, axis=1, keepdims=True)
+            u = FL.cut_side(T)
+            v = np.cross(T, u)
+            r_o = 0.7112 / 2 + 0.04                                      # outer radius of loop 1 (data/plant.json main_steam.pipe_od + insulation)
+            phis = np.linspace(-0.5 * math.pi, 0.5 * math.pi, 17)
+            V = np.concatenate([P + r_o * (u * math.cos(f) + v * math.sin(f)) for f in phis]).reshape(len(phis), len(ss), 3).transpose(1, 0, 2).reshape(-1, 3)
+            nk = len(phis)
+            tri = []
+            for i in range(len(ss) - 1):
+                for k in range(nk - 1):
+                    a, b, c, d = i * nk + k, i * nk + k + 1, (i + 1) * nk + k + 1, (i + 1) * nk + k
+                    tri += [[a, b, c], [a, c, d]]
+            FX.set_mesh(ob, V, np.array(tri, np.int32))
+            self.pipe_cover_ob = ob
+        ob.hide_render = not show
 
     def k_crowd(self, rec, fx, cam):
         hero = fx["hero"]
@@ -425,6 +476,10 @@ class FilmFX:
             ag = FL.calm_ag(ag, FL.FILL_CALM_AMP, FL.FILL_CALM_FREQ)
         hero_pos = np.array(tr.pos(sim)) + self.hero_jiggle(hero, R, ag)
         shift = None
+        if fx.get("cond"):
+            p0 = np.array(tr.pos(sim))
+            shift = FL.cond_lane(p0) - p0              # v4: the steam hero comes down the middle of the steam space
+            hero_pos = hero_pos + shift
         if fx.get("fillfilm"):
             # the hero sits in the film layer in front of the corrugated sheet (never behind its crests)
             if getattr(self, "fill_scene", None) is None:
@@ -445,7 +500,14 @@ class FilmFX:
         elif fx.get("fillfilm"):
             self.fill_scene.frame(rec, fx, cam, hero_pos, sim, ag, R, m["vis"])
         elif fx.get("dens", 1.0) > 0:
-            self.crowd.update(tr, sim, fx["sref"], fx["wt"], R, fx.get("dens", 1.0), hero_pos, cam, ag, rec["t"], lambda ss_: self.rad_at_s(hero, ss_), fade=m["vis"], win=fx.get("win"))
+            cw = self.crowd_sg if fx.get("pipe") == "sg" else self.crowd
+            (self.crowd if cw is self.crowd_sg else self.crowd_sg).ob.hide_render = True
+            cw.update(tr, sim, fx["sref"], fx["wt"], R, fx.get("dens", 1.0), hero_pos, cam, ag, rec["t"], lambda ss_: self.rad_at_s(hero, ss_), fade=m["vis"], win=fx.get("win"))
+            self.crowd.last = cw.last
+        if fx.get("liquid") and fx.get("pipe") == "sg":
+            self.sg_water(rec, fx, cam)
+        if fx.get("pipe") in ("sg", "steam"):
+            self.pipe_cover(tr, True)
 
     # --- rod frame ----------------------------------------------------
     def rod_frame(self):
@@ -527,7 +589,7 @@ class FilmFX:
             crowd.P0 = np.array([W_(p) for p in crowd.P0])
             crowd.lo, crowd.hi = np.array([0, 0, O[2] - 0.090]), np.array([0, 0, O[2] + 0.006])
             rng_ = np.random.default_rng(23)
-            self.cache[key] = dict(obs=obs, crowd=crowd, tw=tw, hero_xy=hero_xy, R_o=R_o, near=near, hz0=hero0[2], eps=rng_.uniform(-FL.SPREAD, FL.SPREAD, crowd.n),
+            self.cache[key] = dict(obs=obs, crowd=crowd, tw=tw, hero_xy=hero_xy, R_o=R_o, near=near, hz0=hero0[2], rods=rods, hxy_local=hxy_local, hz_local=hz_local, W_=W_, eps=rng_.uniform(-FL.SPREAD, FL.SPREAD, crowd.n),
                                    jph=rng_.uniform(0, 2 * math.pi, (crowd.n, 3, 3)))
         c = self.cache[key]
         for ob in c["obs"]:
@@ -542,6 +604,8 @@ class FilmFX:
         hero_pos = np.array([c["hero_xy"][0], c["hero_xy"][1], hz])
         R_h = FL.SUB_R
         a_h, ph_h, pt_h = fx["ag"]["hero"]
+        if fx.get("liquid"):
+            return self.sub_liquid(rec, fx, cam, c, m, hero_pos, hz)
         cr = c["crowd"]
         span = cr.hi[2] - cr.lo[2]
         P = cr.P0.copy()
@@ -562,6 +626,92 @@ class FilmFX:
         ring = min(smooth((fx["tt"] - 0.2) / 0.3), 1.0 - smooth((fx["tt"] - 1.6) / 0.5)) * 0.9
         hp = hero_pos + self.hero_jiggle("m1", R_h, fx["ag"]["hero"])
         h.update(hp, R_h, tr.temp_at(m["sim"]), cam, t=pt_h, ring=ring, halo=1.0, ring_lift=4.0)
+
+    def sub_liquid(self, rec, fx, cam, c, m, hero_pos, hz):
+        """Film v4 (spec 7), core close-up between the rods: the water is a medium clipped by the cut plane of the insert (its front face IS the plane),
+        the crowd is packed (molecules almost touching) in a thin slice just behind the cut face, every molecule flows with the hero."""
+        P_ = 0.0125984
+        R_h = FL.SUB_R
+        R_o = c["R_o"]
+        a_h, ph_h, pt_h = fx["ag"]["hero"]
+        c["crowd"].ob.hide_render = True
+        W_ = c["W_"]
+        fm = self.rod_frame()
+        O = np.array(fm.translation)
+        u0 = -P_ / math.sqrt(2.0)                                   # the cut plane in the rod frame: u = (x + y) / sqrt 2
+        key = "liq_sub"
+        if key not in c:
+            rng = np.random.default_rng(41)
+            rods = c["rods"]
+            hl = np.asarray(c["hxy_local"], float)
+
+            def acc2(q):                                              # q = (u, v, z relative to the hero)
+                xl = (q[:, 0] + q[:, 1]) / math.sqrt(2.0)
+                yl = (q[:, 0] - q[:, 1]) / math.sqrt(2.0)
+                ok = np.ones(len(q), bool)
+                for rx, ry, rr in rods:
+                    ok &= np.hypot(xl - rx, yl - ry) > rr + 0.0011
+                ok &= np.linalg.norm(np.stack([xl - hl[0], yl - hl[1], q[:, 2]], axis=1), axis=1) > R_h * 9.0
+                return ok
+            lo = np.array([u0 + 0.0017, -0.075, -0.080])
+            hi = np.array([u0 + 0.0036, 0.075, 0.080])
+            pts = FL.packed_points(rng, (lo, hi), FL.LIQ_PACK * R_o, acc2, None, n_try=150000)
+            par = FL.Particles(len(pts), 7)
+            rng2 = np.random.default_rng(29)
+            c[key] = dict(rel=pts, par=par, jph=rng2.uniform(0, 2 * math.pi, (len(pts), 3, 3)), n=len(pts),
+                          ob=FX.new_object("crowd_sub_liq", self.col, FX.molecule_material("h2o_crowd_sub_liq", emit=0.55, rough=0.55)),
+                          liq=LQ.Liquid(self.A, "core", sigma=60.0, emit=0.55, noise_scale=160.0, noise_amp=0.75, face_alpha=0.06, stretch=(1.0, 1.0, 0.25)))
+            for ob in (c[key]["ob"], c[key]["liq"].vol, c[key]["liq"].face, c[key]["liq"].bub):
+                for rc in (self.A.ST["recv_all"], self.A.ST["recv"]["nuclear"]):
+                    if ob.name not in rc.objects:
+                        rc.objects.link(ob)
+        L = c[key]
+        pts = L["rel"]
+        loc = np.stack([(pts[:, 0] + pts[:, 1]) / math.sqrt(2.0), (pts[:, 0] - pts[:, 1]) / math.sqrt(2.0), pts[:, 2] + (hz - O[2])], axis=1)   # the liquid moves as one with the hero
+        # position of the molecules in the world, with the jiggle of the heat (a molecule near a rod jiggles more)
+        d_rod = np.min(np.stack([np.hypot(loc[:, 0] - rx, loc[:, 1] - ry) - rr for rx, ry, rr in c["rods"]]), axis=0)
+        near = np.exp(-np.maximum(d_rod, 0.0) / 0.0035)
+        a_i = np.clip(a_h * (0.5 + 0.5 * near) + 0.35 * near, 0.0, 1.0)
+        P = np.array([W_(p) for p in loc]) + FL.jiggle(L["jph"], ph_h, FL.agit_amp(a_i) * 2.0 * R_h)
+        keep = FX.clear_line_of_sight(P, cam, hero_pos, R_h * 7.5)
+        fade = min(smooth(fx["tt"] / 0.5), 1.0 - smooth((fx["tt"] - fx_dur(fx, 4.4) + 0.5) / 0.5))
+        ii = np.nonzero(keep)[0]
+        par = L["par"]
+        if len(ii) == 0 or fade <= 0.004:
+            L["ob"].hide_render = True
+        else:
+            L["ob"].hide_render = False
+            Rm = FX.rodrigues(par.axes[ii], par.ang0[ii] + par.spin[ii] * 0.9 * pt_h * (1.0 + 2.0 * a_i[ii]) / (1.0 + 2.0 * a_h))
+            dh = np.linalg.norm(P[ii] - hero_pos, axis=1)
+            dim = (0.50 + 0.50 * np.exp(-(dh / 0.020) ** 2))[:, None, None] * np.ones((1, 1, 3))              # the crowd far from the hero is dimmer: the hero reads first
+            V, F_, Cc = FX.molecule_mesh(P[ii], R_o * par.size[ii] * fade, Rm, 0.24, subdiv=2, sides=8, tint=dim)
+            FX.set_mesh(L["ob"], V, F_, {"col": (Cc, "FLOAT_COLOR")})
+        # the medium: slab behind the cut plane, 3 cm deep
+        eu, ev, ez = np.array([1.0, 1.0, 0.0]) / math.sqrt(2.0), np.array([1.0, -1.0, 0.0]) / math.sqrt(2.0), np.array([0.0, 0.0, 1.0])
+        org = W_((0.0, 0.0, 0.0))
+        eu_w, ev_w, ez_w = [np.array(fm.to_3x3() @ Vector(tuple(a))) for a in (eu, ev, ez)]
+        zr = hz - O[2]
+        depth = 0.032
+        Vv, Fv = LQ.box_mesh(org, eu_w, ev_w, ez_w, (u0 + 0.0002, u0 + depth), (-0.08, 0.08), (zr - 0.09, zr + 0.09))
+        lq = L["liq"]
+        lq.set_volume(Vv, Fv)
+        Vf = np.array([org + eu_w * (u0 + 0.00012) + ev_w * a + ez_w * b for a, b in ((-0.08, zr - 0.09), (0.08, zr - 0.09), (0.08, zr + 0.09), (-0.08, zr + 0.09))])
+        lq.set_face(Vf, np.array([[0, 1, 2], [0, 2, 3]], np.int32), np.full(4, fade))
+        lq.drift(-ez_w * (hz - c["hz0"]))
+        ctr = org + eu_w * (u0 + depth / 2)
+        dist = float(np.linalg.norm(cam - ctr))
+        LQ.set_volume_range(max(dist - 0.12, 0.02), dist + 0.12, samples=64)
+        h = self.heroes["m1"]
+        ring = min(smooth((fx["tt"] - 0.2) / 0.3), 1.0 - smooth((fx["tt"] - 1.6) / 0.5)) * 0.9
+        hp = hero_pos + self.hero_jiggle("m1", R_h, fx["ag"]["hero"])
+        h.update(hp, R_h * 1.25, tr_temp(self, m), cam, t=pt_h, ring=ring, halo=1.0, halo_scale=3.2, ring_lift=4.0, ring_scale=4.4, ring_w=0.26 * R_h)
+
+    # --- Film v4: steam generator cutaway, the water of the shell cut by the same plane as the steel ---
+    def sg_water(self, rec, fx, cam):
+        from film_scenes import SGWater
+        if getattr(self, "sg_w", None) is None:
+            self.sg_w = SGWater(self)
+        self.sg_w.frame(rec, fx, cam)
 
     # --- fuel rod 1D --------------------------------------------------
     def k_fuel1d(self, rec, fx, cam):

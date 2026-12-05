@@ -26,6 +26,9 @@ import common as C  # noqa: E402
 import lib3d as L3  # noqa: E402
 from tracks import load_tracks  # noqa: E402
 import film_fx as FF  # noqa: E402
+import film_liquid as LQ  # noqa: E402
+import fx as FX_  # noqa: E402
+import numpy as np_  # noqa: E402
 import types  # noqa: E402
 
 ROOT = C.ROOT
@@ -38,7 +41,7 @@ def opt(name, default=None):
 
 W, H = 2160, 2700
 SENSOR_H = 36.0
-PLAN_PATH = os.path.join(ROOT, "out", "video", "plan.json")
+PLAN_PATH = os.environ.get("PLAN_JSON") or os.path.join(ROOT, "out", "video", "plan.json")
 TRACKS = load_tracks()
 SLOT = {"m1": 0, "m2": 1, "m3": 2}
 MOL_FRAC = 0.015            # diameter of the molecule point, as a fraction of the frame height
@@ -250,8 +253,7 @@ def set_fades(rec):
             gone = f >= 1.0
             if ob.hide_render != gone:
                 ob.hide_render = gone
-    a, b = OTHER_LOOP_FADE
-    f = min(max((t - a) / (b - a), 0.0), 1.0)
+    f = rec["ofade"] if "ofade" in rec else min(max((t - OTHER_LOOP_FADE[0]) / (OTHER_LOOP_FADE[1] - OTHER_LOOP_FADE[0]), 0.0), 1.0)
     for ob in ST["others"]:
         ob["fade"] = f
         ob.hide_render = f >= 1.0 or rec["prof"] == "ext"
@@ -472,6 +474,7 @@ def set_rotors(rec):
 
 def set_frame(rec):
     sc = ST["sc"]
+    FX_.Hero.frame_lift = {k: {kk: np_.asarray(vv, float) for kk, vv in v.items()} for k, v in (rec.get("hl") or {}).items()}      # ring and halo lifts of the frame (clearance pass)
     set_profile(rec)
     set_fades(rec)
     BP.set_look(dict(exterior=rec["look"], glare=1.2, plume_drift=rec["drift"]))
@@ -520,6 +523,9 @@ def render_frames(plan, frames, raw, skip):
         sc.render.filepath = path
         t0 = time.time()
         bpy.ops.render.render(write_still=True)
+        if LQ.ANCHORS:                                       # label anchors of the liquid looks (R10), read by the test composer
+            json.dump(LQ.ANCHORS, open(path.replace(".png", ".anchors.json"), "w"))
+            LQ.ANCHORS.clear()
         if rec.get("alt") and rec.get("xfade", 0.0) > 0.0:       # crossfade: the previous camera segment is rendered too and blended by compose.py
             alt = dict(rec)
             alt.update(rec["alt"])
@@ -566,7 +572,7 @@ def check_occlusion(plan):
             ms = [m for m in rec["mols"] if m["id"] == name and not m.get("lap")]
             if not ms or ms[0]["vis"] < 0.5:
                 continue
-            state = (rec["prof"], tuple(sorted(rec["reveal"].items())), rec.get("gfade", 0) >= 1.0, rec.get("ffade", 0) >= 1.0, round(min(max((rec["t"] - OTHER_LOOP_FADE[0]) / (OTHER_LOOP_FADE[1] - OTHER_LOOP_FADE[0]), 0), 1), 1))
+            state = (rec["prof"], tuple(sorted(rec["reveal"].items())), rec.get("gfade", 0) >= 1.0, rec.get("ffade", 0) >= 1.0, round(rec.get("ofade", 0.0), 1))
             set_profile(rec)
             set_fades(rec)
             if state != last_state:
@@ -1033,11 +1039,128 @@ def check_subjects(plan):
                 who_all[k] = who_all.get(k, 0) + v
         out[sh["name"]] = dict(worst=round(worst, 3), series=series, by_frame=by_frame, who=dict(sorted(who_all.items(), key=lambda kv: -kv[1])[:6]))
         log("subject", sh["name"], out[sh["name"]]["worst"], list(out[sh["name"]]["who"])[:4])
-    p = os.path.join(ROOT, "out", "video", "v3_subjects.json")
+    p = os.path.join(ROOT, "out", "video", "v4_subjects.json")
     old = json.load(open(p)) if os.path.exists(p) and only else {}
     old.update(out)
     json.dump(old, open(p, "w"), indent=1)
 
+
+
+# ---------------------------------------------------------------------------
+# Film v4: clearance of the hero ring and halo (spec section 2). Every vertex of the ring and of the visible halo is tested with a ray from the
+# camera; the ones behind a surface of the scene are brought forward along their own camera ray (same image, never cut by geometry).
+# ---------------------------------------------------------------------------
+def make_probe(sc, ghosts):
+    def ignorable(ob):
+        return ob.name in ghosts or see_through(ob) or ob.name.startswith(IGNORE_PREFIX + FX_PREFIX) or any(k in ob.name for k in IGNORE_PARTS)
+
+    def probe(cam, V):
+        import numpy as np
+        dg = bpy.context.evaluated_depsgraph_get()
+        org = Vector(cam)
+        out = np.full(len(V), np.inf)
+        for i, q in enumerate(V):
+            d = Vector(q) - org
+            L = d.length
+            if L < 1e-6:
+                continue
+            d.normalize()
+            o = org.copy()
+            for _ in range(12):
+                ok, loc, nrm, ix, ob, mat = sc.ray_cast(dg, o, d)
+                if not ok or (loc - org).length > L:
+                    break
+                if ignorable(ob):
+                    o = loc + d * 1e-3
+                    continue
+                out[i] = (loc - org).length
+                break
+        return out
+    return probe
+
+
+def hero_clear_pass(plan):
+    """--hero-clear [--range a b] [--apply]: probe every frame where a hero ring or halo is drawn. Without a table in the plan the result is the lift
+    needed (written to out/video/hero_lift.json); with the table applied (plan records carry "hl") it is the residual (worst per shot, written to
+    out/video/hero_clear.json)."""
+    import numpy as np
+    sc = ST["sc"]
+    meta, fr = plan["meta"], plan["frames"]
+    FFX = ST["film"]
+    ghosts = {ob.name for ob, _ in FFX.swapped}
+    FX_.Hero.probe = make_probe(sc, ghosts)
+    a, b = (int(opt("--range")), int(ARGV[ARGV.index("--range") + 2])) if opt("--range") else (0, meta["n"] - 1)
+    table, stats, last_state, t0 = {}, {}, None, time.time()
+    tag = opt("--tag", "")
+
+    def probe_rec(rec, key, shot):
+        nonlocal last_state
+        state = (rec["prof"], tuple(sorted(rec["reveal"].items())), rec.get("gfade", 0) >= 1.0, rec.get("ffade", 0) >= 1.0, round(rec.get("ofade", 0.0), 1))
+        set_profile(rec)
+        set_fades(rec)
+        if state != last_state:
+            mirror_viewport()
+            bpy.context.view_layer.update()
+            last_state = state
+        for h in FFX.heroes.values():
+            h.need = None
+        set_frame(rec)
+        got = {}
+        worst = 0.0
+        for hid, h in FFX.heroes.items():
+            if not h.need:
+                continue
+            w = max([float(np.max(v)) for v in h.need.values()] + [0.0])
+            worst = max(worst, w)
+            if w > 0.003:
+                got[hid] = {k: [round(float(x), 4) for x in (v[:64] if k == "ring" else v)] for k, v in h.need.items() if float(np.max(v)) > 0.003}
+        st = stats.setdefault(shot, dict(frames=0, clipped=0, worst=0.0, worst_frame=None))
+        st["frames"] += 1
+        if got:
+            st["clipped"] += 1
+            table[key] = got
+        if worst > st["worst"]:
+            st["worst"], st["worst_frame"] = round(worst, 4), key
+
+    stride = int(opt("--stride", "1"))                  # probe every stride-th frame; the frames in between take the elementwise max of their two probed neighbours
+    probed = []
+    for f in range(a, min(b, meta["n"] - 1) + 1):
+        rec = fr[f]
+        if not rec["mols"] or rec["fx"].get("kind") in ("none", "fuelctx", "fuel1d"):
+            continue
+        if stride > 1 and f % stride and f != min(b, meta["n"] - 1) and fr[f]["shot"] == fr[max(f - 1, 0)]["shot"] and not rec.get("alt"):
+            continue
+        probed.append(f)
+        probe_rec(rec, str(f), rec["shot"])
+        if rec.get("alt") and rec.get("xfade", 0.0) > 0.004:
+            alt = dict(rec)
+            alt.update(rec["alt"])
+            alt.pop("alt", None)
+            if alt["mols"] and alt["fx"].get("kind") not in ("none", "fuelctx", "fuel1d"):
+                probe_rec(alt, f"{f}a", alt["shot"])
+        if f % 100 == 0:
+            log("hero-clear", f, f"{time.time() - t0:.0f}s", len(table))
+    FX_.Hero.probe = None
+    if stride > 1:
+        def merge(g0, g1):
+            out = {}
+            for hid in set(g0) | set(g1):
+                d0, d1 = g0.get(hid, {}), g1.get(hid, {})
+                out[hid] = {}
+                for k in set(d0) | set(d1):
+                    v0, v1 = d0.get(k), d1.get(k)
+                    out[hid][k] = list(v0 if v1 is None else v1 if v0 is None else np.maximum(v0, v1).round(4)) if (v0 is None or v1 is None or len(v0) == len(v1)) else v0
+            return {h: v for h, v in out.items() if v}
+        for p0, p1 in zip(probed[:-1], probed[1:]):
+            if p1 - p0 <= 1 or p1 - p0 > stride or fr[p0]["shot"] != fr[p1]["shot"]:
+                continue
+            for g in range(p0 + 1, p1):
+                m_ = merge(table.get(str(p0), {}), table.get(str(p1), {}))
+                if m_:
+                    table[str(g)] = m_
+    name = "hero_lift" if not any(r.get("hl") for r in fr) else "hero_clear"
+    json.dump(dict(table=table, stats=stats), open(os.path.join(ROOT, "out", "video", f"{name}{tag}.json"), "w"))
+    log("hero-clear", name, {k: (v["clipped"], v["frames"], v["worst"]) for k, v in stats.items()})
 
 PIPE_SEGMENTS = ("outlet_nozzle", "hot_leg", "main_steam_line", "steam_valves", "crossunder", "crossover", "cw_outlet_box", "cw_return_pipe", "tower_riser",
                  "tower_distribution")
@@ -1088,6 +1211,24 @@ def check_crowd(plan):
                     nray += 1
                     row.setdefault("ray_fail", []).append([segname[k], round(float(d[k]), 3), round((loc - Vector(cr["C"][k])).length, 3), round(float(cr["rl"][k]), 3), ob.name])
             row["out_ray"] = nray
+            # film v4 (spec 3): the crowd axis C is centred in the pipe: rays on both sides along two directions across the flow, offset of C from the middle of
+            # the walls as a fraction of the pipe diameter (the band the crowd fills on screen must stay within 15 % of the pipe diameter of the true axis)
+            offs = []
+            for k in range(0, len(d), 6):
+                if segname[k] not in PIPE_SEGMENTS:
+                    continue
+                tg = Vector(cr["tg"][k]).normalized()
+                n1 = tg.cross(Vector((0, 0, 1)) if abs(tg.z) < 0.9 else Vector((1, 0, 0))).normalized()
+                for u in (n1, tg.cross(n1).normalized()):
+                    hp_ = []
+                    for sg_ in (1.0, -1.0):
+                        ok, loc, nrm, ix, ob, mat = sc.ray_cast(dg, Vector(cr["C"][k]), u * sg_, distance=float(cr["rl"][k]) * 3.0 + 0.5)
+                        hp_.append((loc - Vector(cr["C"][k])).length if ok else None)
+                    if hp_[0] is not None and hp_[1] is not None and hp_[0] + hp_[1] > 1e-6:
+                        offs.append(abs(hp_[0] - hp_[1]) / (hp_[0] + hp_[1]))
+            if offs:
+                row["axis_off_max"] = round(float(max(offs)), 3)
+                row["axis_off_med"] = round(float(np.median(offs)), 3)
         # hero container
         if sh.get("hero") and sh["scale"] != "A" and rec["fx"].get("kind") not in ("relay", "fuel1d", "cfd", "sub", "fuelctx", "none"):
             ms = [m for m in rec["mols"] if m["id"] == sh["hero"] and not m.get("lap")]
@@ -1120,6 +1261,44 @@ def check_crowd(plan):
     log("crowd check", tot)
 
 
+def crowd_ray_outside(rec, FFX):
+    """R2 by geometry (fix round 2): number of crowd molecules of the current frame whose extent leaves the pipe or vessel they travel in. The test of the radius
+    table (d <= 0.8 rl) cannot see a table that is wider than the real pipe (the main steam line crowd rode on the pipe at 0.38 m against 0.3175 m): a ray from
+    the axis point C through every molecule (pipes) must not hit a wall before the molecule and its extent. Returns (n tested, n outside)."""
+    import numpy as np
+    cr = FFX.crowd.last if rec["fx"].get("kind") == "crowd" else None
+    if rec["fx"].get("pipe") == "sg":
+        cr = FFX.crowd_sg.last
+    if cr is None or not len(cr["P"]):
+        return 0, 0
+    sc = ST["sc"]
+    hide = [ob for ob in bpy.data.objects if ob.name.startswith(FX_PREFIX) or ob.name.startswith(IGNORE_PREFIX)]
+    was = [ob.hide_viewport for ob in hide]
+    for ob in hide:
+        ob.hide_viewport = True
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    tr = TRACKS[rec["fx"]["hero"]]
+    idx = np.clip(np.searchsorted(tr.s, cr["s"]), 0, len(tr.s) - 1)
+    segname = [tr.segments[i]["name"] for i in tr.segidx[idx]]
+    d = np.linalg.norm(cr["P"] - cr["C"], axis=1)
+    n_t, n_bad = 0, 0
+    for k in range(len(d)):
+        if segname[k] not in PIPE_SEGMENTS or d[k] < 1e-6:
+            continue
+        n_t += 1
+        dirn = Vector(cr["P"][k] - cr["C"][k]).normalized()
+        ok, loc, nrm, ix, ob, mat = sc.ray_cast(dg, Vector(cr["C"][k]), dirn, distance=float(cr["rl"][k]) * 2.0 + 0.5)
+        hit_d = (loc - Vector(cr["C"][k])).length if ok else 1e9
+        if ok and 0.05 < hit_d < d[k] + cr["mol_r"] and ob.name.startswith(("steam_line", "steam_piping", "outlet_nozzle", "hot_leg", "sg_", "crossover", "crossunder")):
+            n_bad += 1
+            if "--verbose" in ARGV:
+                log("  r2 ray", rec["shot"], segname[k], ob.name, "d", round(float(d[k]), 3), "wall", round(float(hit_d), 3), "mol_r", round(float(cr["mol_r"]), 3), "rl", round(float(cr["rl"][k]), 3))
+    for ob, h in zip(hide, was):
+        ob.hide_viewport = h
+    return n_t, n_bad
+
+
 def check_v3(plan):
     """R1 and R2 per shot on a few frame pairs (writes out/video/v3_checks.json). Hand-built close-ups are measured on their stored crowd sets."""
     import numpy as np
@@ -1139,12 +1318,18 @@ def check_v3(plan):
             continue
         fs = sorted({int(v) for v in np.linspace(a + 10, b - 12, 14)})
         r1, r1b, n1, r2n, r2t, ncrowd = [], [], [], 0, 0, 0
+        ray_t, ray_b = 0, 0
         for f in fs:
             snaps = []
             for ff in (f, f + 1):
                 set_frame(fr[ff])
                 snaps.append(snapshot_v3(fr[ff], FFX))
             s0, s1 = snaps
+            if kind == "crowd":
+                set_frame(fr[f])
+                nt_, nb_ = crowd_ray_outside(fr[f], FFX)
+                ray_t += nt_
+                ray_b += nb_
             for key, d0 in s0.items():
                 d1 = s1.get(key)
                 if d1 is None or len(d0["idx"]) == 0:
@@ -1168,11 +1353,13 @@ def check_v3(plan):
                         n1.append(nn)
                 ncrowd += len(d0["idx"])
                 r2n += d0["out"]
+                if d0["out"] and "--verbose" in ARGV:
+                    log("  r2 set", sh["name"], f, key, d0["out"], "of", len(d0["idx"]))
         res[sh["name"]] = dict(kind=kind, frames=len(fs), r1_worst=(max(r1) if r1 else None), r1_median=(float(np.median(r1)) if r1 else None), r1_measured=len(r1),
                                r1_n=(int(np.min(n1)) if n1 else 0), r1_bend=len(r1b), r1_bend_worst=(max(r1b) if r1b else None),
-                               crowd=int(ncrowd), r2_out=int(r2n))
+                               crowd=int(ncrowd), r2_out=int(r2n), r2_ray=int(ray_b), r2_ray_tested=int(ray_t))
         log("v3 check", sh["name"], res[sh["name"]])
-    p = os.path.join(ROOT, "out", "video", "v3_checks.json")
+    p = os.path.join(ROOT, "out", "video", "v4_r1.json")
     old = json.load(open(p)) if os.path.exists(p) and only else {}
     old.update(res)
     json.dump(old, open(p, "w"), indent=1)
@@ -1218,6 +1405,7 @@ def snapshot_v3(rec, FFX):
                            no_r1=(fx["shot"] == "fill2"))      # fill2: the hero has left the film and rises with the air (arrows), there is no crowd to compare with
     elif fx.get("cond") and getattr(FFX, "cond_scene", None) is not None and hasattr(FFX.cond_scene, "last_steam"):
         s = FFX.cond_scene.last_steam
+        hp = FL.cond_lane(hp)
         c = FL.COND
         hw = c["width"] / 2
         P = s["P"]
@@ -1240,6 +1428,11 @@ def main():
     plan = json.load(open(PLAN_PATH))
     if "--poster" in ARGV:
         poster(opt("--poster"))
+        return
+    if "--exec" in ARGV:      # debug: run a script with this module's globals (scene built, plan loaded): --exec path.py [args after --args]
+        g = dict(globals())
+        g["plan"] = plan
+        exec(compile(open(opt("--exec")).read(), opt("--exec"), "exec"), g)
         return
     if "--v2" in ARGV:        # film v2 test images (blender/plant/v2_tests.py): --v2 name1,name2 | all
         import types
@@ -1268,7 +1461,7 @@ def main():
     if "--names" in ARGV:        # debug: --names substring: every object whose name contains it, with type and collections
         for ob in bpy.data.objects:
             if opt("--names") in ob.name:
-                print("NAME", ob.name, ob.type, [c.name for c in ob.users_collection], ob.hide_render, [m.type for m in ob.modifiers])
+                print("NAME", ob.name, ob.type, [c.name for c in ob.users_collection], ob.hide_render, [m.type for m in ob.modifiers], [m.name if m else None for m in ob.data.materials] if ob.type == "MESH" else "")
         return
     if "--dump-near" in ARGV:        # debug: mesh objects whose bounding box centre is in a box x0,x1,y0,y1,z0,z1
         x0, x1, y0, y1, z0, z1 = [float(v) for v in opt("--dump-near").split(",")]
@@ -1285,6 +1478,38 @@ def main():
         return
     if "--crowd-check" in ARGV:
         check_crowd(plan)
+        return
+    if "--pipe-center" in ARGV:          # debug: rays up/down/sideways from the track axis of m2 along the nozzle and the main steam line (distance to the pipe walls)
+        sc = ST["sc"]
+        set_frame(plan["frames"][2262])
+        mirror_viewport()
+        for nm in list(bpy.data.objects.keys()):
+            if nm.startswith(FX_PREFIX) or nm.startswith(IGNORE_PREFIX):
+                bpy.data.objects[nm].hide_viewport = True
+        bpy.context.view_layer.update()
+        dg = bpy.context.evaluated_depsgraph_get()
+        tr = TRACKS["m2"]
+        cr_ = ST["film"].crowd_sg.last
+        if cr_ is not None:
+            sgm = next(x for x in tr.segments if x["name"] == "main_steam_line")
+            sa, sb = tr.s_at(sgm["t_enter_s"]), tr.s_at(sgm["t_exit_s"])
+            sel = (cr_["s"] > sa + 2.0) & (cr_["s"] < sb)
+            dz_ = (cr_["P"] - cr_["C"])[sel]
+            print("CROWDZ", int(sel.sum()), "mean dz", round(float(dz_[:, 2].mean()), 3), "min", round(float(dz_[:, 2].min()), 3), "max", round(float(dz_[:, 2].max()), 3), "C z", round(float(cr_["C"][sel][:, 2].mean()), 3), "mol_r", round(float(cr_["mol_r"]), 3), "rl", round(float(cr_["rl"][sel].mean()), 3))
+        for nm in ("sg_steam_outlet", "main_steam_line"):
+            sg = next(x for x in tr.segments if x["name"] == nm)
+            for fr_ in (0.05, 0.2, 0.4, 0.6, 0.8, 0.95):
+                P = Vector(tr.pos(sg["t_enter_s"] + fr_ * (sg["t_exit_s"] - sg["t_enter_s"])))
+                t_ = Vector(tr.pos(min(sg["t_enter_s"] + fr_ * (sg["t_exit_s"] - sg["t_enter_s"]) + 0.01, tr.t_end))) - Vector(tr.pos(sg["t_enter_s"] + fr_ * (sg["t_exit_s"] - sg["t_enter_s"])))
+                t_.normalize()
+                res = []
+                for dv in (Vector((0, 0, 1)), Vector((0, 0, -1)), t_.cross(Vector((0, 0, 1))).normalized(), -t_.cross(Vector((0, 0, 1))).normalized()):
+                    ok, loc, nrm, ix, ob, mat = sc.ray_cast(dg, P, dv, distance=3.0)
+                    res.append((round((loc - P).length, 3), ob.name) if ok else None)
+                print("PIPEC", nm, fr_, [round(x, 2) for x in P], [round(x, 2) for x in t_], res)
+        return
+    if "--hero-clear" in ARGV:
+        hero_clear_pass(plan)
         return
     if "--dump" in ARGV:         # debug: --dump name1,name2: mesh stats and clustered coordinates
         import numpy as np

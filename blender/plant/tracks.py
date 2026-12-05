@@ -52,6 +52,33 @@ class Track:
         return float(np.interp(s, self.s, self.t))
 
 
-def load_tracks():
+def _smooth(x):
+    x = np.clip(x, 0.0, 1.0)
+    return x * x * (3.0 - 2.0 * x)
+
+
+# Film v4 (spec/story_plant_v4.md section 3): the molecule tracks of out/molecules.json come from a layout estimate, the rendered meshes are the
+# reference. Measured on the rendered meshes (animate.py --exec, rays in the cross section): the vessel outlet bore (inner radius 0.368 m) starts at
+# x = 2.4 m and the hot leg is a straight tube on the line y = 0, z = 0 up to x = 8.75 m, then the 1.48 m fillet to the steam generator nozzle (the
+# track follows that arc already). The track ran at z = 0.25 m in the nozzle and came down to the axis only at x = 4 m: the crowd floated above the pipe.
+HOT_LEG_AXIS_X = (2.0, 2.4)          # x range (m) over which the m1 track comes down to the axis of the rendered bore
+
+
+def correct_samples(m):
+    """Return the samples of a molecule dict moved onto the rendered geometry (see the constants above). Time stamps and every other column are kept."""
+    S = np.array(m["samples"], dtype=float)
+    if m["name"] == "m1":
+        names = [sg["name"] for sg in m["segments"]]
+        sel = np.isin(S[:, 7].astype(int), [names.index("outlet_nozzle"), names.index("hot_leg")]) & (S[:, 1] < 5.0)      # beyond x = 5 m the track is on the axis and on the elbow already
+        w = np.where(sel, _smooth((S[:, 1] - HOT_LEG_AXIS_X[0]) / (HOT_LEG_AXIS_X[1] - HOT_LEG_AXIS_X[0])), 0.0)
+        S[:, 2] *= 1.0 - w
+        S[:, 3] *= 1.0 - w
+    m = dict(m)
+    m["samples"] = S.tolist()
+    return m
+
+
+def load_tracks(corrected=True):
+    """All tracks of out/molecules.json. corrected=False gives the v3 paths (checks that compare the two films)."""
     d = json.load(open(os.path.join(ROOT, "out", "molecules.json")))
-    return {m["name"]: Track(m) for m in d["molecules"]}
+    return {m["name"]: Track(correct_samples(m) if corrected else m) for m in d["molecules"]}

@@ -39,7 +39,7 @@ GREY = (150, 160, 174)
 LIGHT = (214, 220, 228)
 WARM = (255, 138, 61)
 
-PLAN = json.load(open(os.path.join(VID, "plan.json")))
+PLAN = json.load(open(os.environ.get("PLAN_JSON") or os.path.join(VID, "plan.json")))
 FR = PLAN["frames"]
 META = PLAN["meta"]
 PALETTE = json.load(open(os.path.join(ROOT, "data", "palette.json")))["plant"]
@@ -947,32 +947,60 @@ LEAD_RGB = dict(CIRC_RGB)
 LEAD_RGB["steam"] = (226, 232, 240)
 
 
-def draw_leader(img, text, x, y, dx, dy, rgb, alpha, size=30, dot=True, wrap_w=430):
-    """Label of a region: a dot inside the region (circuit colour), a thin leader line and the text on a soft backing (R6). Positions in 2160-frame
-    pixels for the tip and in 1080-frame pixels for the offset; the text box is kept inside the safe area of the frame."""
-    if alpha <= 0.004:
-        return
+def wrap_balanced(text, f, max_w):
+    """Greedy wrap, then the narrowest width that gives the same number of lines: the lines have similar lengths and the last one is never a lone word
+    ('Primary water, inside the / tube' becomes 'Primary water, / inside the tube')."""
+    lines = wrap(text, f, max_w)
+    n = len(lines)
+    if n < 2:
+        return lines
+    lo, hi = max(f.getlength(w) for w in text.split(" ")), max_w
+    for _ in range(24):
+        mid = 0.5 * (lo + hi)
+        if len(wrap(text, f, mid)) <= n:
+            hi = mid
+        else:
+            lo = mid
+    return wrap(text, f, hi + 1.0)
+
+
+LEADER_SAFE = (60, 250, 1020, 930)      # text box window at 1080 px: below the caption block, above the 1D strip and the bottom HUD
+
+
+def leader_geom(text, x, y, dx, dy, size=30, dot=True, wrap_w=430):
+    """Layout of a leader as drawn (positions in frame pixels; x, y: dot in 2160-frame pixels, dx, dy: text offset in 1080-frame pixels): wrapped lines,
+    text box, line ends. Shared by draw_leader and the R10 check (video_checks.py)."""
     f_ = font(size, True)
-    lines = wrap(text, f_, wrap_w * K)
+    lines = wrap_balanced(text, f_, wrap_w * K)
     txt = "\n".join(lines)
     tw, th = text_size(txt, f_)
     x, y = x * W / 2160.0, y * W / 2160.0
     right = dx >= 0
     ax_, ay_ = x + dx * K, y + dy * K
-    lo_x, hi_x = 60 * K, 1020 * K
+    lo_x, lo_y, hi_x, hi_y = [v * K for v in LEADER_SAFE]
     if right:
         ax_ = min(max(ax_, lo_x), hi_x - tw)
     else:
         ax_ = min(max(ax_, lo_x + tw), hi_x)
-    ay_ = min(max(ay_, 250 * K), 930 * K - th)
+    ay_ = min(max(ay_, lo_y), hi_y - th)
     ex = ax_ - 14 * K if right else ax_ + 14 * K
     ey = ay_ + 20 * K
-    d = ImageDraw.Draw(img, "RGBA")
     ang = math.atan2(ey - y, ex - x)
     r0 = (9 * K + 3 * K) if dot else 40 * K
     sx, sy = x + math.cos(ang) * r0, y + math.sin(ang) * r0
     bx0, bx1 = (ax_ - 12 * K, ax_ + tw + 12 * K) if right else (ax_ - tw - 12 * K, ax_ + 12 * K)
     box = (bx0, ay_ - 8 * K, bx1, ay_ + th + 4 * K)
+    return dict(lines=lines, txt=txt, font=f_, tw=tw, th=th, x=x, y=y, right=right, ax=ax_, ay=ay_, ex=ex, ey=ey, sx=sx, sy=sy, box=box, length=math.hypot(ex - sx, ey - sy) / K)
+
+
+def draw_leader(img, text, x, y, dx, dy, rgb, alpha, size=30, dot=True, wrap_w=430):
+    """Label of a region: a dot inside the region (circuit colour), a thin leader line and the text on a soft backing (R6). Positions in 2160-frame
+    pixels for the tip and in 1080-frame pixels for the offset; the text box is kept inside the safe area of the frame."""
+    if alpha <= 0.004:
+        return
+    g = leader_geom(text, x, y, dx, dy, size, dot, wrap_w)
+    f_, txt, tw, th, x, y, right, ax_, ay_, ex, ey, sx, sy, box = [g[k] for k in ("font", "txt", "tw", "th", "x", "y", "right", "ax", "ay", "ex", "ey", "sx", "sy", "box")]
+    d = ImageDraw.Draw(img, "RGBA")
     backing(img, box, adaptive_alpha(img, box, 0.5) * alpha)
     if os.environ.get("LABEL_CHECK") and alpha > 0.95:
         tx0, ty0, tx1, ty1 = (ax_, ay_, ax_ + tw, ay_ + th) if right else (ax_ - tw, ay_, ax_, ay_ + th)
@@ -1123,6 +1151,9 @@ def draw_field_legend2(img, rec):
     put_text(img, lg["hi"], (x1, y + 24 * K), font(30), GREY, a, anchor="ra", shadow=0.6)
 
 
+DIP_LO = 0.25                  # dip crossfade: the previous scene (weight wa) is gone at xf = DIP_LO, the new one (wm) is gone until xf = 1 - DIP_LO
+
+
 def read_raw(f, raw_dir, alt=False):
     p = os.path.join(raw_dir, f"raw_{f:04d}{'_alt' if alt else ''}.png")
     im = Image.open(p).convert("RGB")
@@ -1139,8 +1170,10 @@ def compose_frame(f, raw_dir=RAW):
     if xf > 0.004 and os.path.exists(os.path.join(raw_dir, f"raw_{f:04d}_alt.png")):
         alt_im = read_raw(f, raw_dir, True)
         if rec.get("dip"):                      # dip through black: the previous scene fades out, then the new one fades in (no double exposure)
+            # v4 fix: the two weights used to be sm((xf - 0.5) * 2) and sm((0.5 - xf) * 2), both exactly 0 at xf = 0.5, so one frame was fully black (and its
+            # neighbours nearly). The two ramps now overlap: the dip stays at about half brightness, never black (check_crossfades() below).
             sm = lambda x: (lambda y: y * y * (3 - 2 * y))(min(max(x, 0.0), 1.0))
-            wa, wm = sm((xf - 0.5) * 2.0), sm((0.5 - xf) * 2.0)
+            wa, wm = sm((xf - DIP_LO) / (1.0 - DIP_LO)), sm((1.0 - DIP_LO - xf) / (1.0 - DIP_LO))
             im = Image.fromarray(np.clip(np.asarray(alt_im).astype(np.float32) * wa + np.asarray(im).astype(np.float32) * wm, 0, 255).astype(np.uint8))
         else:
             im = Image.blend(im, alt_im, xf)
@@ -1154,8 +1187,7 @@ def compose_frame(f, raw_dir=RAW):
     if top_alpha > 0:
         ramp_ = np.clip(1.0 - np.arange(h, dtype=np.float32) / (0.30 * h), 0, 1) ** 1.35
         a *= (1.0 - 0.62 * top_alpha * ramp_)[:, None, None]
-    hud_a = smooth_alpha(t, rec["t"] - 1, rec["t"] + 1, fade=0.5) if rec["hud"] else 0.0
-    hud_a = 1.0 if rec["hud"] else 0.0
+    hud_a = rec.get("hud_a", 1.0) if rec["hud"] else 0.0
     leg_a = 0.0                              # no region legend in a frame corner (R6)
     bot = max(hud_a, leg_a, smooth_alpha(t, END_T0 - 0.2, 1e9))
     if bot > 0:
@@ -1184,10 +1216,10 @@ def compose_frame(f, raw_dir=RAW):
         al = smooth_alpha(t, META["fission"][0] - 0.2, META["fission"][1] + 0.2, fade=0.35)
         draw_fission(im, rec["fission"], al)
     if rec["fx"]["kind"] == "loops" and rec.get("marker") and rec["shot"] in ("wide1", "wide2", "wide3"):
-        draw_marker2(im, rec, rec["fx"].get("alpha", 1.0))
+        draw_marker2(im, rec, rec["fx"].get("marker_a", rec["fx"].get("alpha", 1.0)))
     draw_leaders(im, rec)
     draw_hero_tag(im, rec)
-    draw_strip2(im, rec, 1.0 if rec.get("strip") else 0.0)
+    draw_strip2(im, rec, rec.get("hud_a", 1.0) if rec.get("strip") else 0.0)
     draw_tag2(im, rec)
     draw_profile2(im, rec)
     draw_stage_labels(im, rec)

@@ -444,8 +444,36 @@ def wpp(pos, cam, lens):
 # ---------------------------------------------------------------------------
 # Hero molecule: ball and stick + halo + optional ring (+ trail, handled by animate.track_trail)
 # ---------------------------------------------------------------------------
+def smooth_lift(fr, segs, passes=2):
+    """Smooth the per-vertex lift fractions of a camera-facing disc or ring (blocks of `segs` vertices, one block per radius): grow every lifted
+    sector by one vertex on each side, then average over three vertices, so that the lifted surface follows the geometry it must clear."""
+    fr = np.asarray(fr, float).reshape(-1, segs)
+    for _ in range(passes):
+        fr = np.maximum(fr, np.maximum(np.roll(fr, 1, axis=1), np.roll(fr, -1, axis=1)))      # the grown value of every neighbour is >= the value of the vertex itself
+        fr = (np.roll(fr, 1, axis=1) + fr + np.roll(fr, -1, axis=1)) / 3.0                       # so the average never drops below the lift a vertex needs
+    return fr.reshape(-1)
+
+
+def lift_along_rays(V, cam, fr):
+    """Move every vertex toward the camera along its own camera ray by the fraction `fr` of its distance. The projection on screen does not change
+    (the shape stays a round ring or disc) and the world size shrinks with the distance, so the screen width stays the same."""
+    cam = np.asarray(cam, float)
+    return cam + (np.asarray(V, float) - cam) * (1.0 - np.asarray(fr, float))[:, None]
+
+
+def clear_fraction(V, cam, hit, margin=0.03):
+    """Lift fraction (0 = nothing in front) that puts each vertex of V just in front of the first surface seen from the camera (`hit`: distances)."""
+    D = np.linalg.norm(np.asarray(V, float) - np.asarray(cam, float), axis=1)
+    return np.where(hit < D * 0.998, np.clip(1.0 - hit * (1.0 - margin) / D, 0.0, 0.95), 0.0)
+
+
 class Hero:
+    probe = None             # set by animate.py for the clearance pass: probe(cam, points) -> distance from the camera to the first surface of the scene along each ray
+    frame_lift = {}          # per hero tag of the frame: dict(halo=[...], ring=[...]) lift fractions computed by the clearance pass (plan record "hl")
+
     def __init__(self, tag="m1", face=True, wob0=0.3, roll0=0.15):
+        self.tag = tag
+        self.need = None
         self.face, self.wob0, self.roll0 = face, wob0, roll0
         col = fx_collection()
         self.mat = molecule_material(f"h2o_hero_{tag}", emit=1.1, rough=0.28)
@@ -478,12 +506,28 @@ class Hero:
         set_mesh(self.body, V, F, {"col": (Cc, "FLOAT_COLOR")})
         self.body.hide_render = False
         tcol = np.array(C.temp_color_lin(temp_c), np.float32)
+        tbl = Hero.frame_lift.get(self.tag, {})
+        self.need = {}
         if halo > 0.004:
-            self.halo.fill(*disc_mesh(p + d * radius * 0.8, cam, radius * halo_scale, tcol, alpha_center=0.85 * halo, falloff=2.2, rings=8))
+            V, F, Cc, A = disc_mesh(p + d * radius * 0.8, cam, radius * halo_scale, tcol, alpha_center=0.85 * halo, falloff=2.2, rings=8)
+            if "halo" in tbl:
+                V = lift_along_rays(V, cam, tbl["halo"])
+            if Hero.probe is not None:                       # clearance pass: how far must each vertex of the visible part of the halo come forward
+                vis = A > 0.03 * halo
+                fr = np.zeros(len(V))
+                fr[vis] = clear_fraction(V[vis], cam, Hero.probe(cam, V[vis]))
+                self.need["halo"] = smooth_lift(fr, 48)
+            self.halo.fill(V, F, Cc, A)
         else:
             self.halo.hide()
         if ring > 0.004:
-            self.ring.fill(*ring_mesh(p - d * radius * ring_lift, cam, radius * ring_scale, ring_w if ring_w else radius * 0.12, lin(H_COLOR), alpha=ring))
+            V, F, Cc, A = ring_mesh(p - d * radius * ring_lift, cam, radius * ring_scale, ring_w if ring_w else radius * 0.12, lin(H_COLOR), alpha=ring)
+            if "ring" in tbl:
+                V = lift_along_rays(V, cam, np.tile(tbl["ring"], 3))
+            if Hero.probe is not None:
+                fr = clear_fraction(V, cam, Hero.probe(cam, V))
+                self.need["ring"] = smooth_lift(fr.reshape(3, 64).max(axis=0), 64, passes=3)          # one value per angle, shared by the three radii of the ring
+            self.ring.fill(V, F, Cc, A)
         else:
             self.ring.hide()
 
@@ -676,7 +720,8 @@ class Loops:
         self.paths = paths
         self.layers = {k: Layer(f"loop_{k}", strength=strength) for k in paths}
 
-    def update(self, cam, lens, active, frac=None, px=5.0, dim=0.25, lift=0.012, alpha=1.0):
+    def update(self, cam, lens, active, frac=None, px=5.0, dim=0.25, lift=0.012, alpha=1.0, mix=1.0):
+        """mix: 0 = every loop lit as the active one (the reveal), 1 = the others dimmed (alpha `dim`, weaker emission); in between, a smooth transition."""
         frac = frac or {}
         for k, P in self.paths.items():
             f = frac.get(k, 1.0)
@@ -692,8 +737,8 @@ class Loops:
             d = np.linalg.norm(Q - np.asarray(cam, float), axis=1)
             rad = 0.5 * (px[k] if isinstance(px, dict) else px) * d * (SENSOR_H / 2.0 / lens) / (FRAME_H / 2.0)
             on = (k == active) or active is None
-            a = alpha if on else dim
-            self.layers[k].mat.node_tree.nodes["Emission"].inputs["Strength"].default_value = 5.0 if on else 2.4
+            a = alpha if on else alpha * (1.0 - mix) + dim * mix
+            self.layers[k].mat.node_tree.nodes["Emission"].inputs["Strength"].default_value = 5.0 if on else 5.0 * (1.0 - mix) + 2.4 * mix
             vd = np.asarray(cam, float) - Q
             vd /= np.linalg.norm(vd, axis=1, keepdims=True)
             Q = Q + vd * (d * lift)[:, None]       # drawn slightly toward the camera so buried pipes and walls never hide the loop
