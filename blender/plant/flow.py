@@ -33,7 +33,7 @@ ZONE_R = {
 # Inner radius (m) of the fluid volume per segment (0 where the segment is an equipment without a crowd volume)
 ZONE_RAD = {
     "m1": {"core": 0.0, "upper_plenum": 0.0, "outlet_nozzle": 0.37, "hot_leg": 0.37, "sg_inlet_plenum": 0.9, "sg_tubes": 0.12},      # v4 (spec 8b): the crowd follows the hero into the plenum and the U-tube (the tube is drawn as a symbolic 12 cm stream: the real 15 mm tube is thinner than the hero)
-    "m2": {"sg_bundle": 1.3, "sg_separators": 1.8, "sg_dryers": 1.9, "sg_steam_outlet": 0.5, "main_steam_line": 0.38, "steam_valves": 0.38,
+    "m2": {"sg_bundle": 1.3, "sg_separators": 2.1, "sg_dryers": 2.1, "sg_steam_outlet": 0.5, "main_steam_line": 0.38, "steam_valves": 0.38,
            "hp_turbine": 0.0, "crossunder": 0.7, "msr": 0.0, "crossover": 1.1, "lp_turbine": 0.0, "condenser_shell": 1.6},
     "m3": {"condenser_tube": 0.0, "cw_outlet_box": 1.0, "cw_return_pipe": 1.0, "tower_riser": 0.9, "tower_distribution": 0.7, "tower_spray": 0.0,
            "tower_fill": 0.0, "tower_air": 0.0, "plume": 0.0},
@@ -137,16 +137,16 @@ _STRAIGHT = {}
 
 def sg_straight(track):
     """Film v4 (spec 6): the hero's own track in the steam generator is a 4-turn helix in its separator, then a zigzag in the dryers. The crowd must not replay it
-    (one twisted rope from the deck to the nozzle): over the separators and the dryers its axis is the vertical line through the middle of the helix, blended
-    in and out over a short length of the track. Returns a function (C, tg, s) -> (C, tg), or None for a track without separators."""
+    (one twisted rope from the deck to the nozzle): over the separators and the dryers its axis is the vertical line of the shell axis, blended in and out over a
+    short length of the track, and (fix round) it spreads over the whole width of the shell there (see track_crowd). Returns a function (C, tg, s) -> (C, tg, w),
+    w = weight 0..1 of the separator and dryer zone, or None for a track without separators."""
     names = [sg["name"] for sg in track.segments]
     if "sg_separators" not in names:
         return None
     key = id(track)
     if key not in _STRAIGHT:
         i0, i1 = names.index("sg_separators"), names.index("sg_dryers")
-        m = (track.segidx == i0) | (track.segidx == i1)
-        cxy = track.xyz[m][:, :2].mean(axis=0)
+        cxy = np.array(SG_AXIS_XY, float)                     # the vertical axis of the shell (the hero's helix is off axis, in one separator), moved a little toward the side of the hero
         s_a = float(track.s_at(track.segments[i0]["t_enter_s"]))
         s_b = float(track.s_at(track.segments[i1]["t_exit_s"]))
 
@@ -155,9 +155,12 @@ def sg_straight(track):
             C2 = C.copy()
             C2[:, :2] = C[:, :2] * (1.0 - w)[:, None] + cxy[None, :] * w[:, None]
             t2 = tg * (1.0 - w)[:, None] + np.array([0.0, 0.0, 1.0])[None, :] * w[:, None]
-            return C2, t2 / np.maximum(np.linalg.norm(t2, axis=1, keepdims=True), 1e-12)
+            return C2, t2 / np.maximum(np.linalg.norm(t2, axis=1, keepdims=True), 1e-12), w
         _STRAIGHT[key] = fix
     return _STRAIGHT[key]
+
+
+SG_AXIS_XY = (11.30, 0.0)          # data/geometry.json steam_generator.axis_x = 11.01, axis_y = 0, shifted 0.3 m to the right on screen: the cut face of the shell is seen under 27 deg, the crowd then reads centred in it
 
 
 def track_crowd(par, n, track, sim, sref, w_tau, rad_fn, R_h, cam, hero_pos, a_mean, ph_jig, t_video, crowd_scale=0.8, half_disc=True, win=None, straight=None):
@@ -184,8 +187,9 @@ def track_crowd(par, n, track, sim, sref, w_tau, rad_fn, R_h, cam, hero_pos, a_m
     tg = interp_xyz(track, np.clip(tau + d, 0.0, track.t_end)) - interp_xyz(track, np.clip(tau - d, 0.0, track.t_end))
     tg /= np.maximum(np.linalg.norm(tg, axis=1, keepdims=True), 1e-12)
     s = np.interp(tau, track.t, track.s)
+    sgw = None
     if straight is not None:
-        C, tg = straight(C, tg, s)
+        C, tg, sgw = straight(C, tg, s)
     v = np.asarray(hero_pos, float) - np.asarray(cam, float)
     v /= np.linalg.norm(v)
     # the half disc facing away from the camera is fixed at the hero (view direction projected on the cross-section there) and carried along the track
@@ -207,6 +211,13 @@ def track_crowd(par, n, track, sim, sref, w_tau, rad_fn, R_h, cam, hero_pos, a_m
     r = r_max * np.sqrt(par.rho[idx]) * np.clip(rf, 0.0, 1.0 / 0.93 * 0.93)
     r = np.minimum(r, r_max)
     off = r[:, None] * (np.cos(phi)[:, None] * e1 + np.sin(phi)[:, None] * e2)
+    if sgw is not None and np.any(sgw > 0.0):
+        # fix round (spec 6): over the separators and the dryers the molecules spread evenly over the whole width of the shell (across the screen) in a shallow slice
+        # behind the cut plane, not along the hero's line; the width follows the radius table, so the crowd converges toward the outlet nozzle after the dryers
+        lat = np.clip(par.phi[idx] / (0.5 * math.pi) + 0.5 * dphi, -1.0, 1.0)
+        dep = 0.06 + 0.22 * par.rho[idx]
+        off_sg = (lat * r_max)[:, None] * e2 + (dep * r_max)[:, None] * e1
+        off = off * (1.0 - sgw)[:, None] + off_sg * sgw[:, None]
     jg = jiggle(par.jph[idx], ph_jig, amp)
     # the jiggle may move the molecule, but never beyond the margin that was reserved for it
     P = C + off + jg

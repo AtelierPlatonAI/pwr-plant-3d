@@ -128,6 +128,7 @@ class FilmFX:
         self.col = FX.fx_collection()
         self.heroes = {n: FX.Hero(n) for n in ("m1", "m2", "m3")}
         self.crowd = FlowCrowd("track")
+        self.crowd_sg = FlowCrowd("track_sg", n_max=1500)       # fix round: the crowd of the steam generator (separators, dryers) is twice as dense, the shell is wide
         self.hero_jph = {n: np.random.default_rng(40 + i).uniform(0, 2 * math.pi, (1, 3, 3)) for i, n in enumerate(("m1", "m2", "m3"))}
         self.loops = None
         self.ghost = ghost_material()
@@ -470,7 +471,10 @@ class FilmFX:
         elif fx.get("fillfilm"):
             self.fill_scene.frame(rec, fx, cam, hero_pos, sim, ag, R, m["vis"])
         elif fx.get("dens", 1.0) > 0:
-            self.crowd.update(tr, sim, fx["sref"], fx["wt"], R, fx.get("dens", 1.0), hero_pos, cam, ag, rec["t"], lambda ss_: self.rad_at_s(hero, ss_), fade=m["vis"], win=fx.get("win"))
+            cw = self.crowd_sg if fx.get("pipe") == "sg" else self.crowd
+            (self.crowd if cw is self.crowd_sg else self.crowd_sg).ob.hide_render = True
+            cw.update(tr, sim, fx["sref"], fx["wt"], R, fx.get("dens", 1.0), hero_pos, cam, ag, rec["t"], lambda ss_: self.rad_at_s(hero, ss_), fade=m["vis"], win=fx.get("win"))
+            self.crowd.last = cw.last
         if fx.get("liquid") and fx.get("pipe") == "sg":
             self.sg_water(rec, fx, cam)
 
