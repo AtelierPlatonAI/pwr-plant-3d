@@ -1,0 +1,422 @@
+{
+  "version": 1,
+  "circuits": {
+    "primary": {
+      "name": "Primary circuit",
+      "color": "#F08A4B"
+    },
+    "secondary": {
+      "name": "Secondary circuit",
+      "color": "#E9C46A"
+    },
+    "cooling": {
+      "name": "Cooling circuit",
+      "color": "#5BC0C8"
+    },
+    "site": {
+      "name": "Buildings and grid",
+      "color": "#9AA7B6"
+    }
+  },
+  "equipment": [
+    {
+      "id": "reactor_vessel",
+      "name": "Reactor vessel and core",
+      "circuit": "primary",
+      "blurb": "Fuel rods heat the primary water as it flows up through the core; the water leaves the vessel hot and goes round the loop.",
+      "numbers": [
+        {
+          "value": "1,253 °C",
+          "label": "pellet centre, average"
+        },
+        {
+          "value": "339 °C",
+          "label": "cladding outer surface"
+        },
+        {
+          "value": "51,000",
+          "label": "fuel rods"
+        },
+        {
+          "value": "1.1 × 10²⁰",
+          "label": "fissions per second"
+        }
+      ],
+      "source": "Wolf Creek USAR ch. 5; fuel rod 1D model"
+    },
+    {
+      "id": "steam_generators",
+      "name": "Steam generators",
+      "circuit": "primary",
+      "blurb": "Hot primary water flows inside the tubes and boils the secondary water outside them, making the steam for the turbines.",
+      "numbers": [
+        {
+          "value": "502 kg/s",
+          "label": "steam per steam generator"
+        },
+        {
+          "value": "283 °C",
+          "label": "secondary water boils at"
+        },
+        {
+          "value": "5,626 tubes",
+          "label": "tubes"
+        }
+      ],
+      "source": "Wolf Creek USAR ch. 10; secondary 1D model; geometry"
+    },
+    {
+      "id": "reactor_coolant_pumps",
+      "name": "Reactor coolant pumps",
+      "circuit": "primary",
+      "blurb": "Pumps push the primary water around its loop, through the reactor vessel and the steam generator.",
+      "numbers": [
+        {
+          "value": "4,243 kg/s",
+          "label": "primary water per loop"
+        },
+        {
+          "value": "1,185 rpm",
+          "label": "pump speed"
+        },
+        {
+          "value": "19 MW",
+          "label": "pump heat put into the water"
+        }
+      ],
+      "source": "Wolf Creek USAR ch. 5; primary 1D model"
+    },
+    {
+      "id": "pressurizer",
+      "name": "Pressurizer",
+      "circuit": "primary",
+      "blurb": "Keeps the primary water under pressure, so it stays liquid at the outlet temperature of the core.",
+      "numbers": [
+        {
+          "value": "155 bar",
+          "label": "primary pressure"
+        },
+        {
+          "value": "344 m³",
+          "label": "primary water in the loops"
+        }
+      ],
+      "source": "Wolf Creek USAR ch. 5; primary 1D model"
+    },
+    {
+      "id": "primary_piping",
+      "name": "Primary loops",
+      "circuit": "primary",
+      "blurb": "Pipes of each loop carry the primary water between the reactor vessel and its steam generator.",
+      "numbers": [
+        {
+          "value": "291 °C",
+          "label": "cold leg"
+        },
+        {
+          "value": "327 °C",
+          "label": "hot leg"
+        },
+        {
+          "value": "10 s",
+          "label": "time for one loop"
+        }
+      ],
+      "source": "Wolf Creek USAR ch. 5; primary 1D model"
+    },
+    {
+      "id": "main_steam_lines",
+      "name": "Main steam lines",
+      "circuit": "secondary",
+      "blurb": "Steam leaves each steam generator through a steam line, with isolation valves, and flows to the turbines.",
+      "numbers": [
+        {
+          "value": "46 m/s",
+          "label": "steam speed in the main steam line"
+        },
+        {
+          "value": "66 bar",
+          "label": "steam pressure at the turbine inlet"
+        },
+        {
+          "value": "4 lines",
+          "label": "main steam lines"
+        }
+      ],
+      "source": "Wolf Creek USAR ch. 10; secondary 1D model"
+    },
+    {
+      "id": "hp_turbine",
+      "name": "High-pressure turbine",
+      "circuit": "secondary",
+      "blurb": "Steam expands through the stages of the high-pressure turbine, and the shaft turns from the force on the blades.",
+      "numbers": [
+        {
+          "value": "0.062 s",
+          "label": "time for the steam to cross it"
+        },
+        {
+          "value": "459 MW",
+          "label": "power on the shaft"
+        },
+        {
+          "value": "9 stages",
+          "label": "stages per flow"
+        }
+      ],
+      "source": "Wolf Creek USAR ch. 10; secondary 1D model"
+    },
+    {
+      "id": "moisture_separator_reheaters",
+      "name": "Moisture separator reheaters",
+      "circuit": "secondary",
+      "blurb": "Removes the water droplets from the steam leaving the high-pressure turbine, and reheats it.",
+      "numbers": [
+        {
+          "value": "4 units",
+          "label": "units"
+        },
+        {
+          "value": "255 °C",
+          "label": "steam temperature after reheating"
+        },
+        {
+          "value": "2.4 s",
+          "label": "time the steam stays in them"
+        }
+      ],
+      "source": "Wolf Creek USAR ch. 10; secondary 1D model"
+    },
+    {
+      "id": "lp_turbines",
+      "name": "Low-pressure turbines",
+      "circuit": "secondary",
+      "blurb": "Low-pressure turbines take the reheated steam, expand it further and turn the same shaft.",
+      "numbers": [
+        {
+          "value": "0.088 s",
+          "label": "time for the steam to cross them"
+        },
+        {
+          "value": "851 MW",
+          "label": "power on the shaft"
+        },
+        {
+          "value": "7 stages",
+          "label": "stages per flow"
+        }
+      ],
+      "source": "Wolf Creek USAR ch. 10; secondary 1D model"
+    },
+    {
+      "id": "generator",
+      "name": "Generator",
+      "circuit": "secondary",
+      "blurb": "The shaft turns the generator rotor inside a magnetic field, which makes the electricity sent to the grid.",
+      "numbers": [
+        {
+          "value": "1,255 MW",
+          "label": "electric output, gross"
+        },
+        {
+          "value": "35.2 %",
+          "label": "efficiency, gross"
+        },
+        {
+          "value": "1,409 MVA",
+          "label": "generator rating"
+        }
+      ],
+      "source": "Wolf Creek USAR ch. 10; secondary 1D model"
+    },
+    {
+      "id": "condenser",
+      "name": "Condenser",
+      "circuit": "secondary",
+      "blurb": "Steam gives its heat to the circulating water in tube bundles and turns back into liquid water.",
+      "numbers": [
+        {
+          "value": "0.088 bar",
+          "label": "steam pressure"
+        },
+        {
+          "value": "43 °C",
+          "label": "steam temperature"
+        },
+        {
+          "value": "3 shells",
+          "label": "shells"
+        },
+        {
+          "value": "2,327 MW",
+          "label": "heat given to the water"
+        }
+      ],
+      "source": "Wolf Creek USAR ch. 10; secondary 1D model"
+    },
+    {
+      "id": "feedwater",
+      "name": "Feedwater train",
+      "circuit": "secondary",
+      "blurb": "Pumps and heaters send the condensed water back to the steam generators, heated on the way.",
+      "numbers": [
+        {
+          "value": "230 °C",
+          "label": "feedwater temperature"
+        },
+        {
+          "value": "2 pumps",
+          "label": "feedwater pumps"
+        },
+        {
+          "value": "5,560 rpm",
+          "label": "pump speed"
+        }
+      ],
+      "source": "Wolf Creek USAR ch. 10; secondary 1D model"
+    },
+    {
+      "id": "circulating_water",
+      "name": "Circulating water pipes",
+      "circuit": "cooling",
+      "blurb": "Pipes carry cold water from the cooling tower to the condenser and warm water back, most of them buried.",
+      "numbers": [
+        {
+          "value": "33.4 m³/s",
+          "label": "cooling water flow"
+        },
+        {
+          "value": "26.7 °C",
+          "label": "cold water"
+        },
+        {
+          "value": "43.4 °C",
+          "label": "warm water, after the condenser"
+        }
+      ],
+      "source": "Callaway FSAR ch. 10; tertiary 1D model"
+    },
+    {
+      "id": "pumphouse",
+      "name": "Circulating water pump house",
+      "circuit": "cooling",
+      "blurb": "The pumps that push the circulating water through the condenser and up to the cooling tower are in this building.",
+      "numbers": [
+        {
+          "value": "4 pumps",
+          "label": "circulating water pumps"
+        },
+        {
+          "value": "48.7 m",
+          "label": "pump head"
+        },
+        {
+          "value": "18.0 MW",
+          "label": "pump power"
+        }
+      ],
+      "source": "Callaway FSAR ch. 10; tertiary 1D model; layout estimate"
+    },
+    {
+      "id": "cooling_tower",
+      "name": "Cooling tower",
+      "circuit": "cooling",
+      "blurb": "Warm water falls through the fill, and part of it evaporates into the air that rises through the tower.",
+      "numbers": [
+        {
+          "value": "2.2 %",
+          "label": "of the water evaporates per pass"
+        },
+        {
+          "value": "32 t/s",
+          "label": "air through the tower"
+        },
+        {
+          "value": "5.9 m/s",
+          "label": "air speed at the exit"
+        },
+        {
+          "value": "about 640 m",
+          "label": "visible plume, about"
+        }
+      ],
+      "source": "Callaway FSAR ch. 10; tertiary 1D model; cooling tower CFD"
+    },
+    {
+      "id": "containment",
+      "name": "Containment building",
+      "circuit": "site",
+      "blurb": "Concrete shell with a steel liner around the reactor, the steam generators and the primary loops.",
+      "numbers": [
+        {
+          "value": "21.3 m",
+          "label": "inner radius, estimate"
+        },
+        {
+          "value": "1.22 m",
+          "label": "concrete wall, estimate"
+        },
+        {
+          "value": "70,000 m³",
+          "label": "free volume, estimate"
+        }
+      ],
+      "source": "Wolf Creek USAR ch. 3 (to verify); layout estimate"
+    },
+    {
+      "id": "turbine_hall",
+      "name": "Turbine hall",
+      "circuit": "site",
+      "blurb": "Houses the turbines, the generator and the operating floor, next to the containment.",
+      "numbers": [
+        {
+          "value": "120 m",
+          "label": "long, along the shaft, estimate"
+        },
+        {
+          "value": "48 m",
+          "label": "wide, estimate"
+        },
+        {
+          "value": "38 m",
+          "label": "high above grade, estimate"
+        }
+      ],
+      "source": "Layout estimate (integrator), not from a plot plan"
+    },
+    {
+      "id": "auxiliary_buildings",
+      "name": "Auxiliary, control, fuel and diesel buildings",
+      "circuit": "site",
+      "blurb": "Support buildings: auxiliary systems, control room, fuel handling and the diesel generators.",
+      "numbers": [
+        {
+          "value": "4 buildings",
+          "label": "buildings"
+        },
+        {
+          "value": "30 m",
+          "label": "tallest, estimate"
+        }
+      ],
+      "source": "Layout estimate (integrator), simple boxes"
+    },
+    {
+      "id": "switchyard",
+      "name": "Switchyard and grid lines",
+      "circuit": "site",
+      "blurb": "Transformers and switchyard that connect the plant to the high-voltage lines of the grid.",
+      "numbers": [
+        {
+          "value": "1,200 MW",
+          "label": "net output, estimate"
+        },
+        {
+          "value": "1,268 MW",
+          "label": "turbine rating"
+        }
+      ],
+      "source": "Wolf Creek USAR ch. 10; layout estimate"
+    }
+  ]
+}
