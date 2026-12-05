@@ -216,7 +216,7 @@ def main():
           "The weight sum is analytic and covers every frame (the dips stay at 0.52, never black).", ""] + buf.getvalue().strip().splitlines() + [""]
     L += ["## Render estimate (full resolution, not launched)", "",
           f"{tot['new']} frames to render of {V.N_FRAMES} (rest: {tot['same']} kept, {tot['moved']} renamed with the verification above). v3 chunks of 100 frames took 1.3 to 19 s per frame and instance "
-          "(mean 6.7 s, 64 samples, 2160 x 2700); the liquid and cutaway shots are in the upper half. With 2 instances: about 2.5 h. `out/video/raw/` stays untouched until the go; "
+          "(mean 6.7 s, 64 samples, 2160 x 2700); the liquid and cutaway shots are in the upper half. With 2 instances: about 2.5 h (up to 3 h: the secondary generator shots with the packed steam-generator crowd took 9 to 16 s per frame at 25 to 50 % in the review renders). `out/video/raw/` stays untouched until the go; "
           "the frames replaced at the real render go to `out/video/raw_replaced_v4/` (nothing is replaced yet). Per frame list: `out/video/v4_frames.json` ([class, v3 index]).", "",
           "## Known defects", "",
           "- Condenser (fix round): the tube ends are symbolic 24 cm tubes (the real ones are 25.4 mm, 10 000 per bank), 8 m deep cylinders cut by the cut plane (the real tubes run the 14 m of the shell). The film is a translucent shell around every tube, thicker on the top rows; the steam molecules land on the top row (they shrink into the film over their last 35 cm) and the drops are liquid tinted molecules.",
