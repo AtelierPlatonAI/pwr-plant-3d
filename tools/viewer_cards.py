@@ -117,7 +117,7 @@ EQUIPMENT = [
                  "and goes round the loop.",
         "source": "Wolf Creek USAR ch. 5; fuel rod 1D model",
         "numbers": [
-            num("pellet centre, average", [("fuel", "headline.pellet_centerline_avg_c")],
+            num("pellet center, average", [("fuel", "headline.pellet_centerline_avg_c")],
                 lambda t: fmt(t) + " °C", "1,253 °C"),
             num("cladding outer surface", [("fuel", "headline.clad_outer_avg_c")],
                 lambda t: fmt(t) + " °C", "339 °C"),
@@ -293,14 +293,14 @@ EQUIPMENT = [
                 lambda a: sig2(a / 1000.0) + " t/s", "32 t/s"),
             num("air speed at the exit", [("const", "CFD_EXIT_SPEED_MS")], lambda v: fmt(v, 1) + " m/s",
                 "5.9 m/s"),
-            num("visible plume, about", [("const", "CFD_PLUME_EXTENT_M")],
+            num("visible plume length", [("const", "CFD_PLUME_EXTENT_M")],
                 lambda d: "about " + sig2(d) + " m", "about 640 m"),
         ],
     },
     {
         "id": "containment", "name": "Containment building", "circuit": "site",
         "blurb": "Concrete shell with a steel liner around the reactor, the steam generators and the primary loops.",
-        "source": "Wolf Creek USAR ch. 3 (to verify); layout estimate",
+        "source": "Estimates for a four-loop PWR containment (Callaway FSAR 1.2.5 for its type)",
         "numbers": [
             num("inner radius, estimate", [("plant", "containment.inner_radius")], lambda r: fmt(r, 1) + " m"),
             num("concrete wall, estimate", [("plant", "containment.wall_thickness")],
@@ -336,8 +336,10 @@ EQUIPMENT = [
         "blurb": "Transformers and switchyard that connect the plant to the high-voltage lines of the grid.",
         "source": "Wolf Creek USAR ch. 10; layout estimate",
         "numbers": [
-            num("net output, estimate", [("plant", "turbine.net_power")], lambda p: fmt(p / 1e6) + " MW"),
-            num("turbine rating", [("plant", "turbine.gross_power")], lambda p: fmt(p / 1e6) + " MW"),
+            num("sent to the grid, estimate", [("plant", "turbine.net_power")], lambda p: fmt(p / 1e6) + " MW"),
+            num("used by the plant itself, estimate",
+                [("sec", "headline.gross_power_mw"), ("plant", "turbine.net_power")],
+                lambda g, n: fmt(g - n / 1e6) + " MW"),
         ],
     },
 ]

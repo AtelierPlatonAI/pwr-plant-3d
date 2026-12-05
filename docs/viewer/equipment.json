@@ -27,7 +27,7 @@
       "numbers": [
         {
           "value": "1,253 °C",
-          "label": "pellet centre, average"
+          "label": "pellet center, average"
         },
         {
           "value": "339 °C",
@@ -337,7 +337,7 @@
         },
         {
           "value": "about 640 m",
-          "label": "visible plume, about"
+          "label": "visible plume length"
         }
       ],
       "source": "Callaway FSAR ch. 10; tertiary 1D model; cooling tower CFD"
@@ -361,7 +361,7 @@
           "label": "free volume, estimate"
         }
       ],
-      "source": "Wolf Creek USAR ch. 3 (to verify); layout estimate"
+      "source": "Estimates for a four-loop PWR containment (Callaway FSAR 1.2.5 for its type)"
     },
     {
       "id": "turbine_hall",
@@ -409,11 +409,11 @@
       "numbers": [
         {
           "value": "1,200 MW",
-          "label": "net output, estimate"
+          "label": "sent to the grid, estimate"
         },
         {
-          "value": "1,268 MW",
-          "label": "turbine rating"
+          "value": "55 MW",
+          "label": "used by the plant itself, estimate"
         }
       ],
       "source": "Wolf Creek USAR ch. 10; layout estimate"
