@@ -33,6 +33,8 @@ header p { color: var(--grey); margin: 0; max-width: 62ch; }
 .hero { display: grid; grid-template-columns: minmax(0, 440px) minmax(0, 1fr); gap: 40px; margin-top: 32px; align-items: start; }
 video { width: 100%; height: auto; aspect-ratio: 4 / 5; display: block; border-radius: 12px; background: #000; border: 1px solid var(--line); }
 .cards { display: grid; gap: 14px; }
+.explore { display: block; margin-top: 12px; padding: 12px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; font-weight: 600; text-decoration: none; }
+.explore:hover { border-color: var(--dim); }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
 .card h2 { font-size: 15px; font-weight: 600; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
 .card h2 i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
@@ -61,7 +63,10 @@ footer a { color: var(--grey); }
   </header>
 
   <div class="hero">
-    <video src="plant-1080x1350.mp4" poster="thumbnail.jpg" controls playsinline preload="metadata" width="1080" height="1350"></video>
+    <div class="film">
+      <video src="plant-1080x1350.mp4" poster="thumbnail.jpg" controls playsinline preload="metadata" width="1080" height="1350"></video>
+      <a class="explore" href="viewer/">Explore the plant in 3D &rarr;</a>
+    </div>
 
     <div class="cards">
       <div class="card">
