@@ -118,6 +118,9 @@ async function main() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.setClearColor(BG);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoftShadowMap was removed in r18x, PCF is soft there
+  renderer.shadowMap.autoUpdate = false; // the scene is static: shadows are redrawn on demand only
 
   setProgress(0, 0);
   const cardsPromise = loadCards();
@@ -191,6 +194,12 @@ class Viewer {
     scene.add(new THREE.HemisphereLight(0xcfdcec, 0x3a3631, 1.1));
     const sun = (this.sun = new THREE.DirectionalLight(0xffefd9, 2.4));
     scene.add(sun, sun.target);
+    sun.castShadow = true;
+    const narrow = window.innerWidth < 720 || (window.devicePixelRatio || 1) < 1.5;
+    sun.shadow.mapSize.set(narrow ? 2048 : 4096, narrow ? 2048 : 4096);
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.35;
+    sun.shadow.radius = 2;
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -213,6 +222,12 @@ class Viewer {
       } else if (ud.ctx) {
         this.ctxRoots.push(obj);
         if (ud.ctx === 'ground') this.pushBack(obj); // the ground lies under apron and roads: avoid z-fighting
+        const flat = ['ground', 'apron', 'roads', 'tracks', 'aviation_lights'].includes(ud.ctx);
+        obj.traverse((o) => {
+          if (!o.isMesh) return;
+          o.receiveShadow = true;
+          o.castShadow = !flat;
+        });
       } else {
         for (const child of obj.children) visit(child);
         return;
@@ -258,6 +273,10 @@ class Viewer {
       if (!o.isMesh) return;
       this.meshEq.set(o, { id, shell: isShell, root: obj });
       eq.meshes.push(o);
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      o.userData.castBase = !mats.some((m) => m.transparent); // glass does not cast a shadow
+      o.castShadow = o.userData.castBase;
+      o.receiveShadow = true;
       const swap = (m) => {
         let clone = eq.cloneByMat.get(m);
         if (!clone) {
@@ -322,11 +341,24 @@ class Viewer {
     const target = box.getCenter(new THREE.Vector3());
     target.y = Math.max(box.min.y, 0) + size.y * 0.25;
 
+    // corners of each building's own box (tighter than the corners of their union)
     const corners = [];
-    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) corners.push(new THREE.Vector3(x, y, z));
+    for (const eq of this.eqs.values()) {
+      if (!FIT_IDS.includes(eq.id)) continue;
+      for (const part of eq.parts) {
+        const b = new THREE.Box3().setFromObject(part);
+        if (b.isEmpty()) continue;
+        for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) corners.push(new THREE.Vector3(x, y, z));
+      }
+    }
+    if (!corners.length) {
+      for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) corners.push(new THREE.Vector3(x, y, z));
+    }
     const cam = this.camera.clone();
     cam.clearViewOffset();
-    const margin = 0.9; // keep a free band around the plant
+    cam.near = 0.1;
+    cam.far = 1e6;
+    const margin = this.camera.aspect < 0.8 ? 0.95 : 0.9; // keep a free band around the plant
 
     const fitDistance = (dir) => {
       let lo = 1;
@@ -347,7 +379,7 @@ class Viewer {
       return hi;
     };
 
-    const elevation = THREE.MathUtils.degToRad(30);
+    const elevation = THREE.MathUtils.degToRad(this.camera.aspect < 0.8 ? 42 : 30);
     const candidates = [];
     for (let k = -6; k <= 6; k++) {
       const az = THREE.MathUtils.degToRad(HOME_AZIMUTH + k * 15);
@@ -368,11 +400,54 @@ class Viewer {
     this.camera.position.copy(home.position);
     this.camera.lookAt(home.target);
     this.homeDist = home.dist;
+    this.homeTarget = home.target;
+    this.scene.fog = new THREE.Fog(BG, 1, 2);
 
-    // Fog hides the far edge of the ground; light follows the site size.
-    this.scene.fog = new THREE.Fog(BG, home.dist * 1.5, home.dist * 4.2);
-    this.sun.position.copy(this.siteCenter).add(new THREE.Vector3(r * 0.9, r * 1.4, r * 0.5));
-    this.sun.target.position.copy(this.siteCenter);
+    this.fitLight();
+    this.updateDepth();
+  }
+
+  // Static shadow camera fitted to the main buildings (containment to tower).
+  fitLight() {
+    const sun = this.sun;
+    const box = this.fitBox;
+    const center = box.getCenter(new THREE.Vector3());
+    const radius = box.getSize(new THREE.Vector3()).length() / 2;
+    const dir = new THREE.Vector3(0.9, 1.4, 0.5).normalize();
+    sun.position.copy(center).addScaledVector(dir, radius * 2);
+    sun.target.position.copy(center);
+    sun.updateMatrixWorld(true);
+    sun.target.updateMatrixWorld(true);
+    const cam = sun.shadow.camera;
+    cam.position.copy(sun.position);
+    cam.lookAt(center);
+    cam.updateMatrixWorld(true);
+    const lightBox = new THREE.Box3();
+    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+      lightBox.expandByPoint(new THREE.Vector3(x, y, z).applyMatrix4(cam.matrixWorldInverse));
+    }
+    cam.left = lightBox.min.x - 5;
+    cam.right = lightBox.max.x + 5;
+    cam.bottom = lightBox.min.y - 5;
+    cam.top = lightBox.max.y + 5;
+    cam.near = Math.max(0.5, -lightBox.max.z - 20);
+    cam.far = -lightBox.min.z + 20;
+    cam.updateProjectionMatrix();
+  }
+
+  // Fog and clipping planes follow the camera distance: the far ground fades into the background and the depth
+  // buffer keeps its precision against z-fighting.
+  updateDepth() {
+    const d = this.camera.position.distanceTo(this.controls ? this.controls.target : this.homeTarget);
+    this.scene.fog.near = d * 1.2;
+    this.scene.fog.far = d * 3.0;
+    const near = Math.max(0.5, d * 0.02);
+    const far = d * 8;
+    if (Math.abs(near - this.camera.near) > near * 0.02 || Math.abs(far - this.camera.far) > far * 0.02) {
+      this.camera.near = near;
+      this.camera.far = far;
+      this.camera.updateProjectionMatrix();
+    }
   }
 
   buildControls() {
@@ -395,6 +470,7 @@ class Viewer {
     );
     c.addEventListener('start', () => {
       this.anim = null; // the user takes over
+      this.setHover(null);
       this.requestRender(true);
     });
     c.addEventListener('change', () => this.requestRender());
@@ -436,6 +512,7 @@ class Viewer {
     }
 
     if (this.dirty) {
+      this.updateDepth();
       this.renderer.render(this.scene, this.camera);
       this.dirty = false;
       if (stats.firstRenderMs === null) this.onFirstRender();
@@ -537,6 +614,7 @@ class Viewer {
   }
 
   applyAll() {
+    this.renderer.shadowMap.needsUpdate = true;
     for (const eq of this.eqs.values()) this.applyEq(eq);
     this.refreshPickables();
     this.requestRender();
@@ -580,6 +658,7 @@ class Viewer {
       }
       if (m.transparent !== wasTransparent) m.needsUpdate = true; // the OPAQUE shader define changes
     }
+    for (const mesh of eq.meshes) mesh.castShadow = !ghost && mesh.userData.castBase;
   }
 
   refreshPickables() {
@@ -632,6 +711,7 @@ class Viewer {
 
   select(id) {
     const prev = this.state.selected;
+    this.setHover(null);
     if (prev === id) return;
     this.state.selected = id;
     for (const key of [prev, id]) {
@@ -735,13 +815,14 @@ class Viewer {
     c.addEventListener('pointerup', end);
     c.addEventListener('pointercancel', end);
     c.addEventListener('pointermove', (e) => {
-      if (e.pointerType !== 'mouse' || e.buttons !== 0) return;
+      if (e.pointerType !== 'mouse' || e.buttons !== 0 || this.anim) return;
       this.pointer.x = e.clientX;
       this.pointer.y = e.clientY;
       if (this.pointer.pending) return;
       this.pointer.pending = true;
       setTimeout(() => {
         this.pointer.pending = false;
+        if (this.anim || this.pointer.down) return;
         this.setHover(this.pick(this.pointer.x, this.pointer.y), this.pointer.x, this.pointer.y);
       }, 40);
     });
@@ -767,6 +848,7 @@ class Viewer {
   }
 
   start() {
+    this.renderer.shadowMap.needsUpdate = true;
     this.requestRender(true);
     window.viewer = this; // handy for debugging and tests
   }

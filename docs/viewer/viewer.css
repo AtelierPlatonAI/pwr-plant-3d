@@ -28,6 +28,12 @@ a:hover { text-decoration-color: var(--ink); }
 .intro p { margin: 0 0 8px; color: var(--grey); font-size: 14px; }
 .intro a { font-size: 14px; }
 
+.hint-touch { display: none; }
+@media (hover: none) {
+  .hint-mouse { display: none; }
+  .hint-touch { display: inline; }
+}
+
 /* bottom center: toolbar */
 .toolbar {
   position: fixed; bottom: var(--gap); left: calc((100% - var(--inset-right, 0px)) / 2); transform: translateX(-50%);
