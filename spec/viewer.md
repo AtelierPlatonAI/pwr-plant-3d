@@ -92,7 +92,7 @@ Every id of the table, in that order. 2 to 4 numbers per item, values preformatt
 taken from `data/plant.json` and the model outputs `out/*.json` (never typed by hand). They must agree with the film and the
 page: pellet center 1,253 °C, cladding 339 °C, 51,000 rods, 1.1 × 10²⁰ fissions/s, 155 bar, 291 to 327 °C, 10 s per loop,
 boiling at 283 °C, 502 kg/s of steam per SG, 46 m/s in the main steam line, HP 9 stages in 0.062 s and 459 MW on the shaft,
-LP 7 stages in 0.088 s and 851 MW, 1,255 MW gross, 35.2 %, condenser 0.087 bar and 43 °C (3 shells), 33.4 m³/s heated from
+LP 7 stages in 0.088 s and 851 MW, 1,255 MW gross, 35.2 %, condenser 0.088 bar and 43 °C (3 shells), 33.4 m³/s heated from
 26.7 to 43.4 °C, 2.2 % evaporates per pass, air 32 t/s, exit 5.9 m/s, plume about 640 m long.
 
 ## Page (W3)
