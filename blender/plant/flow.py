@@ -736,7 +736,7 @@ def cond_lane(p):
     return np.array([p[0] + w * (c["x"] - p[0]), p[1] + w * (c["y"] - p[1]), p[2]])
 
 
-COND_SYM_OD = 0.15                  # symbolic tube outer diameter of the condenser close-up (m): the real tubes (25.4 mm, 10 000 per bank) are sub-pixel at this scale
+COND_SYM_OD = 0.24                  # symbolic tube outer diameter of the condenser close-up (m): the real tubes (25.4 mm, 10 000 per bank) are sub-pixel at this scale
 
 
 def condenser_lattice(od=None):

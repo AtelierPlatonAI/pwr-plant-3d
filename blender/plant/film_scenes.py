@@ -673,36 +673,25 @@ class ShaftCue:
         self.layer.fill(np.array(V, float), np.array(F, np.int32), np.array(C, float), np.array(A, float))
 
 
+COND_TUBE_LEN = 8.0          # m: depth of the symbolic tubes behind the cut plane (the real ones run the whole 14 m of the shell)
+COND_BORE = 0.7              # m: depth of the bore drawn dark before the cooling water disc
+
+
 class CondenserScene:
-    """Condenser cut-away (spec section 5): the cold cooling water inside every tube of the first shell (teal discs on the cut tube ends, instanced tubes
-    stay the real geometry), and the liquid water crowd collecting in the hotwell. The steam crowd coming down from the LP exhaust is the track crowd."""
+    """Condenser cut-away (spec sections 5, 7 and 8d, fix round): the tubes of the first shell are real 3D cylinders (symbolic 15 cm tubes, 8 m deep, cut by the
+    same plane as the shell: rings on the cut face, tubes running back in depth, the cooling water in the bore), a thin condensate film on their outer surface, the
+    steam molecules of the track crowd landing on the top row, drops falling, and the hotwell as the liquid medium (one blue, with its surface and a packed crowd
+    in a thin slice behind the cut face)."""
 
     def __init__(self, F):
         self.F = F
         c = FL.COND
-        col = F.col
         x, z = FL.condenser_lattice(FL.COND_SYM_OD)
-        self.build_tubes(x, z)
-        rng = np.random.default_rng(7)
-        # hotwell crowd (liquid water): blue noise in the water box
-        hw = c["width"] / 2
-        self.Rc = 0.25 * FL.CROWD_SCALE
-        z_lo, z_hi = c["hotwell_z"] + 0.15, c["hotwell_z"] + 0.1 + c["hotwell_h"]
-        lo = np.array([c["xc"] - hw + 0.6, c["ycut"] + 0.5, z_lo + 0.25])
-        hi = np.array([c["xc"] + hw - 0.6, c["ycut"] + 6.0, z_hi - 0.25])
-        pts = []
-        for _ in range(4000):
-            q = lo + (hi - lo) * rng.random(3)
-            if all(np.sum((q - p) ** 2) > (3.0 * self.Rc) ** 2 for p in pts):
-                pts.append(q)
-            if len(pts) >= 260:
-                break
-        self.P0 = np.array(pts)
-        self.hw_rank = rng.random(len(pts))
-        self.par = FL.Particles(len(pts), 17)
-        self.hw_ob = FX.new_object("crowd_hotwell", FX.fx_collection(), FX.molecule_material("h2o_crowd_hotwell", emit=0.55, rough=0.55))
-        # film v4 (spec 8d): the steam reaches the top tube of its column and condenses ON it; the condensate drops fall from the bottom of the banks to the hotwell
         self.tx, self.tz = x, z
+        self.build_tubes(x, z)
+        self.build_film(x, z)
+        self.build_hotwell()
+        # drops: condensate falling from the bottom of the banks to the hotwell (liquid tinted molecules)
         self.drops = FX.new_object("crowd_cond_drops", FX.fx_collection(), FX.molecule_material("h2o_crowd_cond_drops", emit=0.55, rough=0.55))
         self.film = FX.new_object("crowd_cond_film", FX.fx_collection(), FX.molecule_material("h2o_crowd_cond_film", emit=0.55, rough=0.55))
         nd = 60
@@ -714,13 +703,15 @@ class CondenserScene:
         self.d_par = FL.Particles(nd, 61)
         self.f_par = FL.Particles(80, 62)
 
-    def build_tubes(self, x, z, m=14, length=1.6, depth=0.12):
-        """Symbolic tube ends of the first shell (the real 25 mm tubes are sub-pixel here): short steel tubes seen end-on, cut at the cut plane, a dark rim,
-        a bore and the cold water inside (teal disc at the bottom of the bore, brighter in the middle). Static geometry, built once."""
+    # ------------------------------------------------------------------
+    def build_tubes(self, x, z, m=14):
+        """Symbolic tubes of the first shell (the real 25 mm tubes are sub-pixel here): 15 cm steel cylinders COND_TUBE_LEN deep behind the cut plane, a rim and a
+        bore on the cut face, and the cooling water (the one liquid blue) at the bottom of the bore. Static geometry, built once."""
         c = FL.COND
         F = self.F
+        length, depth = COND_TUBE_LEN, COND_BORE
         r_o = FL.COND_SYM_OD / 2
-        r_i = r_o - 0.006
+        r_i = r_o - 0.02
         y0 = c["ycut"]
         ang = np.linspace(0.0, 2.0 * np.pi, m, endpoint=False)
         cs, sn = np.cos(ang), np.sin(ang)
@@ -740,10 +731,10 @@ class CondenserScene:
         q = np.concatenate(quads)
         Fq = (base[:, :, None] + q[None, :, :]).reshape(-1, 4)
         Fs = np.concatenate([Fq[:, [0, 1, 2]], Fq[:, [0, 2, 3]]])
-        steel = FX.new_object("v3_cond_tubes", F.col, F.flat_material("v3_cond_tube_steel", (0.018, 0.02, 0.024), 0.0, 0.7))
+        steel = FX.new_object("v3_cond_tubes", F.col, F.flat_material("v4_cond_tube_steel", (0.075, 0.085, 0.10), 0.6, 0.38))
         FX.set_mesh(steel, Vs, Fs.astype(np.int32), {}, smooth=True)
         link_recv(F.A, steel)
-        # water disc: centre and ring (m + 1 vertices per tube)
+        # cooling water: centre and ring (m + 1 vertices per tube), the one liquid blue
         cen = np.stack([x, np.full(n, y0 + depth), z], axis=1)
         Vw = np.concatenate([cen[:, None, :], ring(r_i * 0.98, y0 + depth)], axis=1).reshape(-1, 3)
         basew = (np.arange(n) * (m + 1))[:, None]
@@ -751,29 +742,104 @@ class CondenserScene:
         Fw = (basew[:, :, None] + tri[None, :, :]).reshape(-1, 3)
         rng = np.random.default_rng(7)
         shade = 0.8 + 0.2 * rng.random(n)
-        teal = FX.lin("#19C3C3")
+        blue = np.array(LQ.LIQUID_RGB, float) * 1.6
         edge = np.r_[1.0, np.full(m, 0.6)]                              # bright centre, darker edge: a round, wet look
-        cols = teal[None, None, :] * shade[:, None, None] * edge[None, :, None]
+        cols = blue[None, None, :] * shade[:, None, None] * edge[None, :, None]
         self.water = FX.new_object("v3_cond_water", F.col, FX.emission_attr_material("v3_cond_water", 1.0))
         FX.set_mesh(self.water, Vw, Fw.astype(np.int32), {"col": (np.concatenate([cols.reshape(-1, 3), np.ones((n * (m + 1), 1))], axis=1), "FLOAT_COLOR")}, smooth=True)
         link_recv(F.A, self.water)
         self.steel = steel
 
+    def build_film(self, x, z, m=12):
+        """Condensate film: a thin translucent liquid shell around every tube (thicker on the top rows where the steam lands, see film_frame)."""
+        c = FL.COND
+        F = self.F
+        n = len(x)
+        r_f = FL.COND_SYM_OD / 2 + 0.022
+        y0 = c["ycut"] + 0.004
+        ang = np.linspace(0.0, 2.0 * np.pi, m, endpoint=False)
+        cs, sn = np.cos(ang), np.sin(ang)
+        ring = lambda y: np.stack([x[:, None] + r_f * cs[None, :], np.full((n, m), y), z[:, None] + r_f * sn[None, :]], axis=2)
+        V = np.concatenate([ring(y0), ring(y0 + COND_TUBE_LEN)], axis=1).reshape(-1, 3)
+        base = (np.arange(n) * 2 * m)[:, None]
+        j = np.arange(m)
+        jn = (j + 1) % m
+        q = np.stack([j, jn, m + jn, m + j], axis=1)
+        Fq = (base[:, :, None] + q[None, :, :]).reshape(-1, 4)
+        self.film_V = V
+        self.film_F = np.concatenate([Fq[:, [0, 1, 2]], Fq[:, [0, 2, 3]]]).astype(np.int32)
+        top = (z > z.max() - 0.35).astype(float)                           # the first rows: the steam lands here
+        up = 0.5 + 0.5 * np.maximum(sn, 0.0)                                # more film on the upper half of a tube
+        self.film_A0 = (np.tile(np.concatenate([up, up]), (n, 1)) * (0.45 + 0.55 * top)[:, None]).reshape(-1)
+        self.film_ob = FX.new_object("v4_cond_film_shell", F.col, LQ.face_material("v4_cond_film", 0.50, tint=tuple(np.array(LQ.LIQUID_RGB) * 1.3), strength=0.8))
+        self.film_ob.visible_glossy = False
+
+    def build_hotwell(self):
+        """The hotwell: liquid medium (one blue, drifting soft pattern), its cut face and its top surface, and a packed crowd of liquid molecules in a thin slice."""
+        c = FL.COND
+        F = self.F
+        hw = c["width"] / 2
+        self.hw = dict(x0=c["xc"] - hw + 0.05, x1=c["xc"] + hw - 0.05, y0=c["ycut"], y1=c["ycut"] + c["length"] - 0.3,
+                       z0=c["hotwell_z"] + 0.10, z1=c["hotwell_z"] + 0.10 + c["hotwell_h"])
+        self.liq = LQ.Liquid(F.A, "hotwell", sigma=0.45, emit=0.012, noise_scale=0.9, noise_amp=0.5, face_alpha=0.10, stretch=(1.0, 1.0, 0.5))
+        for ob in (self.liq.vol, self.liq.face, self.liq.bub):
+            link_recv(F.A, ob)
+        self.edge = FX.Layer("cond_water_edge", strength=3.0, col=F.col)
+        # packed liquid crowd: blue noise at about 3.9 radii, only in a thin slice behind the cut face
+        self.Rl = 0.10 * FL.CROWD_SCALE * 1.4
+        rng = np.random.default_rng(7)
+        h = self.hw
+        lo = np.array([h["x0"] + 0.3, c["ycut"] + 0.25, h["z0"] + 0.18])
+        hi = np.array([h["x1"] - 0.3, c["ycut"] + 1.05, h["z1"] - 0.22])
+        pts = FL.packed_points(rng, (lo, hi), FL.LIQ_PACK_BOIL * self.Rl, lambda q: np.ones(len(q), bool), None, n_try=30000, n_max=400)
+        self.P0 = pts
+        self.hw_rank = rng.random(len(pts))
+        self.par = FL.Particles(len(pts), 17)
+        self.hw_ob = FX.new_object("crowd_hotwell", FX.fx_collection(), FX.molecule_material("h2o_crowd_hotwell", emit=0.55, rough=0.55))
+
+    def hotwell_frame(self, rec, fx, cam, fade):
+        h = self.hw
+        lq = self.liq
+        eu, ev, ez = np.array([1.0, 0, 0]), np.array([0, 1.0, 0]), np.array([0, 0, 1.0])
+        org = np.array([h["x0"], h["y0"], h["z0"]])
+        Vv, Fv = LQ.box_mesh(org, eu, ev, ez, (0.0, h["x1"] - h["x0"]), (0.0002, h["y1"] - h["y0"]), (0.0, h["z1"] - h["z0"]))
+        lq.set_volume(Vv, Fv)
+        # cut face (front) and top surface in one mesh: vertex value 'a' sets the opacity (the surface is more visible than the face)
+        yf = h["y0"] + 0.00012
+        Vf = np.array([[h["x0"], yf, h["z0"]], [h["x1"], yf, h["z0"]], [h["x1"], yf, h["z1"]], [h["x0"], yf, h["z1"]],
+                       [h["x0"], h["y0"], h["z1"]], [h["x1"], h["y0"], h["z1"]], [h["x1"], h["y1"], h["z1"]], [h["x0"], h["y1"], h["z1"]]])
+        Ff = np.array([[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7]], np.int32)
+        lq.set_face(Vf, Ff, np.array([1, 1, 1, 1, 3.5, 3.5, 3.5, 3.5], float) * fade)
+        # the bright line of the water level on the cut face
+        e0, e1 = h["z1"] - 0.05, h["z1"] + 0.015
+        Ve = np.array([[h["x0"], yf + 0.0001, e0], [h["x1"], yf + 0.0001, e0], [h["x1"], yf + 0.0001, e1], [h["x0"], yf + 0.0001, e1]])
+        col = np.tile(np.r_[0.80, 0.92, 1.0, 1.0], (4, 1))
+        self.edge.fill(Ve, np.array([[0, 1, 2], [0, 2, 3]], np.int32), col, np.array([0.9, 0.9, 0.0, 0.0]) * fade)
+        ctr = np.array([0.5 * (h["x0"] + h["x1"]), 0.5 * (h["y0"] + h["y1"]), 0.5 * (h["z0"] + h["z1"])])
+        dist = float(np.linalg.norm(cam - ctr))
+        half = 0.5 * (h["y1"] - h["y0"]) + 6.0
+        LQ.set_volume_range(max(dist - half, 0.5), dist + half, samples=64)
+        lq.drift(np.array([0.0, 0.0, 0.0]))
+        # packed crowd: slow thermal jiggle, the hotwell fills while the steam condenses (all there when the camera settles on it)
+        par = self.par
+        n = len(self.P0)
+        a = 0.3
+        ph = 2.0 * math.pi * FL.agit_freq(a) * rec["t"]
+        P = self.P0 + FL.jiggle(par.jph[:n], ph, float(FL.agit_amp(a)) * 2.0 * self.Rl)
+        R = FX.rodrigues(par.axes[:n], par.ang0[:n] + par.spin[:n] * 0.9 * rec["t"] * FL.agit_tumble(a))
+        g = np.clip((float(fx.get("tt", 99.0)) - 0.6) / 1.2 * 1.5 - self.hw_rank * 0.5, 0.0, 1.0)
+        V, Fm, Cc = FX.molecule_mesh(P, self.Rl * par.size[:n] * fade * g, R, 0.5, subdiv=2, sides=8)
+        self.hw_ob.hide_render = False
+        FX.set_mesh(self.hw_ob, V, Fm, {"col": (Cc, "FLOAT_COLOR")})
+
     def frame(self, rec, fx, cam, fade=1.0):
         self.water.hide_render = False
         self.steel.hide_render = False
-        par = self.par
-        n = len(self.P0)
-        a = 0.35
-        ph = 2.0 * math.pi * FL.agit_freq(a) * rec["t"]
-        P = self.P0 + FL.jiggle(par.jph[:n], ph, float(FL.agit_amp(a)) * 2.0 * 0.25)
-        R = FX.rodrigues(par.axes[:n], par.ang0[:n] + par.spin[:n] * 0.9 * rec["t"] * FL.agit_tumble(a))
-        # the hotwell fills while the steam condenses: molecules appear one after the other from 1.6 s of the shot (v4: the camera settles on the hotwell
-        # at 3.9 s and it is complete by then)
-        g = np.clip((float(fx.get("tt", 99.0)) - 1.6) / 1.8 * 1.6 - self.hw_rank * 0.6, 0.0, 1.0)
-        V, Fm, Cc = FX.molecule_mesh(P, self.Rc * par.size[:n] * fade * g, R, 0.5, subdiv=2, sides=8)
-        self.hw_ob.hide_render = False
-        FX.set_mesh(self.hw_ob, V, Fm, {"col": (Cc, "FLOAT_COLOR")})
+        tt = float(fx.get("tt", 99.0))
+        on = float(FL.smoothstep((tt - 0.8) / 1.6))                      # the film builds up while the steam arrives at the tubes
+        FX.set_mesh(self.film_ob, self.film_V, self.film_F, {"a": (self.film_A0 * on * fade, "FLOAT")}, smooth=True)
+        self.film_ob.hide_render = on <= 0.004
+        self.hotwell_frame(rec, fx, cam, fade)
         self.drops_frame(rec, fx, fade)
 
     LIQ_TINT = np.array([0.55, 0.80, 1.0], np.float32)

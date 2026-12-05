@@ -207,9 +207,9 @@ SHOTS = [
         R(0.0, None, -88, 56.0, 105.0, 35, lead=3.0, gain=1.5, rk=0.06, off=(36.0, 0.0, 0.0)), R(4.8, None, -88, 58.0, 110.0, 35, gain=1.8, rk=0.06, off=(38.0, 0.0, 0.0))]),
     dict(name="condenser", gfade="full", dur=7.2, clock_w=lambda tt: 1.0 - 0.85 * smoothstep((tt - 2.1) / 1.3), scale="B", prof="inner", look=0.0, cut=True, hero="m2", sim=(S_COND0, S_H2 - 0.0008), hud=True,
          fx=dict(kind="crowd", hero="m2", dens=0.5, pipe="cond", world="cond", loop="secondary", cond=True, ghost=LP_INNER, hide=("condenser_tubes", "detail_condenser_tubes", "detail_tube_water", "detail_condensate_film", "detail_droplets")), rows=[
-        R(0.0, (89.8, 0.0, 0.0), -76, 5.0, 32.0, 35, gain=2.4, rk=0.12), R(1.0, (89.8, 0.0, 0.0), -76, 5.0, 31.0, 35, gain=2.4, rk=0.12),
-        R(2.2, (89.8, 0.0, -3.5), -76, 5.5, 34.0, 35, gain=2.5, rk=0.12), R(3.9, (89.8, 0.0, COND_Z1), -76, 6.0, COND_D1, 35, gain=2.5, rk=0.12),
-        R(7.2, (89.8, 0.0, COND_Z1 - 0.3), -76, 6.0, COND_D1 + 0.5, 35, gain=2.5, rk=0.12)]),
+        R(0.0, (89.8, 0.0, 0.0), -70, 8.0, 32.0, 35, gain=2.4, rk=0.12), R(1.0, (89.8, 0.0, 0.0), -70, 8.0, 31.0, 35, gain=2.4, rk=0.12),
+        R(2.2, (89.8, 0.0, -3.5), -70, 8.0, 34.0, 35, gain=2.5, rk=0.12), R(3.9, (89.8, 0.0, COND_Z1), -70, 9.0, COND_D1, 35, gain=2.5, rk=0.12),
+        R(7.2, (89.8, 0.0, COND_Z1 - 0.3), -70, 9.0, COND_D1 + 0.5, 35, gain=2.5, rk=0.12)]),
     dict(name="relay2", dur=7.0, scale="C", prof="relay2", look=0.0, cut=True, hero="m2", sim=(S_H2 - 0.0008, S_H2), hud=True, handbuilt=True,
          fx=dict(kind="relay", which=2, liquid=True), rows=flow_rows(2, 7.0, -14.0, -10.0, RELAY2_EL, 0.105, 62, w_t=-0.0065, gain=0.8, rk=0.07)),
     dict(name="wide3", dur=4.2, scale="A", prof="all", look=1.0, cut=True, hero="m3", sim=(0.0, 0.0), fx=dict(kind="loops", active="cooling"), rows=[
