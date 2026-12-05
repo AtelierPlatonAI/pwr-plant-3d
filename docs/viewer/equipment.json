@@ -59,8 +59,8 @@
           "label": "secondary water boils at"
         },
         {
-          "value": "5,626 tubes",
-          "label": "tubes"
+          "value": "5,626",
+          "label": "U-tubes in each steam generator"
         }
       ],
       "source": "Wolf Creek USAR ch. 10; secondary 1D model; geometry"
@@ -139,8 +139,8 @@
           "label": "steam pressure at the turbine inlet"
         },
         {
-          "value": "4 lines",
-          "label": "main steam lines"
+          "value": "4",
+          "label": "main steam lines, one per steam generator"
         }
       ],
       "source": "Wolf Creek USAR ch. 10; secondary 1D model"
@@ -160,8 +160,8 @@
           "label": "power on the shaft"
         },
         {
-          "value": "9 stages",
-          "label": "stages per flow"
+          "value": "9",
+          "label": "stages on each side of the double flow"
         }
       ],
       "source": "Wolf Creek USAR ch. 10; secondary 1D model"
@@ -173,8 +173,8 @@
       "blurb": "Removes the water droplets from the steam leaving the high-pressure turbine, and reheats it.",
       "numbers": [
         {
-          "value": "4 units",
-          "label": "units"
+          "value": "4",
+          "label": "moisture separator reheaters"
         },
         {
           "value": "255 °C",
@@ -202,8 +202,8 @@
           "label": "power on the shaft"
         },
         {
-          "value": "7 stages",
-          "label": "stages per flow"
+          "value": "7",
+          "label": "stages on each side of the double flow"
         }
       ],
       "source": "Wolf Creek USAR ch. 10; secondary 1D model"
@@ -244,8 +244,8 @@
           "label": "steam temperature"
         },
         {
-          "value": "3 shells",
-          "label": "shells"
+          "value": "3",
+          "label": "condenser shells, one under each low-pressure turbine"
         },
         {
           "value": "2,327 MW",
@@ -265,7 +265,7 @@
           "label": "feedwater temperature"
         },
         {
-          "value": "2 pumps",
+          "value": "2",
           "label": "feedwater pumps"
         },
         {
@@ -303,7 +303,7 @@
       "blurb": "The pumps that push the circulating water through the condenser and up to the cooling tower are in this building.",
       "numbers": [
         {
-          "value": "4 pumps",
+          "value": "4",
           "label": "circulating water pumps"
         },
         {
@@ -391,8 +391,8 @@
       "blurb": "Support buildings: auxiliary systems, control room, fuel handling and the diesel generators.",
       "numbers": [
         {
-          "value": "4 buildings",
-          "label": "buildings"
+          "value": "4",
+          "label": "buildings: auxiliary, control, fuel, diesel"
         },
         {
           "value": "30 m",
