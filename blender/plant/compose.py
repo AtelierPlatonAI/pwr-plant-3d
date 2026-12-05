@@ -1151,6 +1151,9 @@ def draw_field_legend2(img, rec):
     put_text(img, lg["hi"], (x1, y + 24 * K), font(30), GREY, a, anchor="ra", shadow=0.6)
 
 
+DIP_LO = 0.25                  # dip crossfade: the previous scene (weight wa) is gone at xf = DIP_LO, the new one (wm) is gone until xf = 1 - DIP_LO
+
+
 def read_raw(f, raw_dir, alt=False):
     p = os.path.join(raw_dir, f"raw_{f:04d}{'_alt' if alt else ''}.png")
     im = Image.open(p).convert("RGB")
@@ -1167,8 +1170,10 @@ def compose_frame(f, raw_dir=RAW):
     if xf > 0.004 and os.path.exists(os.path.join(raw_dir, f"raw_{f:04d}_alt.png")):
         alt_im = read_raw(f, raw_dir, True)
         if rec.get("dip"):                      # dip through black: the previous scene fades out, then the new one fades in (no double exposure)
+            # v4 fix: the two weights used to be sm((xf - 0.5) * 2) and sm((0.5 - xf) * 2), both exactly 0 at xf = 0.5, so one frame was fully black (and its
+            # neighbours nearly). The two ramps now overlap: the dip stays at about half brightness, never black (check_crossfades() below).
             sm = lambda x: (lambda y: y * y * (3 - 2 * y))(min(max(x, 0.0), 1.0))
-            wa, wm = sm((xf - 0.5) * 2.0), sm((0.5 - xf) * 2.0)
+            wa, wm = sm((xf - DIP_LO) / (1.0 - DIP_LO)), sm((1.0 - DIP_LO - xf) / (1.0 - DIP_LO))
             im = Image.fromarray(np.clip(np.asarray(alt_im).astype(np.float32) * wa + np.asarray(im).astype(np.float32) * wm, 0, 255).astype(np.uint8))
         else:
             im = Image.blend(im, alt_im, xf)

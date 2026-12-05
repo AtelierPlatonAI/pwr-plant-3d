@@ -151,7 +151,11 @@ class FlowScene:
     def frame(self, rec, fx, cam):
         if fx.get("liquid") and self.which in (3, 4):
             return self.frame_liquid(rec, fx, cam)
-        self.liq_hide()
+        liq2 = bool(fx.get("liquid")) and self.which == 2          # film v4 (fix round): relay 2 with the liquid as a medium inside the tube
+        if liq2:
+            self.liq2_setup()
+        else:
+            self.liq_hide()
         F, which, lay = self.F, self.which, self.lay
         st = fx["st"]
         tt, fade = fx["tt"], st["fade"]
@@ -172,7 +176,13 @@ class FlowScene:
             bub = []
         self.snap = dict(sets=[], h_old=h_old_pos, h_new=h_new_pos)          # read by the checks (video_checks.py)
         # inside crowd (relays only)
-        if self.inside is not None:
+        if liq2:                                                     # cooling water inside the tube: packed liquid crowd (molecules almost touching), one flow
+            self.inside.ob.hide_render = True
+            P, dz, a_i = self.liq_in.world(lay, tt, v0, zc, zc0, cf, LQ_W, st["in_far"][0], st["in_near"][0], st["in_far"][1], R)
+            keep = FL.clear_line(P, cam, h_new_pos, R * 4.6) & (np.abs(dz) < LQ_W * 0.98)
+            self.liq_in.draw(P, keep, Rc, st["in_far"][2], fade)
+            self.snap["sets"].append(dict(name="inside", P=P, jg=self.liq_in.last_jg, keep=keep, hero="new"))
+        elif self.inside is not None:
             P, dz, a_i = self.inside.world(lay, tt, v0, zc, zc0, cf, W, st["in_far"][0], st["in_near"][0], st["in_far"][1], R)
             focus = h_old_pos if which == 1 else h_new_pos
             keep = FL.clear_line(P, cam, focus, R * 4.6) & (np.abs(dz) < W * 0.98)
@@ -211,9 +221,15 @@ class FlowScene:
             self.draw_hero(F.heroes["m2"], h_new_pos, st, "m_new", "T_new", cam, rec, fade, 0.9 * SMOOTH(tt / 0.4) * (1 - SMOOTH((tt - 2.0) / 0.6)))
         # wall section, lattice, tints, bubbles
         self.draw_wall(st, tt, zc, cam, fade)
-        self.draw_washes(st, zc, W, fade, tt)
+        self.draw_washes(st, zc, W, fade, tt, liquid=liq2)
         if which == 3:
             self.draw_bubbles(st, tt, cam, fade, bub)
+        if liq2:                                                     # the cut face of the cooling water: a translucent blue strip across the tube bore
+            orig = lay["base"] + lay["ax"] * zc
+            ri = lay["r_i"]
+            Vf = np.array([orig + lay["w"] * a_ + lay["ax"] * b_ + lay["n"] * 0.00012 for a_, b_ in ((-ri, -W), (ri, -W), (ri, W), (-ri, W))])
+            self.liq.set_face(Vf, np.array([[0, 1, 2], [0, 2, 3]], np.int32), np.full(4, fade))
+            self.bd_map.inputs["Location"].default_value = (0.0, -0.25 * v0 * tt, 0.0)
 
     # ------------------------------------------------------------------
     # Film v4, spec section 7: the boiling close-up with the liquid as a medium
@@ -230,6 +246,18 @@ class FlowScene:
             for c in (self.liq_in, self.liq_out):
                 c.ob.hide_render = True
             LQ.restore_volume_range()
+
+    def liq2_setup(self):
+        """Relay 2 (fix round): the same liquid look as the boiling close-up, but only inside the tube (the outside is steam: no medium, sparse molecules)."""
+        if getattr(self, "liq", None) is None:
+            self.liq_build()
+        for ob in self.obs:                               # the cut tube gets the liquid blue; the neighbours stay the dark ghosts of the steam space
+            ob.data.materials.clear()
+            for m_ in ([self.mat_liq_tube] if ob.name == f"v3_tube_{self.which}_0" else self.ghost_mats[ob.name]):
+                ob.data.materials.append(m_)
+        self.bd.hide_render = True
+        self.liq.bub.hide_render = True
+        self.liq_out.ob.hide_render = True
 
     def liq_build(self):
         A = self.F.A
@@ -486,13 +514,19 @@ class FlowScene:
         FX.set_mesh(self.lat, Vv, Ff, {"col": (Cc, "FLOAT_COLOR")})
 
     # ------------------------------------------------------------------
-    def draw_washes(self, st, zc, W, fade, tt):
-        """Region tints (8 to 12 % of the circuit colour) behind the molecules."""
+    def draw_washes(self, st, zc, W, fade, tt, liquid=False):
+        """Region tints (8 to 12 % of the circuit colour) behind the molecules. liquid (relay 2, fix round): no tint at all (the inside is the liquid medium,
+        the steam outside is clear), only the condensate film on the outer wall, in the one liquid blue."""
         lay = self.lay
         r_i, r_o, pitch = lay["r_i"], lay["r_o"], lay["pitch"]
         which = self.which
         z0, z1 = zc - 0.10, zc + 0.10
-        if which != 3:
+        if liquid:
+            self.wash["in"].hide()
+            self.wash["out"].hide()
+        if liquid:
+            pass
+        elif which != 3:
             inner = "primary" if which == 1 else "cooling"
             outer = "secondary" if which == 1 else "steam"
             segs = 24
@@ -509,11 +543,14 @@ class FlowScene:
             self.wash["in"].hide()
             outer = "secondary"
         wl, wh = (-0.95 * pitch, 1.9 * pitch) if which != 2 else (-1.9 * pitch, 0.95 * pitch)
-        V = [FL.lay_P(lay, w, 0.040, z) for z in (z0, z1) for w in (wl, wh)]
-        col = FX.lin(WASH_COLORS[outer])
-        self.wash["out"].fill(np.array(V), np.array([[0, 1, 3], [0, 3, 2]], np.int32), np.tile(np.r_[col, 1.0], (4, 1)), np.full(4, 0.10 * fade))
+        if not liquid:
+            V = [FL.lay_P(lay, w, 0.040, z) for z in (z0, z1) for w in (wl, wh)]
+            col = FX.lin(WASH_COLORS[outer])
+            self.wash["out"].fill(np.array(V), np.array([[0, 1, 3], [0, 3, 2]], np.int32), np.tile(np.r_[col, 1.0], (4, 1)), np.full(4, 0.10 * fade))
         if which == 2:        # the liquid film on the tube: a thin band along the outer wall, growing while the steam molecule lands
             gth = 0.0012 + 0.0016 * SMOOTH((tt - 1.6) / 2.0)
+            if liquid:
+                gth = 0.0008 + 0.0010 * SMOOTH((tt - 1.0) / 2.0)
             s = lay["side"]
             ang = np.linspace(0.0, math.pi, 24)
             V, Fc, A = [], [], []
@@ -530,6 +567,9 @@ class FlowScene:
                     Fc += [[a0, a1, b1], [a0, b1, b0]]
             colf = FX.lin("#BFE3F2")
             Av = np.array(A) * 0.20 * fade * SMOOTH((tt - 1.4) / 1.6)
+            if liquid:                      # the condensate: the liquid blue (same as every liquid of the film), more opaque, present from the start of the shot
+                colf = np.array(LQ.LIQUID_RGB, float) * 1.5
+                Av = np.array(A) * 0.65 * fade * (0.55 + 0.45 * SMOOTH((tt - 1.0) / 2.0))
             self.wash["film"].fill(np.array(V), np.array(Fc, np.int32), np.tile(np.r_[colf, 1.0], (len(V), 1)), Av)
         else:
             self.wash["film"].hide()

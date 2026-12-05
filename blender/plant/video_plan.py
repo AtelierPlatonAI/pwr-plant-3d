@@ -192,10 +192,10 @@ SHOTS = [
         R(0.0, W2_T, A_AZ + 0, 28.0, 340.0, A_LENS), R(3.6, W2_T, A_AZ + 3, 29.0, 300.0, A_LENS)]),
     dict(name="sec_b1", dur=5.4, scale="B", prof="inner", look=0.0, cut=True, hero="m2", sim=(0.0, S_STEAMLINE), hud=True,
          fx=dict(kind="crowd", hero="m2", dens=1.0, pipe="sg", liquid=True), rows=[
-        R(0.0, None, -100, 16.0, 26.0, 35, lead=1.0, gain=1.8, rk=0.07), R(5.4, None, -110, 18.0, 26.0, 35, lead=3.0, gain=1.8, rk=0.07)]),
-    dict(name="sec_b2", dur=7.2, scale="B", prof="inner", look=0.0, cut=False, hero="m2", sim=(S_STEAMLINE, S_HP0), hud=True,
+        R(0.0, None, -100, 16.0, 26.0, 35, lead=1.0, gain=1.8, rk=0.07), R(4.0, None, -109, 17.6, 26.0, 35, lead=3.0, gain=1.8, rk=0.07)]),     # fix round: the v3 framing (the SG large) holds for the whole caption on the separators and dryers (ends at 4.6 s), then one move to sec_b2
+    dict(name="sec_b2", dur=7.2, scale="B", prof="inner", look=0.0, cut=False, follow_join=True, hero="m2", sim=(S_STEAMLINE, S_HP0), hud=True,
          fx=dict(kind="crowd", hero="m2", dens=0.33, pipe="steam", world="hall", loop="secondary", ghost=("operating_deck",)), rows=[
-        R(0.0, None, -100, 36.0, 52.0, 35, lead=4.0, gain=1.8, rk=0.06), R(3.6, None, -90, 42.0, 58.0, 35, lead=4.0, gain=1.6, rk=0.06),
+        R(0.0, None, -106, 21.0, 34.0, 35, lead=4.0, gain=1.8, rk=0.06), R(5.2, None, -90, 42.0, 58.0, 35, lead=4.0, gain=1.6, rk=0.06),
         R(7.2, None, -92, 40.0, 56.0, 35, lead=3.0, gain=1.5, rk=0.06)]),
     dict(name="hp", dur=8.8, scale="C", prof="turb", look=0.0, cut=True, hero="m2", sim=(S_HP0, S_HP1), hud=True, fx=dict(kind="hp1d"), rows=[
         R(0.0, HP_VIEW, -90, 22.0, 10.4, 40, shift=0.05, gain=1.1, rk=0.2), R(8.8, HP_VIEW, -86, 22.0, 10.4, 40, shift=0.05, gain=1.1, rk=0.2)]),
@@ -211,7 +211,7 @@ SHOTS = [
         R(2.2, (89.8, 0.0, -3.5), -76, 5.5, 34.0, 35, gain=2.5, rk=0.12), R(3.9, (89.8, 0.0, COND_Z1), -76, 6.0, COND_D1, 35, gain=2.5, rk=0.12),
         R(7.2, (89.8, 0.0, COND_Z1 - 0.3), -76, 6.0, COND_D1 + 0.5, 35, gain=2.5, rk=0.12)]),
     dict(name="relay2", dur=7.0, scale="C", prof="relay2", look=0.0, cut=True, hero="m2", sim=(S_H2 - 0.0008, S_H2), hud=True, handbuilt=True,
-         fx=dict(kind="relay", which=2), rows=flow_rows(2, 7.0, -14.0, -10.0, RELAY2_EL, 0.105, 62, w_t=-0.0065, gain=0.8, rk=0.07)),
+         fx=dict(kind="relay", which=2, liquid=True), rows=flow_rows(2, 7.0, -14.0, -10.0, RELAY2_EL, 0.105, 62, w_t=-0.0065, gain=0.8, rk=0.07)),
     dict(name="wide3", dur=4.2, scale="A", prof="all", look=1.0, cut=True, hero="m3", sim=(0.0, 0.0), fx=dict(kind="loops", active="cooling"), rows=[
         R(0.0, AER, A_AZ + 0, 28.0, A_DIST, A_LENS), R(4.2, AER, A_AZ + 3, 29.0, A_DIST * 0.96, A_LENS)]),
     dict(name="cool_b1", dur=9.2, scale="B", prof="tower", look=0.3, cut=True, hero="m3", sim=(0.0, 161.0), hud=True, gfade="full",
@@ -390,7 +390,12 @@ def rate_of_video(name, t):
 FOLLOW_RANGES = []
 for _s in SHOTS:
     if _s.get("hero") and any(r["tgt"] is None for r in _s["rows"]):
-        FOLLOW_RANGES.append((_s["t0"], _s["t1"], _s["hero"]))
+        if _s.get("follow_join") and FOLLOW_RANGES and FOLLOW_RANGES[-1][2] == _s["hero"] and abs(FOLLOW_RANGES[-1][1] - _s["t0"]) < 1e-6:
+            # fix round (follow_join): a shot that continues the previous one without a cut shares its follow series (one smoothing, no jump of the aim point at the join:
+            # with one series per shot the camera jumped by 6 m in one frame at 76.6 s)
+            FOLLOW_RANGES[-1] = (FOLLOW_RANGES[-1][0], _s["t1"], _s["hero"])
+        else:
+            FOLLOW_RANGES.append((_s["t0"], _s["t1"], _s["hero"]))
 MOL_WINDOWS = [("m1", SHOT_BY_NAME["wide1"]["t0"] + 0.3, SHOT_BY_NAME["wide1"]["t1"] - 0.1, 0.3),          # v4: the beacon of the primary hero in wide1 (right after the reveal)
                ("m1", SHOT_BY_NAME["sub"]["t0"], SHOT_BY_NAME["relay1"]["t1"] - 0.2, 0.3),
                ("m2", SHOT_BY_NAME["relay1"]["t0"] + FL.FlowTimeline.HERO_BORN[0], SHOT_BY_NAME["relay2"]["t1"] - 0.2, 0.3),

@@ -2,7 +2,7 @@
 
     python3 review_v4.py list keys        frames of the keystills (comma separated)
     python3 review_v4.py list prev        frames of the motion previews
-    python3 review_v4.py stills RAW_DIR   compose the keystills (COMPOSE_W=1080) to out/video/review_v4/keystills/ and the contact sheets
+    python3 review_v4.py stills RAW_DIR [F1,F2,..]   compose the keystills (COMPOSE_W=1080) to out/video/review_v4/keystills/ and the contact sheets
     python3 review_v4.py previews RAW_DIR compose the previews (COMPOSE_W=540) to out/video/review_v4/preview_*.mp4 (overlay included)
 """
 import json
@@ -64,17 +64,22 @@ def sheets(group, frames, imgs, cols=6, tw=270, th=338):
         print("wrote", p, flush=True)
 
 
-def stills(raw):
+def stills(raw, only=None):
+    """only: set of frames to recompose; the other keystills are read back from the files of the previous run (fix rounds)."""
     import compose as C
     os.makedirs(os.path.join(OUT, "keystills"), exist_ok=True)
     os.makedirs(os.path.join(OUT, "sheets"), exist_ok=True)
     kf = key_frames()
     imgs = {}
     for f in sorted(kf):
+        p = os.path.join(OUT, "keystills", f"t{f / FPS:06.2f}_f{f:04d}.png")
+        if only is not None and f not in only and os.path.exists(p):
+            imgs[f] = Image.open(p).convert("RGB")
+            continue
         im = C.compose_frame(f, raw)
         im = im.resize((1080, 1350), Image.LANCZOS)
         imgs[f] = im
-        im.save(os.path.join(OUT, "keystills", f"t{f / FPS:06.2f}_f{f:04d}.png"))
+        im.save(p)
     for name, a, b, st in KEYS:
         fr = sorted({f for f, g in kf.items() if name in g})
         sheets(name, fr, imgs)
@@ -102,6 +107,6 @@ if __name__ == "__main__":
         else:
             print(",".join(str(f) for f in prev_frames()))
     elif cmd == "stills":
-        stills(sys.argv[2])
+        stills(sys.argv[2], {int(x) for x in sys.argv[3].split(",")} if len(sys.argv) > 3 else None)
     elif cmd == "previews":
         previews(sys.argv[2])
