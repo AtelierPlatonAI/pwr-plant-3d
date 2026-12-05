@@ -191,10 +191,10 @@ SHOTS = [
     dict(name="wide2", dur=3.6, scale="A", prof="all", look=1.0, cut=True, hero="m2", sim=(0.0, 0.0), fx=dict(kind="loops", active="secondary"), rows=[
         R(0.0, W2_T, A_AZ + 0, 28.0, 340.0, A_LENS), R(3.6, W2_T, A_AZ + 3, 29.0, 300.0, A_LENS)]),
     dict(name="sec_b1", dur=5.4, scale="B", prof="inner", look=0.0, cut=True, hero="m2", sim=(0.0, S_STEAMLINE), hud=True,
-         fx=dict(kind="crowd", hero="m2", dens=1.0, pipe="sg", liquid=True), rows=[
+         fx=dict(kind="crowd", hero="m2", dens=1.0, pipe="sg", liquid=True, ghost=("steam_line_loop1",)), rows=[
         R(0.0, None, -100, 16.0, 26.0, 35, lead=1.0, gain=1.8, rk=0.07), R(4.0, None, -109, 17.6, 26.0, 35, lead=3.0, gain=1.8, rk=0.07)]),     # fix round: the v3 framing (the SG large) holds for the whole caption on the separators and dryers (ends at 4.6 s), then one move to sec_b2
     dict(name="sec_b2", dur=7.2, scale="B", prof="inner", look=0.0, cut=False, follow_join=True, hero="m2", sim=(S_STEAMLINE, S_HP0), hud=True,
-         fx=dict(kind="crowd", hero="m2", dens=0.33, pipe="steam", world="hall", loop="secondary", ghost=("operating_deck",)), rows=[
+         fx=dict(kind="crowd", hero="m2", dens=0.33, pipe="steam", world="hall", loop="secondary", ghost=("operating_deck", "steam_line_loop1")), rows=[
         R(0.0, None, -106, 21.0, 34.0, 35, lead=4.0, gain=1.8, rk=0.06), R(5.2, None, -90, 42.0, 58.0, 35, lead=4.0, gain=1.6, rk=0.06),
         R(7.2, None, -92, 40.0, 56.0, 35, lead=3.0, gain=1.5, rk=0.06)]),
     dict(name="hp", dur=8.8, scale="C", prof="turb", look=0.0, cut=True, hero="m2", sim=(S_HP0, S_HP1), hud=True, fx=dict(kind="hp1d"), rows=[
@@ -1239,7 +1239,7 @@ def make_rec(f, seg, shot, clock, owners):
     if rec["fx"]["kind"] == "relay":
         fxr = rec["fx"]
         w_, st_ = fxr["which"], fxr["st"]
-        if rec["hud"] is not None:
+        if rec["hud"] is not None and w_ != 2:                 # relay 2: the HUD keeps the 1D value of m2 until the switch to m3 (below)
             new_ = w_ == 3 or (w_ == 4 and fxr["tt"] > FL.CHAIN_T1)
             rec["hud"]["temp"] = round(st_["T_new"] if new_ else st_["T_old"], 1)          # the HUD follows the molecule of the scene, not the 1D track at the hand-off
         if w_ == 2 and rec["hud"] is not None and (st_["tag_a"] > 0.004 or st_["born"] >= 0.35):
@@ -1249,14 +1249,15 @@ def make_rec(f, seg, shot, clock, owners):
             s3 = sim_of_video("m3", t)
             r3 = rate_of_video("m3", t)
             ck = ("slow motion", nice(r3)) if r3 >= 1.8 else (("sped up", nice(1.0 / r3)) if r3 <= 0.55 else None)
-            rec["hud"] = dict(circuit=HUD_NAMES["m3"], place=PLACE["m3"].get(tr3.seg_at(s3), ""), sim=round(s3, 4), temp=st_["T_new"],
+            rec["hud"] = dict(circuit=HUD_NAMES["m3"], place=PLACE["m3"].get(tr3.seg_at(s3), ""), sim=round(s3, 4), temp=round(float(tr3.temp_at(s3)), 2),
                               p=round(tr3.p_at(s3) / 1e5, 4), clock=list(ck) if ck else None, dec=1)
         if w_ in (1, 2, 4) and st_["tag_a"] > 0.004:
             lay_ = FL.flow_layout(w_, TR)
             newp = FL.hero_paths(lay_, w_, fxr["tt"], FL.ZC0, st_["v0"])[1]
             pr_ = project(pos, tgt, lens, shift, newp)
             if pr_ is not None:
-                rec["tag"] = dict(x=round((pr_[0] * 0.5 + 0.5) * W, 1), y=round((0.5 - pr_[1] * 0.5) * H, 1), T=st_["T_new"], a=round(st_["tag_a"], 4),
+                T_tag = round(float(TR["m3"].temp_at(sim_of_video("m3", t))), 2) if w_ == 2 else st_["T_new"]      # relay 2: the 1D value of m3, as in the HUD (fix round 3)
+                rec["tag"] = dict(x=round((pr_[0] * 0.5 + 0.5) * W, 1), y=round((0.5 - pr_[1] * 0.5) * H, 1), T=T_tag, a=round(st_["tag_a"], 4),
                                   dx=130, dy=-150)
     if shot["name"] in ("fill", "fill2"):
         # temperature tag of the hero on the film (then in the gap): the value follows the 1D track of m3

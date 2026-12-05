@@ -1461,7 +1461,7 @@ def main():
     if "--names" in ARGV:        # debug: --names substring: every object whose name contains it, with type and collections
         for ob in bpy.data.objects:
             if opt("--names") in ob.name:
-                print("NAME", ob.name, ob.type, [c.name for c in ob.users_collection], ob.hide_render, [m.type for m in ob.modifiers])
+                print("NAME", ob.name, ob.type, [c.name for c in ob.users_collection], ob.hide_render, [m.type for m in ob.modifiers], [m.name if m else None for m in ob.data.materials] if ob.type == "MESH" else "")
         return
     if "--dump-near" in ARGV:        # debug: mesh objects whose bounding box centre is in a box x0,x1,y0,y1,z0,z1
         x0, x1, y0, y1, z0, z1 = [float(v) for v in opt("--dump-near").split(",")]
@@ -1478,6 +1478,35 @@ def main():
         return
     if "--crowd-check" in ARGV:
         check_crowd(plan)
+        return
+    if "--pipe-center" in ARGV:          # debug: rays up/down/sideways from the track axis of m2 along the nozzle and the main steam line (distance to the pipe walls)
+        sc = ST["sc"]
+        set_frame(plan["frames"][2262])
+        mirror_viewport()
+        for nm in list(bpy.data.objects.keys()):
+            if nm.startswith(FX_PREFIX) or nm.startswith(IGNORE_PREFIX):
+                bpy.data.objects[nm].hide_viewport = True
+        bpy.context.view_layer.update()
+        dg = bpy.context.evaluated_depsgraph_get()
+        tr = TRACKS["m2"]
+        cr_ = ST["film"].crowd_sg.last
+        if cr_ is not None:
+            sgm = next(x for x in tr.segments if x["name"] == "main_steam_line")
+            sa, sb = tr.s_at(sgm["t_enter_s"]), tr.s_at(sgm["t_exit_s"])
+            sel = (cr_["s"] > sa + 2.0) & (cr_["s"] < sb)
+            dz_ = (cr_["P"] - cr_["C"])[sel]
+            print("CROWDZ", int(sel.sum()), "mean dz", round(float(dz_[:, 2].mean()), 3), "min", round(float(dz_[:, 2].min()), 3), "max", round(float(dz_[:, 2].max()), 3), "C z", round(float(cr_["C"][sel][:, 2].mean()), 3), "mol_r", round(float(cr_["mol_r"]), 3), "rl", round(float(cr_["rl"][sel].mean()), 3))
+        for nm in ("sg_steam_outlet", "main_steam_line"):
+            sg = next(x for x in tr.segments if x["name"] == nm)
+            for fr_ in (0.05, 0.2, 0.4, 0.6, 0.8, 0.95):
+                P = Vector(tr.pos(sg["t_enter_s"] + fr_ * (sg["t_exit_s"] - sg["t_enter_s"])))
+                t_ = Vector(tr.pos(min(sg["t_enter_s"] + fr_ * (sg["t_exit_s"] - sg["t_enter_s"]) + 0.01, tr.t_end))) - Vector(tr.pos(sg["t_enter_s"] + fr_ * (sg["t_exit_s"] - sg["t_enter_s"])))
+                t_.normalize()
+                res = []
+                for dv in (Vector((0, 0, 1)), Vector((0, 0, -1)), t_.cross(Vector((0, 0, 1))).normalized(), -t_.cross(Vector((0, 0, 1))).normalized()):
+                    ok, loc, nrm, ix, ob, mat = sc.ray_cast(dg, P, dv, distance=3.0)
+                    res.append((round((loc - P).length, 3), ob.name) if ok else None)
+                print("PIPEC", nm, fr_, [round(x, 2) for x in P], [round(x, 2) for x in t_], res)
         return
     if "--hero-clear" in ARGV:
         hero_clear_pass(plan)

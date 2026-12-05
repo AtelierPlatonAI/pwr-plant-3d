@@ -165,6 +165,23 @@ SG_NRM = np.array([-SG_ELL[1], SG_ELL[0], 0.0])
 SG_AXIS_XY = (11.01, 0.0)          # data/geometry.json steam_generator.axis_x = 11.01, axis_y = 0 (the crowd is centred on the shell axis, in the plane of the cut)
 
 
+def cut_side(tg):
+    """Unit vectors u (n, 3) pointing to the REMOVED half of loop 1 of the main steam line (lib3d.cut_frames with face_h = -ELL): horizontal runs lose the top half
+    (u = +z), vertical runs the half facing the camera (u = -ELL), blended by |tangent z| from 0.80 to 0.95."""
+    zz = np.array([0.0, 0.0, 1.0])
+    hh = -SG_ELL
+    u1 = zz[None, :] - tg * (tg @ zz)[:, None]
+    u2 = hh[None, :] - tg * (tg @ hh)[:, None]
+    n1 = np.linalg.norm(u1, axis=1, keepdims=True)
+    n2 = np.maximum(np.linalg.norm(u2, axis=1, keepdims=True), 1e-9)
+    wv = np.clip((np.abs(tg[:, 2]) - 0.80) / 0.15, 0.0, 1.0)
+    wv = wv * wv * (3.0 - 2.0 * wv)
+    wv = np.where(n1[:, 0] < 1e-6, 1.0, wv)
+    u = u1 / np.maximum(n1, 1e-9) * (1.0 - wv)[:, None] + u2 / n2 * wv[:, None]
+    u = u - tg * np.sum(u * tg, axis=1, keepdims=True)
+    return u / np.maximum(np.linalg.norm(u, axis=1, keepdims=True), 1e-9)
+
+
 def track_crowd(par, n, track, sim, sref, w_tau, rad_fn, R_h, cam, hero_pos, a_mean, ph_jig, t_video, crowd_scale=0.8, half_disc=True, win=None, straight=None):
     """World positions of the crowd of a track follow. Returns a dict with the molecule centres P (with jiggle), the axis points C, the
     arclength s, the inner radius rl, the centre offset from the axis, the molecule radius, and the indices kept.
@@ -203,19 +220,22 @@ def track_crowd(par, n, track, sim, sref, w_tau, rad_fn, R_h, cam, hero_pos, a_m
     e1 = eh[None, :] - (tg @ eh)[:, None] * tg
     nrm = np.linalg.norm(e1, axis=1, keepdims=True)
     e1 = np.where(nrm > 1e-4, e1 / np.maximum(nrm, 1e-9), np.cross(tg, [0, 0, 1.0]))
+    if half_disc and "sg_steam_outlet" in [sg["name"] for sg in track.segments]:
+        # fix round 3: loop 1 of the steam line is a HALF pipe (lib3d.cut_frames: horizontal runs lose the top half, vertical runs the half facing the camera, blended).
+        # The crowd lives in the KEPT half (opposite to u), so the molecules sit between the walls that exist: the trough below the axis in the horizontal run,
+        # the half behind the cut plane in the nozzle and the vertical stub.
+        zs = [sg for sg in track.segments if sg["name"] in ("sg_steam_outlet", "main_steam_line")]
+        zone = (s >= float(track.s_at(zs[0]["t_enter_s"]))) & (s <= float(track.s_at(zs[-1]["t_exit_s"])))
+        if np.any(zone):
+            u = cut_side(tg)
+            e1 = np.where(zone[:, None], -u, e1)
     e2 = np.cross(tg, e1)
     rl = rad_fn(s)
     amp = float(agit_amp(a_mean)) * 2.0 * R_c
     margin = H2O_EXT * R_c * 1.03 + amp
     r_max = np.maximum(np.minimum(0.93 * rl - margin, 0.79 * rl - 1.75 * amp), 0.0)      # molecule centre plus jiggle stay within 0.8 of the inner radius (R2)
     dphi, rf = wander(par, idx, t_video)
-    full = (not half_disc) * np.ones(n, bool)
-    if half_disc and "sg_steam_outlet" in [sg["name"] for sg in track.segments]:
-        # fix round 2: in the outlet nozzle and the main steam line the crowd fills the whole section (a ribbon centred on the axis), not the half disc behind it:
-        # the glass pipe is lit on its lower rim only, a crowd shifted to the far half reads as riding above the pipe
-        zs = [sg for sg in track.segments if sg["name"] in ("sg_steam_outlet", "main_steam_line")]
-        full = (s >= float(track.s_at(zs[0]["t_enter_s"]))) & (s <= float(track.s_at(zs[-1]["t_exit_s"])))
-    phi = par.phi[idx] * np.where(full, 2.0, 1.0) + dphi
+    phi = par.phi[idx] * (1.0 if half_disc else 2.0) + dphi
     r = r_max * np.sqrt(par.rho[idx]) * np.clip(rf, 0.0, 1.0 / 0.93 * 0.93)
     r = np.minimum(r, r_max)
     off = r[:, None] * (np.cos(phi)[:, None] * e1 + np.sin(phi)[:, None] * e2)

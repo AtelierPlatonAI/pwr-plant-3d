@@ -433,6 +433,35 @@ class FilmFX:
         # the heroes are small beacons in the wide shots
         self.draw_heroes(rec, cam, scale_k=0.0042, cap=False)
 
+    def pipe_cover(self, track, show):
+        """Fix round 3: loop 1 of the main steam line is built as a HALF pipe (lib3d.half_pipe, cut by cut_frames: horizontal runs lose the top half, vertical runs the half
+        facing the camera). Against the black sky only the lit lower half shows, and the molecules (0.2 m extent in a 0.32 m inner radius) read as riding on a white
+        band. This draws the missing half as a ghost (fresnel rim, transparent inside) from the nozzle to the entry of the turbine hall, so that the whole pipe outline
+        reads and the crowd sits between two walls."""
+        ob = getattr(self, "pipe_cover_ob", None)
+        if ob is None:
+            ob = FX.new_object("fx_pipe_cover", self.col, self.ghost)
+            seg = [sg for sg in track.segments if sg["name"] == "main_steam_line"][0]
+            s_a, s_b = track.s_at(seg["t_enter_s"]), track.s_at(seg["t_exit_s"])
+            ss = np.arange(s_a, s_b, 0.4)
+            P = np.array([track.pos_at_s(x) for x in ss])
+            T = np.array([track.pos_at_s(x + 0.05) - track.pos_at_s(max(x - 0.05, 0.0)) for x in ss])
+            T /= np.linalg.norm(T, axis=1, keepdims=True)
+            u = FL.cut_side(T)
+            v = np.cross(T, u)
+            r_o = 0.7112 / 2 + 0.04                                      # outer radius of loop 1 (data/plant.json main_steam.pipe_od + insulation)
+            phis = np.linspace(-0.5 * math.pi, 0.5 * math.pi, 17)
+            V = np.concatenate([P + r_o * (u * math.cos(f) + v * math.sin(f)) for f in phis]).reshape(len(phis), len(ss), 3).transpose(1, 0, 2).reshape(-1, 3)
+            nk = len(phis)
+            tri = []
+            for i in range(len(ss) - 1):
+                for k in range(nk - 1):
+                    a, b, c, d = i * nk + k, i * nk + k + 1, (i + 1) * nk + k + 1, (i + 1) * nk + k
+                    tri += [[a, b, c], [a, c, d]]
+            FX.set_mesh(ob, V, np.array(tri, np.int32))
+            self.pipe_cover_ob = ob
+        ob.hide_render = not show
+
     def k_crowd(self, rec, fx, cam):
         hero = fx["hero"]
         ms = [m for m in rec["mols"] if m["id"] == hero]
@@ -477,6 +506,8 @@ class FilmFX:
             self.crowd.last = cw.last
         if fx.get("liquid") and fx.get("pipe") == "sg":
             self.sg_water(rec, fx, cam)
+        if fx.get("pipe") in ("sg", "steam"):
+            self.pipe_cover(tr, True)
 
     # --- rod frame ----------------------------------------------------
     def rod_frame(self):
