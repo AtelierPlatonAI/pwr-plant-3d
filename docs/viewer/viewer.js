@@ -161,6 +161,7 @@ class Viewer {
 
     this.eqs = new Map(); // id -> { id, circuit, parts[], meshes[], materials[], key }
     this.shellRoots = [];
+    this.occluders = [];
     this.ctxRoots = [];
     this.meshEq = new WeakMap();
     this.baseMat = new WeakMap();
@@ -223,8 +224,10 @@ class Viewer {
         this.ctxRoots.push(obj);
         if (ud.ctx === 'ground') this.pushBack(obj); // the ground lies under apron and roads: avoid z-fighting
         const flat = ['ground', 'apron', 'roads', 'tracks', 'aviation_lights'].includes(ud.ctx);
+        const occludes = ['ground', 'apron', 'roads', 'tracks'].includes(ud.ctx);
         obj.traverse((o) => {
           if (!o.isMesh) return;
+          if (occludes) this.occluders.push(o);
           o.receiveShadow = true;
           o.castShadow = !flat;
         });
@@ -310,10 +313,29 @@ class Viewer {
     return this.cards.get(id)?.name || prettyName(id);
   }
 
+  // Ground level at the middle of the site, found with a ray cast down on the ground context.
+  findGrade() {
+    const meshes = [];
+    for (const root of this.ctxRoots) {
+      if (root.userData.ctx !== 'ground') continue;
+      root.traverse((o) => {
+        if (o.isMesh) meshes.push(o);
+      });
+    }
+    if (!meshes.length) return 0;
+    const box = new THREE.Box3();
+    for (const root of this.ctxRoots) if (root.userData.ctx === 'ground') box.expandByObject(root);
+    const centre = box.getCenter(new THREE.Vector3());
+    const ray = new THREE.Raycaster(new THREE.Vector3(centre.x, box.max.y + 100, centre.z), new THREE.Vector3(0, -1, 0));
+    const hit = ray.intersectObjects(meshes, false)[0];
+    return hit ? hit.point.y : box.max.y;
+  }
+
   // Bounds of the plant (without context) and of the main buildings, used for camera and clamps.
   measure() {
     const all = new THREE.Box3();
     const fit = new THREE.Box3();
+    this.grade = this.findGrade();
     for (const eq of this.eqs.values()) {
       for (const part of eq.parts) {
         const b = new THREE.Box3().setFromObject(part);
@@ -321,9 +343,17 @@ class Viewer {
         all.union(b);
         if (FIT_IDS.includes(eq.id)) fit.union(b);
       }
-      eq.box = new THREE.Box3();
+      // ease target: the meshes above grade only (buried conduits would pull it off the machine), else all of them
       const solid = eq.parts.filter((p) => !p.userData.shell);
-      for (const part of solid.length ? solid : eq.parts) eq.box.union(new THREE.Box3().setFromObject(part));
+      const meshBoxes = [];
+      for (const part of solid.length ? solid : eq.parts) {
+        part.traverse((o) => {
+          if (o.isMesh) meshBoxes.push(new THREE.Box3().setFromObject(o));
+        });
+      }
+      const above = meshBoxes.filter((b) => !b.isEmpty() && b.max.y > this.grade + 0.5);
+      eq.box = new THREE.Box3();
+      for (const b of above.length ? above : meshBoxes) if (!b.isEmpty()) eq.box.union(b);
     }
     if (all.isEmpty()) all.set(new THREE.Vector3(-300, 0, -300), new THREE.Vector3(300, 150, 300));
     this.allBox = all;
@@ -465,11 +495,16 @@ class Viewer {
 
     const pad = this.siteRadius * 0.25;
     this.targetBox = new THREE.Box3(
-      new THREE.Vector3(this.allBox.min.x - pad, Math.min(this.allBox.min.y, 0), this.allBox.min.z - pad),
+      new THREE.Vector3(this.allBox.min.x - pad, this.grade, this.allBox.min.z - pad),
       new THREE.Vector3(this.allBox.max.x + pad, this.allBox.max.y, this.allBox.max.z + pad),
     );
     c.addEventListener('start', () => {
-      this.anim = null; // the user takes over
+      if (this.anim) {
+        // the user takes over: the target ease stops where it is, the card offset jumps to its final value
+        this.view = { ...this.anim.toView };
+        this.applyViewOffset();
+        this.anim = null;
+      }
       this.setHover(null);
       this.requestRender(true);
     });
@@ -537,10 +572,14 @@ class Viewer {
     const t = this.controls.target;
     const before = t.clone();
     t.clamp(this.targetBox.min, this.targetBox.max);
-    if (!before.equals(t)) {
-      this.camera.position.add(t.clone().sub(before));
-      this.controls.update();
+    let moved = !before.equals(t);
+    if (moved) this.camera.position.add(t.clone().sub(before));
+    const minY = this.grade + 2; // the camera never goes under the ground
+    if (this.camera.position.y < minY) {
+      this.camera.position.y = minY;
+      moved = true;
     }
+    if (moved) this.controls.update();
   }
 
   // ---- camera moves
@@ -595,6 +634,7 @@ class Viewer {
     this.state.open = open;
     for (const root of this.shellRoots) root.visible = !open;
     $('btn-open').setAttribute('aria-pressed', String(open));
+    $('btn-open').textContent = open ? 'Close the buildings' : 'Open the buildings';
     this.applyAll();
   }
 
@@ -681,12 +721,10 @@ class Viewer {
     const rect = this.canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
-    const hits = this.raycaster.intersectObjects(this.pickables, false);
-    for (const hit of hits) {
-      const info = this.meshEq.get(hit.object);
-      if (info) return info.id;
-    }
-    return null;
+    // the ground, apron and roads hide what lies under them: the nearest hit decides
+    const hits = this.raycaster.intersectObjects(this.pickables.concat(this.occluders), false);
+    const info = hits.length ? this.meshEq.get(hits[0].object) : null;
+    return info ? info.id : null;
   }
 
   setHover(id, clientX, clientY) {
@@ -755,6 +793,7 @@ class Viewer {
     const card = $('card');
     card.classList.add('open');
     card.setAttribute('aria-hidden', 'false');
+    card.inert = false;
     $('card-close').tabIndex = 0;
     card.scrollTop = 0;
     this.layoutForCard(true);
@@ -763,7 +802,9 @@ class Viewer {
   closeCard() {
     const card = $('card');
     card.classList.remove('open');
+    if (card.contains(document.activeElement)) this.canvas.focus({ preventScroll: true });
     card.setAttribute('aria-hidden', 'true');
+    card.inert = true;
     $('card-close').tabIndex = -1;
     this.layoutForCard(false);
   }
@@ -815,6 +856,7 @@ class Viewer {
     c.addEventListener('pointerup', end);
     c.addEventListener('pointercancel', end);
     c.addEventListener('pointermove', (e) => {
+      this.pointer.inside = true;
       if (e.pointerType !== 'mouse' || e.buttons !== 0 || this.anim) return;
       this.pointer.x = e.clientX;
       this.pointer.y = e.clientY;
@@ -822,11 +864,14 @@ class Viewer {
       this.pointer.pending = true;
       setTimeout(() => {
         this.pointer.pending = false;
-        if (this.anim || this.pointer.down) return;
+        if (this.anim || this.pointer.down || !this.pointer.inside) return;
         this.setHover(this.pick(this.pointer.x, this.pointer.y), this.pointer.x, this.pointer.y);
       }, 40);
     });
-    c.addEventListener('pointerleave', () => this.setHover(null));
+    c.addEventListener('pointerleave', () => {
+      this.pointer.inside = false;
+      this.setHover(null);
+    });
     c.addEventListener('wheel', () => this.setHover(null), { passive: true });
 
     window.addEventListener('resize', () => this.onResize());
@@ -849,6 +894,7 @@ class Viewer {
 
   start() {
     this.renderer.shadowMap.needsUpdate = true;
+    this.onResize(); // the window may have changed size during the load
     this.requestRender(true);
     window.viewer = this; // handy for debugging and tests
   }
