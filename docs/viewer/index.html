@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0A0E14">
+<meta name="color-scheme" content="dark">
+<title>The plant in 3D</title>
+<meta name="description" content="An interactive 3D model of a whole pressurized water reactor plant. Turn it, open the buildings, highlight a circuit, click a machine for its key numbers.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="viewer.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three/build/three.module.js",
+    "three/addons/": "./vendor/three/examples/jsm/"
+  }
+}
+</script>
+<link rel="modulepreload" href="./vendor/three/build/three.module.js">
+<link rel="modulepreload" href="./vendor/three/build/three.core.js">
+<link rel="modulepreload" href="./viewer.js">
+</head>
+<body>
+<canvas id="scene" role="img" aria-label="Interactive 3D model of the plant. Use the buttons below to open the buildings or highlight a circuit."></canvas>
+
+<header class="intro panel">
+  <h1>The plant in 3D</h1>
+  <p>Drag to turn, scroll to zoom, click a machine</p>
+  <a href="../">&larr; Back to the film</a>
+</header>
+
+<div id="label" class="label" hidden></div>
+
+<nav class="toolbar panel" id="toolbar" aria-label="View controls" hidden>
+  <button type="button" id="btn-open" aria-pressed="false">Open the buildings</button>
+  <span class="sep" aria-hidden="true"></span>
+  <button type="button" class="chip" data-circuit="primary" aria-pressed="false"><i style="background:var(--primary)"></i>Primary</button>
+  <button type="button" class="chip" data-circuit="secondary" aria-pressed="false"><i style="background:var(--secondary)"></i>Secondary</button>
+  <button type="button" class="chip" data-circuit="cooling" aria-pressed="false"><i style="background:var(--cooling)"></i>Cooling</button>
+  <span class="sep" aria-hidden="true"></span>
+  <button type="button" id="btn-reset">Reset view</button>
+</nav>
+
+<aside id="card" class="card panel" aria-label="Equipment details" aria-hidden="true">
+  <button type="button" class="close" id="card-close" aria-label="Close the card" tabindex="-1">&times;</button>
+  <div class="kicker"><i id="card-dot"></i><span id="card-circuit"></span></div>
+  <h2 id="card-title"></h2>
+  <p class="blurb" id="card-blurb"></p>
+  <ul class="numbers" id="card-numbers"></ul>
+  <p class="source" id="card-source"></p>
+</aside>
+
+<div id="loading" class="loading" role="status" aria-live="polite">
+  <div class="loading-box panel">
+    <div class="loading-text" id="loading-text">Loading the plant</div>
+    <div class="bar" id="loading-bar"><span id="loading-fill"></span></div>
+  </div>
+</div>
+
+<div id="fatal" class="fatal" role="alert" hidden>
+  <div class="panel">
+    <h2>The 3D view is not available</h2>
+    <p id="fatal-text">This page needs WebGL, which your browser or device does not provide.</p>
+    <a href="../">&larr; Back to the film</a>
+  </div>
+</div>
+
+<script type="module" src="./viewer.js"></script>
+</body>
+</html>
