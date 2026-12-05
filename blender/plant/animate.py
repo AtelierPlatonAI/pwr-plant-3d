@@ -1261,6 +1261,44 @@ def check_crowd(plan):
     log("crowd check", tot)
 
 
+def crowd_ray_outside(rec, FFX):
+    """R2 by geometry (fix round 2): number of crowd molecules of the current frame whose extent leaves the pipe or vessel they travel in. The test of the radius
+    table (d <= 0.8 rl) cannot see a table that is wider than the real pipe (the main steam line crowd rode on the pipe at 0.38 m against 0.3175 m): a ray from
+    the axis point C through every molecule (pipes) must not hit a wall before the molecule and its extent. Returns (n tested, n outside)."""
+    import numpy as np
+    cr = FFX.crowd.last if rec["fx"].get("kind") == "crowd" else None
+    if rec["fx"].get("pipe") == "sg":
+        cr = FFX.crowd_sg.last
+    if cr is None or not len(cr["P"]):
+        return 0, 0
+    sc = ST["sc"]
+    hide = [ob for ob in bpy.data.objects if ob.name.startswith(FX_PREFIX) or ob.name.startswith(IGNORE_PREFIX)]
+    was = [ob.hide_viewport for ob in hide]
+    for ob in hide:
+        ob.hide_viewport = True
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    tr = TRACKS[rec["fx"]["hero"]]
+    idx = np.clip(np.searchsorted(tr.s, cr["s"]), 0, len(tr.s) - 1)
+    segname = [tr.segments[i]["name"] for i in tr.segidx[idx]]
+    d = np.linalg.norm(cr["P"] - cr["C"], axis=1)
+    n_t, n_bad = 0, 0
+    for k in range(len(d)):
+        if segname[k] not in PIPE_SEGMENTS or d[k] < 1e-6:
+            continue
+        n_t += 1
+        dirn = Vector(cr["P"][k] - cr["C"][k]).normalized()
+        ok, loc, nrm, ix, ob, mat = sc.ray_cast(dg, Vector(cr["C"][k]), dirn, distance=float(cr["rl"][k]) * 2.0 + 0.5)
+        hit_d = (loc - Vector(cr["C"][k])).length if ok else 1e9
+        if ok and 0.05 < hit_d < d[k] + cr["mol_r"] and ob.name.startswith(("steam_line", "steam_piping", "outlet_nozzle", "hot_leg", "sg_", "crossover", "crossunder")):
+            n_bad += 1
+            if "--verbose" in ARGV:
+                log("  r2 ray", rec["shot"], segname[k], ob.name, "d", round(float(d[k]), 3), "wall", round(float(hit_d), 3), "mol_r", round(float(cr["mol_r"]), 3), "rl", round(float(cr["rl"][k]), 3))
+    for ob, h in zip(hide, was):
+        ob.hide_viewport = h
+    return n_t, n_bad
+
+
 def check_v3(plan):
     """R1 and R2 per shot on a few frame pairs (writes out/video/v3_checks.json). Hand-built close-ups are measured on their stored crowd sets."""
     import numpy as np
@@ -1280,12 +1318,18 @@ def check_v3(plan):
             continue
         fs = sorted({int(v) for v in np.linspace(a + 10, b - 12, 14)})
         r1, r1b, n1, r2n, r2t, ncrowd = [], [], [], 0, 0, 0
+        ray_t, ray_b = 0, 0
         for f in fs:
             snaps = []
             for ff in (f, f + 1):
                 set_frame(fr[ff])
                 snaps.append(snapshot_v3(fr[ff], FFX))
             s0, s1 = snaps
+            if kind == "crowd":
+                set_frame(fr[f])
+                nt_, nb_ = crowd_ray_outside(fr[f], FFX)
+                ray_t += nt_
+                ray_b += nb_
             for key, d0 in s0.items():
                 d1 = s1.get(key)
                 if d1 is None or len(d0["idx"]) == 0:
@@ -1313,7 +1357,7 @@ def check_v3(plan):
                     log("  r2 set", sh["name"], f, key, d0["out"], "of", len(d0["idx"]))
         res[sh["name"]] = dict(kind=kind, frames=len(fs), r1_worst=(max(r1) if r1 else None), r1_median=(float(np.median(r1)) if r1 else None), r1_measured=len(r1),
                                r1_n=(int(np.min(n1)) if n1 else 0), r1_bend=len(r1b), r1_bend_worst=(max(r1b) if r1b else None),
-                               crowd=int(ncrowd), r2_out=int(r2n))
+                               crowd=int(ncrowd), r2_out=int(r2n), r2_ray=int(ray_b), r2_ray_tested=int(ray_t))
         log("v3 check", sh["name"], res[sh["name"]])
     p = os.path.join(ROOT, "out", "video", "v4_r1.json")
     old = json.load(open(p)) if os.path.exists(p) and only else {}

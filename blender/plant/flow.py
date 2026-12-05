@@ -33,7 +33,7 @@ ZONE_R = {
 # Inner radius (m) of the fluid volume per segment (0 where the segment is an equipment without a crowd volume)
 ZONE_RAD = {
     "m1": {"core": 0.0, "upper_plenum": 0.0, "outlet_nozzle": 0.37, "hot_leg": 0.37, "sg_inlet_plenum": 0.9, "sg_tubes": 0.12},      # v4 (spec 8b): the crowd follows the hero into the plenum and the U-tube (the tube is drawn as a symbolic 12 cm stream: the real 15 mm tube is thinner than the hero)
-    "m2": {"sg_bundle": 1.3, "sg_separators": 2.1, "sg_dryers": 2.1, "sg_steam_outlet": 0.5, "main_steam_line": 0.38, "steam_valves": 0.38,
+    "m2": {"sg_bundle": 1.3, "sg_separators": 2.1, "sg_dryers": 2.1, "sg_steam_outlet": 0.35, "main_steam_line": 0.317, "steam_valves": 0.317,
            "hp_turbine": 0.0, "crossunder": 0.7, "msr": 0.0, "crossover": 1.1, "lp_turbine": 0.0, "condenser_shell": 1.6},
     "m3": {"condenser_tube": 0.0, "cw_outlet_box": 1.0, "cw_return_pipe": 1.0, "tower_riser": 0.9, "tower_distribution": 0.7, "tower_spray": 0.0,
            "tower_fill": 0.0, "tower_air": 0.0, "plume": 0.0},
@@ -160,7 +160,9 @@ def sg_straight(track):
     return _STRAIGHT[key]
 
 
-SG_AXIS_XY = (11.30, 0.0)          # data/geometry.json steam_generator.axis_x = 11.01, axis_y = 0, shifted 0.3 m to the right on screen: the cut face of the shell is seen under 27 deg, the crowd then reads centred in it
+SG_ELL = np.array([math.cos(math.radians(45.0)), math.sin(math.radians(45.0)), 0.0])     # along the divider plate (build_loop.ELL), normal of the cut plane, pointing to the remaining half
+SG_NRM = np.array([-SG_ELL[1], SG_ELL[0], 0.0])
+SG_AXIS_XY = (11.01, 0.0)          # data/geometry.json steam_generator.axis_x = 11.01, axis_y = 0 (the crowd is centred on the shell axis, in the plane of the cut)
 
 
 def track_crowd(par, n, track, sim, sref, w_tau, rad_fn, R_h, cam, hero_pos, a_mean, ph_jig, t_video, crowd_scale=0.8, half_disc=True, win=None, straight=None):
@@ -207,16 +209,26 @@ def track_crowd(par, n, track, sim, sref, w_tau, rad_fn, R_h, cam, hero_pos, a_m
     margin = H2O_EXT * R_c * 1.03 + amp
     r_max = np.maximum(np.minimum(0.93 * rl - margin, 0.79 * rl - 1.75 * amp), 0.0)      # molecule centre plus jiggle stay within 0.8 of the inner radius (R2)
     dphi, rf = wander(par, idx, t_video)
-    phi = par.phi[idx] * (1.0 if half_disc else 2.0) + dphi
+    full = (not half_disc) * np.ones(n, bool)
+    if half_disc and "sg_steam_outlet" in [sg["name"] for sg in track.segments]:
+        # fix round 2: in the outlet nozzle and the main steam line the crowd fills the whole section (a ribbon centred on the axis), not the half disc behind it:
+        # the glass pipe is lit on its lower rim only, a crowd shifted to the far half reads as riding above the pipe
+        zs = [sg for sg in track.segments if sg["name"] in ("sg_steam_outlet", "main_steam_line")]
+        full = (s >= float(track.s_at(zs[0]["t_enter_s"]))) & (s <= float(track.s_at(zs[-1]["t_exit_s"])))
+    phi = par.phi[idx] * np.where(full, 2.0, 1.0) + dphi
     r = r_max * np.sqrt(par.rho[idx]) * np.clip(rf, 0.0, 1.0 / 0.93 * 0.93)
     r = np.minimum(r, r_max)
     off = r[:, None] * (np.cos(phi)[:, None] * e1 + np.sin(phi)[:, None] * e2)
     if sgw is not None and np.any(sgw > 0.0):
         # fix round (spec 6): over the separators and the dryers the molecules spread evenly over the whole width of the shell (across the screen) in a shallow slice
         # behind the cut plane, not along the hero's line; the width follows the radius table, so the crowd converges toward the outlet nozzle after the dryers
+        # fix round 2: the cut plane of the shell is the vertical plane through the axis along NRM (data/geometry.json divider plate azimuth 45 deg; the removed half
+        # is on the -ELL side): the molecules spread along NRM and sit in a thin slice at the plane (a little behind it), so that none is hidden by the cut face of
+        # the dryer pack or floats in front of the shell
         lat = np.clip(par.phi[idx] / (0.5 * math.pi) + 0.5 * dphi, -1.0, 1.0)
-        dep = 0.06 + 0.22 * par.rho[idx]
-        off_sg = (lat * r_max)[:, None] * e2 + (dep * r_max)[:, None] * e1
+        dep = -0.03 + 0.17 * par.rho[idx]
+        lat_s = lat * np.sqrt(np.maximum(1.0 - dep * dep, 0.0))
+        off_sg = (lat_s * r_max)[:, None] * SG_NRM[None, :] + (dep * r_max)[:, None] * SG_ELL[None, :]
         off = off * (1.0 - sgw)[:, None] + off_sg * sgw[:, None]
     jg = jiggle(par.jph[idx], ph_jig, amp)
     # the jiggle may move the molecule, but never beyond the margin that was reserved for it

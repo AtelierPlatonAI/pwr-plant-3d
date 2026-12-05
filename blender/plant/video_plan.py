@@ -722,12 +722,12 @@ def _lay_tip(which, w, n, dz, track=True):
 _L1, _L2, _L3 = FL.flow_layout(1, TR), FL.flow_layout(2, TR), FL.flow_layout(3, TR)
 # Region labels with a leader ending in a dot inside the region (R6): key, text, shot, a, b (shot-relative s), circuit colour, tip(tt), dx, dy (px at 1080, text offset from the dot)
 LEADERS = [
-    dict(key="r1_in", text="Primary water, inside the tube", shot="relay1", a=0.3, b=3.9, col="primary", tip=_lay_tip(1, 0.0, 0.0035, 0.012), dx=-40, dy=-110),
+    dict(key="r1_in", text="Primary water, inside the tube", shot="relay1", a=0.3, b=3.9, col="primary", tip=lambda tt: _hero_old1(tt), dx=-40, dy=-110),
     dict(key="r1_out", text="Secondary water, outside", shot="relay1", a=0.3, b=3.9, col="secondary", tip=_lay_tip(1, _L1["gap_c"] + 0.004, 0.004, -0.006), dx=-30, dy=110),
     dict(key="b_liq", text="liquid water", shot="boil", a=1.8, b=5.6, col="secondary", tip=lambda tt: _boil_liquid(tt), dx=90, dy=60),
     dict(key="b_vap", text="steam", shot="boil", a=1.8, b=5.6, col="secondary", tip=lambda tt: _boil_steam(tt), dx=90, dy=-60),
-    dict(key="r2_in", text="Cooling water, inside the tube", shot="relay2", a=0.3, b=3.9, col="cooling", tip=_lay_tip(2, 0.0, 0.0035, 0.012), dx=-40, dy=-110),
-    dict(key="r2_out", text="Steam, outside", shot="relay2", a=0.3, b=3.9, col="secondary", tip=lambda tt: _STEAM2(tt), dx=30, dy=110),
+    dict(key="r2_in", text="Cooling water, inside the tube", shot="relay2", a=0.3, b=3.9, col="cooling", tip=lambda tt: _liq_in2(tt), dx=-40, dy=-110),
+    dict(key="r2_out", text="Steam, outside", shot="relay2", a=0.9, b=3.9, col="secondary", tip=lambda tt: _STEAM2(tt), dx=30, dy=110),
     dict(key="sg", text="Steam generator: the primary heat boils the secondary water", shot="sec_b1", a=0.1, b=2.0, col="secondary", tip=lambda tt: np.asarray(seg_mid("m2", "sg_bundle", 0.5)), dx=-95, dy=-120),
     dict(key="gen", text="Generator", shot="generator", a=0.1, b=4.6, col="secondary", tip=lambda tt: np.array([148.0, 0.0, 9.0]), dx=-50, dy=-130),
     dict(key="cond_steam", text="steam from the turbine", shot="condenser", a=0.4, b=2.6, col="secondary", tip=lambda tt: np.asarray(COND_TIPS["steam"]), dx=120, dy=-150),
@@ -879,18 +879,33 @@ def _boil_steam(tt):
     return dict(cands=_chain_bubbles(tt), want=(0.62, 0.36))
 
 
+_LIQ_OUT4 = {}
+
+
 def _boil_liquid(tt):
-    """A point of the liquid between the bubbles: outside the tubes (water gap), away from every bubble."""
+    """Dot of 'liquid water' (boiling): one packed liquid molecule between the tubes, at its rendered position (same function, window and agitation as
+    FlowScene.frame_liquid), clear of the bubbles and of the line of sight to the hero (the render hides those)."""
+    lay = _L4
+    if "c" not in _LIQ_OUT4:
+        q, z0 = FL.flow_crowd_liquid(lay)["outside"]
+        par = FL.Particles(max(len(q), 1), 4)
+        par.eps = np.zeros(len(q))
+        _LIQ_OUT4["c"] = (q, z0, par, np.maximum(np.hypot(q[:, 0], q[:, 1]) - lay["r_o"], 0.0))
+    q, z0, par, dwall = _LIQ_OUT4["c"]
     ts = tt + FL.CHAIN_T1
-    zc = FL.ZC0 + FL.zoff(4, ts)
-    bub = _chain_bubbles(tt)
-    cands = []
-    for dz in np.linspace(-0.035, 0.035, 15):
-        for w in (_L4["gap_c"] + 0.003, _L4["gap_c"] + 0.0015, _L4["gap_c"] + 0.0045):
-            P = FL.lay_P(_L4, w, 0.004, zc + dz)
-            if all(np.linalg.norm(P - b[0]) > 2.2 * b[1] + 0.004 for b in bub):
-                cands.append((P, 0.004, ("liq", round(float(dz), 4), round(float(w), 4))))
-    return dict(cands=cands, want=(0.64, 0.62))
+    st = flow_tl(4).at(ts)
+    v0 = st["v0"]
+    zc = FL.ZC0 + st["zoff"]
+    cf = st["zoff"] / (v0 * ts) if ts > 1e-6 else st["cf"]
+    P, dz, _a, _jg = FL.plane_crowd_world(par, q, z0, dwall, lay, ts, v0, zc, FL.ZC0, cf, FL.LIQ_W, st["out_far"][0], st["out_near"][0], st["out_far"][1], lay["R"])
+    ok = np.abs(dz) < FL.LIQ_W * 0.98
+    tb, zb0 = FL.chain_boil(ts, v0)
+    pw = (P - lay["base"]) @ lay["w"]
+    pz = (P - lay["base"]) @ lay["ax"]
+    for b in FL.boil_bubbles_v4(lay, _SITES4, tb, zb0, v0, cf, zc=zc, start_gate=True):
+        ok &= np.hypot(pw - b[0], pz - b[1]) > b[2] * 1.05 + lay["Rc"] * FL.H2O_EXT * 0.9
+    hero = FL.hero_paths(lay, 4, ts, FL.ZC0, v0)[1]
+    return dict(cands=[(P[i], lay["Rc"], ("lout", int(i))) for i in np.nonzero(ok)[0]], want=(0.64, 0.62), clear=(hero, lay["R"] * 4.6))
 
 
 _MOLS = {}
@@ -920,7 +935,51 @@ def _steam_mol(which, tt_off=0.0):
     return f
 
 
-_STEAM2 = _steam_mol(2)
+def _hero_old2(tt):
+    """Dot of 'Steam, outside' (relay 2): the steam hero m2, which is a steam molecule outside the tube. Same position as the render (hero path + hero jiggle of
+    film_scenes.draw_hero), so the dot always sits on a rendered molecule (the crowd molecules depend on the render window, the hero does not)."""
+    lay = FL.flow_layout(2, TR)
+    st = flow_tl(2).at(tt)
+    pos = FL.hero_paths(lay, 2, tt, FL.ZC0, st["v0"])[0]
+    a, ph, _pt = st["m_old"]
+    jph = np.random.default_rng(41).uniform(0, 2 * math.pi, (1, 3, 3))                      # film_fx: hero_jph["m2"]
+    return pos + FL.jiggle(jph, ph, float(FL.agit_amp(a)) * 2.0 * lay["R"])[0]
+
+
+_STEAM2 = _hero_old2
+
+
+def _hero_old1(tt):
+    """Dot of 'Primary water, inside the tube' (relay 1, chain scene): the old hero m1 (primary water molecule, inside the tube), position of the render."""
+    lay = FL.flow_layout(4, TR)
+    st = flow_tl(4).at(tt)
+    pos = FL.hero_paths(lay, 4, tt, FL.ZC0, st["v0"])[0]
+    a, ph, _pt = st["m_old"]
+    jph = np.random.default_rng(40).uniform(0, 2 * math.pi, (1, 3, 3))                      # film_fx: hero_jph["m1"]
+    return pos + FL.jiggle(jph, ph, float(FL.agit_amp(a)) * 2.0 * lay["R"])[0]
+
+
+_LIQ_IN2 = {}
+
+
+def _liq_in2(tt):
+    """Candidates of 'Cooling water, inside the tube' (relay 2): the packed liquid molecules inside the tube, at their rendered positions (same function, same
+    window and same agitation as film_scenes.FlowScene.frame with the liquid look). Molecules that the render hides (line of sight to the new hero) are
+    dropped by _pick_tip (field clear)."""
+    lay = FL.flow_layout(2, TR)
+    if "c" not in _LIQ_IN2:
+        q, z0 = FL.flow_crowd_liquid(lay)["inside"]
+        par = FL.Particles(max(len(q), 1), 2)
+        par.eps = np.zeros(len(q))
+        _LIQ_IN2["c"] = (q, z0, par, lay["r_i"] - np.hypot(q[:, 0], q[:, 1]))
+    q, z0, par, dwall = _LIQ_IN2["c"]
+    st = flow_tl(2).at(tt)
+    v0, cf = st["v0"], st["cf"]
+    zc = FL.ZC0 + cf * v0 * tt
+    P, dz, _a, _jg = FL.plane_crowd_world(par, q, z0, dwall, lay, tt, v0, zc, FL.ZC0, cf, FL.LIQ_W, st["in_far"][0], st["in_near"][0], st["in_far"][1], lay["R"])
+    ok = np.abs(dz) < FL.LIQ_W * 0.98
+    h_new = FL.hero_paths(lay, 2, tt, FL.ZC0, v0)[1]
+    return dict(cands=[(P[i], lay["Rc"], ("lin", int(i))) for i in np.nonzero(ok)[0]], want=(0.70, 0.40), clear=(h_new, lay["R"] * 4.6), P=P)
 
 
 def leaders_at(f, cam, shot):
@@ -957,6 +1016,10 @@ def _dot_ok(pr, margin=0.0):
 
 def _pick_tip(key, tip, pos, tgt, lens, shift):
     cands = tip["cands"]
+    if tip.get("clear") is not None:                    # the render hides the molecules that stand between the camera and the hero
+        h_, r_ = tip["clear"]
+        keep_ = FL.clear_line(np.array([c[0] for c in cands]), pos, h_, r_)
+        cands = [c for c, k_ in zip(cands, keep_) if k_]
     ok = []
     for P, rad, ident in cands:
         pr = project(pos, tgt, lens, shift, P)
@@ -1179,6 +1242,15 @@ def make_rec(f, seg, shot, clock, owners):
         if rec["hud"] is not None:
             new_ = w_ == 3 or (w_ == 4 and fxr["tt"] > FL.CHAIN_T1)
             rec["hud"]["temp"] = round(st_["T_new"] if new_ else st_["T_old"], 1)          # the HUD follows the molecule of the scene, not the 1D track at the hand-off
+        if w_ == 2 and rec["hud"] is not None and (st_["tag_a"] > 0.004 or st_["born"] >= 0.35):
+            # fix round 2: once the third molecule (cooling water) is tagged, the HUD follows it: its own circuit, place, time and pressure, and the SAME
+            # temperature as the tag on the molecule (the steam hero left behind keeps the secondary circuit until then)
+            tr3 = TR["m3"]
+            s3 = sim_of_video("m3", t)
+            r3 = rate_of_video("m3", t)
+            ck = ("slow motion", nice(r3)) if r3 >= 1.8 else (("sped up", nice(1.0 / r3)) if r3 <= 0.55 else None)
+            rec["hud"] = dict(circuit=HUD_NAMES["m3"], place=PLACE["m3"].get(tr3.seg_at(s3), ""), sim=round(s3, 4), temp=st_["T_new"],
+                              p=round(tr3.p_at(s3) / 1e5, 4), clock=list(ck) if ck else None, dec=1)
         if w_ in (1, 2, 4) and st_["tag_a"] > 0.004:
             lay_ = FL.flow_layout(w_, TR)
             newp = FL.hero_paths(lay_, w_, fxr["tt"], FL.ZC0, st_["v0"])[1]

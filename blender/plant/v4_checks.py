@@ -126,6 +126,20 @@ def main():
     for k, r in rows.items():
         L.append(f"| {k} | {r['text']} | {r['frames']} | {r['dot_out']} | {r['dot_hud']} | {r['box_out']} | {r['len_max']:.1f} % | {r['orphan']} |")
     L.append("")
+    # ---- leader dots on molecules (pixel test)
+    pp = os.path.join(VID, "v4_leader_pixels.json")
+    if os.path.exists(pp):
+        lp = json.load(open(pp))
+        L += ["## Leader dots on molecules: pixel test (fix round 2)", "",
+              "leader_pixels.py: on the raw 3D frame (no overlay), the disc of 12 px (at 1080 x 1350) around the dot of the labels anchored on molecules (relay 1, boiling, relay 2) must hold at least 20 "
+              "molecule pixels (red oxygen, white hydrogen or hero). Frames: the key stills and every 12th frame of the label windows. The dots are now placed on the molecules at their "
+              "rendered positions: the steam hero (relay 2 outside), the old hero (relay 1 inside), the packed liquid molecules at the window, agitation and line of sight of the render "
+              "(relay 2 inside, boiling liquid), the bubble molecules (boiling steam). The old placement used the crowd of another window and missed the molecules.", "",
+              "| label | frames tested | failed | fewest molecule px |", "|---|---|---|---|"]
+        for k in sorted({r["key"] for r in lp}):
+            rr = [r for r in lp if r["key"] == k]
+            L.append(f"| {k} | {len(rr)} | {sum(1 for r in rr if not r['ok'])} | {min(r['px'] for r in rr)} |")
+        L.append("")
     # ---- ring / halo
     hc = []
     for nm in ("hero_clear_r1.json", "hero_clear_r2.json"):
@@ -194,7 +208,7 @@ def main():
         sj = subj.get(s["name"])
         r1 = "-" if not c or c.get("r1_worst") is None else f"{c['r1_worst']:.2f}"
         r8 = "-" if sj is None else f"{sj['worst'] * 100:.1f} %"
-        r2 = "-" if not c else f"{c['r2_out']} / {c['crowd']}"
+        r2 = "-" if not c else f"{c['r2_out']} / {c['crowd']}" + (f" (ray cast {c['r2_ray']} / {c['r2_ray_tested']})" if "r2_ray" in c else "")
         vis = "-" if m["vis"] is None else f"{m['vis']:.0f}"
         L.append(f"| {s['name']} | {s['scale']} | {s['t0']:.1f} to {s['t1']:.1f} | {m['pos_ratio']:.2f} | {m['rot']:.1f} | {m['lens']:.1f} | {m['hero_fh']:.3f} / {'-' if not lim else f'{lim:.2f}'} | {vis} | {r1} | {r2} | {r8} |")
     L.append("")
@@ -223,12 +237,17 @@ def main():
           "- Relay 2 (fix round): cooling water inside the tube is the one liquid blue (same backdrop material as relay 1 and the boiling) with a packed crowd, the steam outside is clear (sparse molecules, no tint), the condensate is a thin liquid blue band on the outer wall that builds up with the shot.",
           "- Crossfades (fix round): the two dips through black (U-tube to relay 1 at 54 s, condenser to relay 2 at 112 s) used weights that were both zero at the middle frame (one fully black frame, its neighbours nearly black); compose.py now overlaps the two ramps (about half brightness at the middle, never black). See the crossfade table above.",
           "- Condenser R1 worst 0.84 (median 0.04, 13 pairs sampled): accepted, it is one pair at frame 3174 (105.8 s, the shot start). The hero is still turning from the exhaust into the condenser lane there (velocity 0.61 along the tangent) and moves at 0.28 diameter per frame against 0.15 for the steam crowd, then matches it (all the other pairs are 0.24 or less). The two quantities only differ during the first 0.8 s of the entry bend.",
-          "- Relay 2 R2 (inside the tube): 75 of 3123 sampled packed liquid molecules reach the tube wall by less than one molecule radius (agitation jiggle of the packed layer, the same effect as relay 1 and boiling, the wall is a cut face there so nothing pokes out). Sec_b1 R2: 1 of 14375 molecules beyond 0.8 of the local radius (frame 2189).",
+          "- Relay 2 R2 (inside the tube): 75 of 3123 sampled packed liquid molecules reach the tube wall by less than one molecule radius (agitation jiggle of the packed layer, the same effect as relay 1 and boiling, the wall is a cut face there so nothing pokes out). R2 by the radius table, sec_b1: 12 of 14348 sampled molecules (0.08 %, one or two per frame) beyond 0.8 of the local radius where the crowd axis blends from the helix to the shell axis.",
+          "- R2 by geometry (fix round 2, animate.py crowd_ray_outside, new in --v3-checks): a ray from the crowd axis through every molecule of the pipe segments must not hit a wall before the molecule and its extent. It is what the radius table could not see: the table gave 0.38 m for the main steam line and the valves, the real pipe is 0.3175 m inside (28 in OD, 1.5 in wall), the outlet nozzle 0.35 m (ID 0.7 m); the table is now the real inner radius. Result: sec_b1 0 of 5865, sec_b2 19 of 2703, all in the steam valves and the crossunder (the ray hits the valve bodies and the neighbouring pipes inside the volume, see the crowd ray cast note below), none in the main steam line.",
+          "- Main steam line crowd (fix round 2): the white band of the glass pipe is its lower rim only (the upper half is dark), so a crowd shifted to the far half of the section read as riding above the pipe. In the nozzle and the main steam line the crowd now fills the whole section (ribbon centred on the axis, 5 to 7 px above the pipe axis on screen at 71 to 77 s from jiggle, inside the pipe silhouette).",
+          "- SG crowd (fix round 2): the lateral spread was along the screen axis, 27 deg off the cut plane, so one side was hidden behind the dryer pack and the other floated in front of the shell. It now spreads along the cut plane (divider plate direction, data/geometry.json) over the whole width of the separators and the dryer chevrons, in a slice at the plane, then converges to the nozzle through the radius table.",
+          "- Crowd check on the key stills after the radius change: 3 of 7707 molecules outside the table (t073 two, t075 one: the dome to nozzle transition of the SG crowd), 0 by ray cast in sec_b1.",
+          "- HUD of relay 2 (fix round 2): from the moment the third molecule is tagged (115.5 s) the HUD shows the cooling circuit (Condenser tube, 4.1 bar) and the temperature of the tag, the same number at every frame (checked on all frames, 0 differences); before, it kept the secondary circuit and the temperature of the steam hero (43 to 36 C, the condensate cooling)."
           "- Crowd ray cast (section 3): the table check is 0, the ray cast flags molecules in the crossover, crossunder and steam valve pipes (rays hit valves, MSR plates and neighbouring pipes inside the volume) and a few at the hot leg wall (molecule touching the wall).",
           "- Relay 1 and boiling R2 (cut plane frame): 40 and 28 packed liquid molecules in the sampled frames cross the cut plane or a tube footprint by less than one molecule radius (agitation jiggle of the packed layer), against 0 in v3 where the crowd was sparse.",
           "- Boiling R1 worst 5.1 (median 0.13): accepted, it is the hero's own bubble rising faster than the liquid. The hero rides its bubble at 1.15 x the flow speed while the liquid crowd flows at 1.0 (v3: 0.51); the bubble rises because it is lighter than the water, and the hero moves with the bubble that took it in, as intended by spec 7.",
           "- Hero ring lift is applied where the cut exceeds 8 % of the camera distance in the shots of the remarks and the shots changed by v4, and 30 % elsewhere (rule 0: the other shots keep their v3 frames). The residual pass (every 6th frame) was run before this threshold was set.",
-          "- sec_b1 (fix round): the camera keeps the v3 framing (distance 26 m, the SG large with separators and dryers readable) until 75.2 s, after the caption (73.3 to 75.5 s), then pulls out in one move to sec_b2 (distance 34 m at the cut, 58 m at 81.8 s). sec_b1 and sec_b2 now share ONE follow series (the aim point jumped by 6 m in one frame at 76.6 s in the first v4 plan).", ""]
+          "- sec_b1 (fix round, camera): the camera keeps the v3 framing (distance 26 m, the SG large with separators and dryers readable) until 75.2 s, after the caption (73.3 to 75.5 s), then pulls out in one move to sec_b2 (distance 34 m at the cut, 58 m at 81.8 s). sec_b1 and sec_b2 now share ONE follow series (the aim point jumped by 6 m in one frame at 76.6 s in the first v4 plan).", ""]
     open(os.path.join(VID, "v4_checks.md"), "w").write("\n".join(L) + "\n")
     print("wrote", os.path.join(VID, "v4_checks.md"), tot)
 
