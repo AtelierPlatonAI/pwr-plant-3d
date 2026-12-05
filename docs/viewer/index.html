@@ -22,7 +22,7 @@
 <link rel="modulepreload" href="./viewer.js">
 </head>
 <body>
-<canvas id="scene" role="img" aria-label="Interactive 3D model of the plant. Use the buttons below to open the buildings or highlight a circuit."></canvas>
+<canvas id="scene" tabindex="-1" role="img" aria-label="Interactive 3D model of the plant. Use the buttons below to open the buildings or highlight a circuit."></canvas>
 
 <header class="intro panel">
   <h1>The plant in 3D</h1>
@@ -42,7 +42,7 @@
   <button type="button" id="btn-reset">Reset view</button>
 </nav>
 
-<aside id="card" class="card panel" aria-label="Equipment details" aria-hidden="true">
+<aside id="card" class="card panel" aria-label="Equipment details" aria-hidden="true" inert>
   <button type="button" class="close" id="card-close" aria-label="Close the card" tabindex="-1">&times;</button>
   <div class="kicker"><i id="card-dot"></i><span id="card-circuit"></span></div>
   <h2 id="card-title"></h2>
