@@ -2,6 +2,7 @@
 
     python3 v4_apply.py prepare      move the raw files of the frames to render (and of the renamed ones) to out/video/raw_replaced_v4/ (never deleted),
                                      copy the v3 raw file (and its _alt) of every renamed frame to its new index, write out/video/v4_render_list.json
+    python3 v4_apply.py recopy       redo only the copies of the renamed frames (OLD first)
     python3 v4_apply.py check        every frame index has its raw file (and its _alt where the plan has an alt), exit 1 otherwise
 
 v4_frames.json (written by v4_checks.py) holds [class, v3 index] per frame: same (keep), moved (rename from the v3 index), new (render)."""
@@ -37,20 +38,33 @@ def prepare():
                 if os.path.exists(dst):
                     raise SystemExit(f"{dst} exists already: refusing to overwrite")
                 shutil.move(src, dst)
+    moved = copy_moved(cls)
+    new = [i for i, (k, _j) in enumerate(cls) if k == "new"]
+    json.dump(dict(new=new, moved=moved), open(marker, "w"))
+    print("prepared:", len(new), "frames to render,", moved, "renamed")
+
+
+def copy_moved(cls):
+    """Copy the v3 raw file (and its _alt) of every renamed frame to its new index.
+    OLD first: a v3 index that is itself re-rendered or renamed has its v3 file in OLD, while RAW may already hold the
+    v4 copy written earlier in this loop (bug of 2026-12-05: chains of renamed frames picked v4 copies, wrong shots)."""
     moved = 0
     for i, (k, j) in enumerate(cls):
         if k != "moved":
             continue
         for n_new, n_old in zip(names(i), names(j)):
-            for d in (RAW, OLD):
+            for d in (OLD, RAW):
                 src = os.path.join(d, n_old)
                 if os.path.exists(src):
                     shutil.copy2(src, os.path.join(RAW, n_new))
                     break
         moved += 1
-    new = [i for i, (k, _j) in enumerate(cls) if k == "new"]
-    json.dump(dict(new=new, moved=moved), open(marker, "w"))
-    print("prepared:", len(new), "frames to render,", moved, "renamed")
+    return moved
+
+
+def recopy():
+    cls = json.load(open(os.path.join(VID, "v4_frames.json")))
+    print("recopied:", copy_moved(cls), "renamed frames")
 
 
 def check():
@@ -64,6 +78,8 @@ def check():
 if __name__ == "__main__":
     if sys.argv[1:] == ["prepare"]:
         prepare()
+    elif sys.argv[1:] == ["recopy"]:
+        recopy()
     elif sys.argv[1:] == ["check"]:
         sys.exit(check())
     else:
