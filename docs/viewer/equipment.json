@@ -98,7 +98,7 @@
         },
         {
           "value": "344 m³",
-          "label": "primary water in the loops"
+          "label": "water in the primary circuit, pressurizer included"
         }
       ],
       "source": "Wolf Creek USAR ch. 5; primary 1D model"
@@ -408,11 +408,11 @@
       "blurb": "Transformers and switchyard that connect the plant to the high-voltage lines of the grid.",
       "numbers": [
         {
-          "value": "1,200 MW",
+          "value": "about 1,190 MW",
           "label": "sent to the grid, estimate"
         },
         {
-          "value": "55 MW",
+          "value": "68 MW",
           "label": "used by the plant itself, estimate"
         }
       ],

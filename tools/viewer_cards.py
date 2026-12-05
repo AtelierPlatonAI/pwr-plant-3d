@@ -156,7 +156,7 @@ EQUIPMENT = [
         "source": "Wolf Creek USAR ch. 5; primary 1D model",
         "numbers": [
             num("primary pressure", [("geometry", "thermal_hydraulics.pressure")], pa_to_bar, "155 bar"),
-            num("primary water in the loops", [("geometry", "thermal_hydraulics.rcs_volume")],
+            num("water in the primary circuit, pressurizer included", [("geometry", "thermal_hydraulics.rcs_volume")],
                 lambda v: fmt(v) + " m³"),
         ],
     },
@@ -336,10 +336,12 @@ EQUIPMENT = [
         "blurb": "Transformers and switchyard that connect the plant to the high-voltage lines of the grid.",
         "source": "Wolf Creek USAR ch. 10; layout estimate",
         "numbers": [
-            num("sent to the grid, estimate", [("plant", "turbine.net_power")], lambda p: fmt(p / 1e6) + " MW"),
-            num("used by the plant itself, estimate",
-                [("sec", "headline.gross_power_mw"), ("plant", "turbine.net_power")],
-                lambda g, n: fmt(g - n / 1e6) + " MW"),
+            # Own load = USAR gross rating minus the estimated net output (both plant.json); grid = model gross minus it.
+            num("sent to the grid, estimate",
+                [("sec", "headline.gross_power_mw"), ("plant", "turbine.gross_power"), ("plant", "turbine.net_power")],
+                lambda g, r, n: "about " + fmt(round(g - (r - n) / 1e6, -1)) + " MW"),
+            num("used by the plant itself, estimate", [("plant", "turbine.gross_power"), ("plant", "turbine.net_power")],
+                lambda r, n: fmt((r - n) / 1e6) + " MW"),
         ],
     },
 ]
