@@ -1309,6 +1309,8 @@ def check_v3(plan):
                         n1.append(nn)
                 ncrowd += len(d0["idx"])
                 r2n += d0["out"]
+                if d0["out"] and "--verbose" in ARGV:
+                    log("  r2 set", sh["name"], f, key, d0["out"], "of", len(d0["idx"]))
         res[sh["name"]] = dict(kind=kind, frames=len(fs), r1_worst=(max(r1) if r1 else None), r1_median=(float(np.median(r1)) if r1 else None), r1_measured=len(r1),
                                r1_n=(int(np.min(n1)) if n1 else 0), r1_bend=len(r1b), r1_bend_worst=(max(r1b) if r1b else None),
                                crowd=int(ncrowd), r2_out=int(r2n))

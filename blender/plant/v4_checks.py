@@ -204,18 +204,31 @@ def main():
               "Full resolution, 64 samples, mean absolute difference on 8 bit (limit 2). The thermal jiggle phase and the slow drift depend on the video time, which is why the signature leaves them out.", "",
               "| shot | v4 frame | v3 frame renamed | mean abs diff |", "|---|---|---|---|"]
         L += [f"| {r['shot']} | {r['v4']} | {r['v3']} | {r['mad']:.2f} |" for r in json.load(open(pv))] + [""]
+    import contextlib
+    import io
+    import crossfade_check as XC
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        XC.main([os.path.join(VID, "review_v4", "keys_raw"), os.path.join(VID, "raw")])
+    L += ["## Crossfades: brightness of every crossfade frame (fix round)", "",
+          "crossfade_check.py: for each crossfade run of the plan, the weights of compose.py and, where a render and its _alt exist (the dips of 54 s and 112 s are rendered in the "
+          "review package, the other runs use the v3 raw frames), the composed mean brightness against the darker of the two scenes (flag under 40 %, a dip must stay at about half). "
+          "The weight sum is analytic and covers every frame (the dips stay at 0.52, never black).", ""] + buf.getvalue().strip().splitlines() + [""]
     L += ["## Render estimate (full resolution, not launched)", "",
           f"{tot['new']} frames to render of {V.N_FRAMES} (rest: {tot['same']} kept, {tot['moved']} renamed with the verification above). v3 chunks of 100 frames took 1.3 to 19 s per frame and instance "
           "(mean 6.7 s, 64 samples, 2160 x 2700); the liquid and cutaway shots are in the upper half. With 2 instances: about 2.5 h. `out/video/raw/` stays untouched until the go; "
           "the frames replaced at the real render go to `out/video/raw_replaced_v4/` (nothing is replaced yet). Per frame list: `out/video/v4_frames.json` ([class, v3 index]).", "",
           "## Known defects", "",
-          "- Relay 2 (112 to 119 s) keeps the v3 look (cooling water inside the tube as a teal medium, steam outside as molecules): the liquid-only-inside look of section 7 is not applied there.",
-          "- Condenser: the film on the top-row tubes and the falling drops are liquid-tinted molecules (symbolic, no wet shell on the tubes); the tubes are 1.6 m deep blocks seen at 14 degrees off the axis.",
+          "- Condenser (fix round): the tube ends are symbolic 24 cm tubes (the real ones are 25.4 mm, 10 000 per bank), 8 m deep cylinders cut by the cut plane (the real tubes run the 14 m of the shell). The film is a translucent shell around every tube, thicker on the top rows; the steam molecules land on the top row (they shrink into the film over their last 35 cm) and the drops are liquid tinted molecules.",
+          "- Relay 2 (fix round): cooling water inside the tube is the one liquid blue (same backdrop material as relay 1 and the boiling) with a packed crowd, the steam outside is clear (sparse molecules, no tint), the condensate is a thin liquid blue band on the outer wall that builds up with the shot.",
+          "- Crossfades (fix round): the two dips through black (U-tube to relay 1 at 54 s, condenser to relay 2 at 112 s) used weights that were both zero at the middle frame (one fully black frame, its neighbours nearly black); compose.py now overlaps the two ramps (about half brightness at the middle, never black). See the crossfade table above.",
+          "- Condenser R1 worst 0.84 (median 0.04, 13 pairs sampled): accepted, it is one pair at frame 3174 (105.8 s, the shot start). The hero is still turning from the exhaust into the condenser lane there (velocity 0.61 along the tangent) and moves at 0.28 diameter per frame against 0.15 for the steam crowd, then matches it (all the other pairs are 0.24 or less). The two quantities only differ during the first 0.8 s of the entry bend.",
+          "- Relay 2 R2 (inside the tube): 75 of 3123 sampled packed liquid molecules reach the tube wall by less than one molecule radius (agitation jiggle of the packed layer, the same effect as relay 1 and boiling, the wall is a cut face there so nothing pokes out). Sec_b1 R2: 1 of 14375 molecules beyond 0.8 of the local radius (frame 2189).",
           "- Crowd ray cast (section 3): the table check is 0, the ray cast flags molecules in the crossover, crossunder and steam valve pipes (rays hit valves, MSR plates and neighbouring pipes inside the volume) and a few at the hot leg wall (molecule touching the wall).",
           "- Relay 1 and boiling R2 (cut plane frame): 40 and 28 packed liquid molecules in the sampled frames cross the cut plane or a tube footprint by less than one molecule radius (agitation jiggle of the packed layer), against 0 in v3 where the crowd was sparse.",
-          "- Boiling R1 worst 5.1 (median 0.13): the hero rides its bubble at 1.15 x the flow speed while the liquid crowd flows at 1.0 (v3: 0.51).",
+          "- Boiling R1 worst 5.1 (median 0.13): accepted, it is the hero's own bubble rising faster than the liquid. The hero rides its bubble at 1.15 x the flow speed while the liquid crowd flows at 1.0 (v3: 0.51); the bubble rises because it is lighter than the water, and the hero moves with the bubble that took it in, as intended by spec 7.",
           "- Hero ring lift is applied where the cut exceeds 8 % of the camera distance in the shots of the remarks and the shots changed by v4, and 30 % elsewhere (rule 0: the other shots keep their v3 frames). The residual pass (every 6th frame) was run before this threshold was set.",
-          "- sec_b1 is framed wider than in v3 because its camera now continues into sec_b2 without a cut (one move); the SG is about a third of the frame width.", ""]
+          "- sec_b1 (fix round): the camera keeps the v3 framing (distance 26 m, the SG large with separators and dryers readable) until 75.2 s, after the caption (73.3 to 75.5 s), then pulls out in one move to sec_b2 (distance 34 m at the cut, 58 m at 81.8 s). sec_b1 and sec_b2 now share ONE follow series (the aim point jumped by 6 m in one frame at 76.6 s in the first v4 plan).", ""]
     open(os.path.join(VID, "v4_checks.md"), "w").write("\n".join(L) + "\n")
     print("wrote", os.path.join(VID, "v4_checks.md"), tot)
 
