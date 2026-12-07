@@ -6,7 +6,14 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-const GLB_URL = './plant.glb';
+// Phones and tablets get a lighter model and no shadows: the full one makes mobile GPUs lose the WebGL context.
+// ?lite=1 or ?full=1 force a version.
+const QUERY = new URLSearchParams(location.search);
+const LITE = QUERY.has('lite') || (!QUERY.has('full') && (
+  window.matchMedia('(pointer: coarse)').matches ||
+  Math.min(screen.width, screen.height) < 720 ||
+  (navigator.deviceMemory !== undefined && navigator.deviceMemory <= 4)));
+const GLB_URL = LITE ? './plant-lite.glb' : './plant.glb';
 const CARDS_URL = './equipment.json';
 const DRACO_PATH = './vendor/three/examples/jsm/libs/draco/gltf/';
 
@@ -107,20 +114,26 @@ async function main() {
   const canvas = $('scene');
   let renderer;
   try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: LITE ? 'default' : 'high-performance' });
   } catch (e) {
     showFatal();
     return;
   }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, LITE ? 1.5 : 2));
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.setClearColor(BG);
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !LITE;
   renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoftShadowMap was removed in r18x, PCF is soft there
   renderer.shadowMap.autoUpdate = false; // the scene is static: shadows are redrawn on demand only
+
+  // A lost context (GPU out of memory) used to freeze the page: say so and point to the film instead.
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    showFatal('Your device ran out of graphics memory while drawing the plant. The film shows the same model.');
+  });
 
   setProgress(0, 0);
   const cardsPromise = loadCards();
@@ -195,7 +208,7 @@ class Viewer {
     scene.add(new THREE.HemisphereLight(0xcfdcec, 0x3a3631, 1.1));
     const sun = (this.sun = new THREE.DirectionalLight(0xffefd9, 2.4));
     scene.add(sun, sun.target);
-    sun.castShadow = true;
+    sun.castShadow = !LITE;
     const narrow = window.innerWidth < 720 || (window.devicePixelRatio || 1) < 1.5;
     sun.shadow.mapSize.set(narrow ? 2048 : 4096, narrow ? 2048 : 4096);
     sun.shadow.bias = -0.0004;

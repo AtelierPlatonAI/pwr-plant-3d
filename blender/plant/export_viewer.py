@@ -2,7 +2,7 @@
 
     blender -b --factory-startup -P blender/plant/export_viewer.py
 
-Writes docs/viewer/plant.glb and docs/viewer/scene_report.json.
+Writes docs/viewer/plant.glb and docs/viewer/scene_report.json (VIEWER_LITE=1: plant-lite.glb and scene_report-lite.json for phones).
 Steps: build the plant (exterior look, preview), classify every object (equipment eq_<id>, shell group shell_<group>,
 context ctx_<name>, or dropped), bake modifiers, decimate heavy meshes to the triangle budget, rebuild every material as
 plain Principled PBR, group under top-level empties carrying the extras, export with Draco.
@@ -22,14 +22,18 @@ if HERE not in sys.path:
 import build_plant as BP  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
-OUT_GLB = os.path.join(ROOT, "docs", "viewer", "plant.glb")
-OUT_REPORT = os.path.join(ROOT, "docs", "viewer", "scene_report.json")
+# VIEWER_LITE=1: phone version (plant-lite.glb), a much smaller triangle budget so mobile GPUs do not lose the context
+LITE = os.environ.get("VIEWER_LITE") == "1"
+SUFFIX = "-lite" if LITE else ""
+OUT_GLB = os.path.join(ROOT, "docs", "viewer", f"plant{SUFFIX}.glb")
+OUT_REPORT = os.path.join(ROOT, "docs", "viewer", f"scene_report{SUFFIX}.json")
 
-MAX_BYTES = 15 * 1024 * 1024
-TRI_BUDGET = 1_500_000
-TRI_TARGET = 1_380_000      # decimation target, leaves room for the splits Draco does not remove
-BIG_MESH = 15_000           # meshes above this are decimation candidates (the contract says about 30 k; the budget needs more)
-MIN_RATIO = 0.06
+MAX_BYTES = (4 if LITE else 15) * 1024 * 1024
+TRI_BUDGET = 500_000 if LITE else 1_500_000
+TRI_TARGET = 330_000 if LITE else 1_380_000  # decimation target, leaves room for the splits Draco does not remove
+BIG_MESH = 3_000 if LITE else 15_000  # meshes above this are decimation candidates (contract: about 30 k; the budget needs more)
+MIN_RATIO = 0.02 if LITE else 0.06
+PROTECTED_MIN = 0.12 if LITE else 0.4  # blades and rotors keep at least this ratio
 GLASS_ALPHA = 0.3
 EMISSIVE_CAP = 6.0          # glTF emissive strength cap (film lamps go up to 60)
 
@@ -384,7 +388,7 @@ def plan_ratios(counts, protected):
     floor = BIG_MESH * 0.6
 
     def ratio(r, k, c):
-        rk = min(1.0, max(0.4, r * 2.5)) if k in protected else r * WEIGHT.get(k, 1.0)
+        rk = min(1.0, max(PROTECTED_MIN, r * 2.5)) if k in protected else r * WEIGHT.get(k, 1.0)
         return min(1.0, max(rk, floor / c))
 
     def total(r):
@@ -410,6 +414,8 @@ WEIGHT = {"vessel": 2.5, "head": 2.5, "sg_head": 2.5, "sg_shell": 2.5, "pump_cas
           "u_tubes": 0.35, "tower_fill_modules": 0.5, "tower_nozzles": 0.5, "tower_risers": 0.7, "tower_eliminators": 0.6,
           "sg_dryer": 0.6, "sg_separators": 0.6, "site_trees": 0.7, "feed_line_loop1": 0.7, "steam_line_loop1": 0.7,
           "steam_piping": 0.7, "feedwater_piping": 0.7, "lines_kept": 0.7}
+if LITE:  # the tower rim and the dome are the first things seen: keep them smooth on phones too
+    WEIGHT.update({"tower_shell_kept": 6.0, "tower_shell_removable": 6.0, "cont_shell_kept": 4.0})
 # flat ground patches: collapse decimation tilts them out of the plane (scattered triangles), they stay as built
 KEEP_AS_IS = {"site_apron", "site_apron_removable", "site_roads", "site_road_marks", "ground_platform", "cw_ground_strip",
               "tower_apron"}

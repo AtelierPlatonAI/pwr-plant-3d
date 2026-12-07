@@ -1,0 +1,2046 @@
+{
+ "glb_bytes": 3829964,
+ "triangles": 460164,
+ "nodes": [
+  {
+   "name": "eq_reactor_vessel",
+   "extras": {
+    "eq": "reactor_vessel",
+    "circuit": "primary"
+   },
+   "triangles": 21001,
+   "objects": [
+    "barrel",
+    "crdm_nuts",
+    "divider_plate",
+    "fuel",
+    "fuel_nozzles",
+    "guide_tubes",
+    "head",
+    "lower_core_plate",
+    "lower_support",
+    "outlet_insert",
+    "upper_core_plate",
+    "upper_support",
+    "vessel",
+    "wrapper_low",
+    "wrapper_top"
+   ]
+  },
+  {
+   "name": "eq_steam_generators",
+   "extras": {
+    "eq": "steam_generators",
+    "circuit": "primary"
+   },
+   "triangles": 37620,
+   "objects": [
+    "sg_dryer",
+    "sg_feedring",
+    "sg_head",
+    "sg_jtubes",
+    "sg_loop2",
+    "sg_loop3",
+    "sg_loop4",
+    "sg_restrictor",
+    "sg_riser_chamber",
+    "sg_sep_deck",
+    "sg_separators",
+    "sg_shell",
+    "sg_tube_support_plates",
+    "sg_water_level",
+    "sg_wrapper",
+    "tubesheet",
+    "u_tubes"
+   ]
+  },
+  {
+   "name": "eq_reactor_coolant_pumps",
+   "extras": {
+    "eq": "reactor_coolant_pumps",
+    "circuit": "primary"
+   },
+   "triangles": 13144,
+   "objects": [
+    "impeller",
+    "pump_casing",
+    "pump_loop2",
+    "pump_loop3",
+    "pump_loop4",
+    "pump_motor",
+    "pump_neck",
+    "pump_stand"
+   ]
+  },
+  {
+   "name": "eq_pressurizer",
+   "extras": {
+    "eq": "pressurizer",
+    "circuit": "primary"
+   },
+   "triangles": 3598,
+   "objects": [
+    "pressurizer",
+    "surge_line"
+   ]
+  },
+  {
+   "name": "eq_primary_piping",
+   "extras": {
+    "eq": "primary_piping",
+    "circuit": "primary"
+   },
+   "triangles": 13147,
+   "objects": [
+    "cold_leg",
+    "crossover_leg",
+    "hot_leg",
+    "pipes_loop2",
+    "pipes_loop3",
+    "pipes_loop4",
+    "supports_loop1",
+    "supports_loop2",
+    "supports_loop3",
+    "supports_loop4"
+   ]
+  },
+  {
+   "name": "eq_main_steam_lines",
+   "extras": {
+    "eq": "main_steam_lines",
+    "circuit": "secondary"
+   },
+   "triangles": 12511,
+   "objects": [
+    "lines_kept",
+    "msiv_actuator",
+    "msiv_part_-0_78",
+    "msiv_part_0_0",
+    "msiv_part_0_78",
+    "steam_line_loop1",
+    "steam_piping"
+   ]
+  },
+  {
+   "name": "eq_hp_turbine",
+   "extras": {
+    "eq": "hp_turbine",
+    "circuit": "secondary"
+   },
+   "triangles": 21481,
+   "objects": [
+    "hp_casing",
+    "rotor_hp",
+    "stator_vanes_hp"
+   ]
+  },
+  {
+   "name": "eq_moisture_separator_reheaters",
+   "extras": {
+    "eq": "moisture_separator_reheaters",
+    "circuit": "secondary"
+   },
+   "triangles": 9005,
+   "objects": [
+    "msr_chevron_plates",
+    "msr_nozzles",
+    "msr_shells",
+    "msr_supports"
+   ]
+  },
+  {
+   "name": "eq_lp_turbines",
+   "extras": {
+    "eq": "lp_turbines",
+    "circuit": "secondary"
+   },
+   "triangles": 81245,
+   "objects": [
+    "lp_inner_casing",
+    "lp_inner_casing_001",
+    "lp_inner_casing_002",
+    "lp_outer_casing",
+    "lp_outer_casing_001",
+    "lp_outer_casing_002",
+    "rotor_lp_a",
+    "rotor_lp_b",
+    "rotor_lp_c",
+    "stator_vanes_lp_a",
+    "stator_vanes_lp_b",
+    "stator_vanes_lp_c"
+   ]
+  },
+  {
+   "name": "eq_generator",
+   "extras": {
+    "eq": "generator",
+    "circuit": "secondary"
+   },
+   "triangles": 7402,
+   "objects": [
+    "exciter_stator_frame",
+    "generator_stator_frame",
+    "generator_terminal_box",
+    "rotor_exciter",
+    "rotor_generator"
+   ]
+  },
+  {
+   "name": "eq_condenser",
+   "extras": {
+    "eq": "condenser",
+    "circuit": "secondary"
+   },
+   "triangles": 1656,
+   "objects": [
+    "condenser_hotwell_water",
+    "condenser_plates",
+    "condenser_shells",
+    "condenser_waterboxes"
+   ]
+  },
+  {
+   "name": "eq_feedwater",
+   "extras": {
+    "eq": "feedwater",
+    "circuit": "secondary"
+   },
+   "triangles": 8763,
+   "objects": [
+    "feed_line_loop1",
+    "feedwater_equipment",
+    "feedwater_piping",
+    "heater_shells"
+   ]
+  },
+  {
+   "name": "eq_circulating_water",
+   "extras": {
+    "eq": "circulating_water",
+    "circuit": "cooling"
+   },
+   "triangles": 5400,
+   "objects": [
+    "cw_buried_pipes",
+    "cw_pipes",
+    "cw_trench"
+   ]
+  },
+  {
+   "name": "eq_pumphouse",
+   "extras": {
+    "eq": "pumphouse",
+    "circuit": "cooling"
+   },
+   "triangles": 2592,
+   "objects": [
+    "pumphouse_interior",
+    "pumphouse_walls"
+   ]
+  },
+  {
+   "name": "eq_cooling_tower",
+   "extras": {
+    "eq": "cooling_tower",
+    "circuit": "cooling"
+   },
+   "triangles": 49091,
+   "objects": [
+    "tower_basin_concrete",
+    "tower_basin_water",
+    "tower_columns_kept",
+    "tower_eliminators",
+    "tower_fill_insert_neighbors",
+    "tower_fill_modules",
+    "tower_mains_laterals",
+    "tower_nozzles",
+    "tower_risers",
+    "tower_shell_kept",
+    "tower_supports"
+   ]
+  },
+  {
+   "name": "eq_containment",
+   "extras": {
+    "eq": "containment",
+    "circuit": "site"
+   },
+   "triangles": 6820,
+   "objects": [
+    "basemat",
+    "buttress_140",
+    "buttress_20",
+    "compartment_walls",
+    "cont_liner_kept",
+    "cont_shell_kept",
+    "deck",
+    "dome_mast"
+   ]
+  },
+  {
+   "name": "eq_turbine_hall",
+   "extras": {
+    "eq": "turbine_hall",
+    "circuit": "site"
+   },
+   "triangles": 13280,
+   "objects": [
+    "bearing_housings",
+    "bridge_crane",
+    "deck_columns_rails",
+    "hall_exterior_equipment",
+    "hall_floor",
+    "hall_frame",
+    "operating_deck",
+    "turbine_pedestal",
+    "wall_east",
+    "wall_north",
+    "wall_west"
+   ]
+  },
+  {
+   "name": "eq_auxiliary_buildings",
+   "extras": {
+    "eq": "auxiliary_buildings",
+    "circuit": "site"
+   },
+   "triangles": 7356,
+   "objects": [
+    "auxiliary_kept",
+    "control_kept",
+    "diesel_kept",
+    "fuel_kept"
+   ]
+  },
+  {
+   "name": "eq_switchyard",
+   "extras": {
+    "eq": "switchyard",
+    "circuit": "site"
+   },
+   "triangles": 10800,
+   "objects": [
+    "site_bushings",
+    "site_firewalls",
+    "site_gantries",
+    "site_lines",
+    "site_pylons",
+    "site_switchyard",
+    "site_switchyard_buildings",
+    "site_transformers"
+   ]
+  },
+  {
+   "name": "shell_containment",
+   "extras": {
+    "shell": "containment",
+    "eq": "containment"
+   },
+   "triangles": 6608,
+   "objects": [
+    "buttress_-100",
+    "cont_liner_sector",
+    "cont_shell_sector",
+    "equipment_hatch",
+    "personnel_airlock"
+   ]
+  },
+  {
+   "name": "shell_auxiliary",
+   "extras": {
+    "shell": "auxiliary",
+    "eq": "auxiliary_buildings"
+   },
+   "triangles": 1564,
+   "objects": [
+    "auxiliary_removable"
+   ]
+  },
+  {
+   "name": "shell_turbine_hall",
+   "extras": {
+    "shell": "turbine_hall",
+    "eq": "turbine_hall"
+   },
+   "triangles": 19792,
+   "objects": [
+    "roof_00",
+    "roof_01",
+    "roof_02",
+    "roof_03",
+    "roof_04",
+    "roof_05",
+    "roof_06",
+    "roof_07",
+    "roof_08",
+    "roof_09",
+    "roof_10",
+    "roof_11",
+    "wall_south_0",
+    "wall_south_1",
+    "wall_south_2"
+   ]
+  },
+  {
+   "name": "shell_tower",
+   "extras": {
+    "shell": "tower",
+    "eq": "cooling_tower"
+   },
+   "triangles": 8780,
+   "objects": [
+    "tower_columns_removable",
+    "tower_eliminators_cut",
+    "tower_shell_removable"
+   ]
+  },
+  {
+   "name": "shell_pumphouse",
+   "extras": {
+    "shell": "pumphouse",
+    "eq": "pumphouse"
+   },
+   "triangles": 84,
+   "objects": [
+    "pumphouse_removable"
+   ]
+  },
+  {
+   "name": "shell_ground",
+   "extras": {
+    "shell": "ground",
+    "eq": "circulating_water"
+   },
+   "triangles": 14330,
+   "objects": [
+    "cw_ground_strip",
+    "site_apron_removable",
+    "site_road_marks_removable",
+    "site_roads_removable"
+   ]
+  },
+  {
+   "name": "ctx_ground",
+   "extras": {
+    "ctx": "ground"
+   },
+   "triangles": 15536,
+   "objects": [
+    "ground_far",
+    "ground_platform"
+   ]
+  },
+  {
+   "name": "ctx_apron",
+   "extras": {
+    "ctx": "apron"
+   },
+   "triangles": 30964,
+   "objects": [
+    "site_apron",
+    "tower_apron"
+   ]
+  },
+  {
+   "name": "ctx_roads",
+   "extras": {
+    "ctx": "roads"
+   },
+   "triangles": 21942,
+   "objects": [
+    "site_road_marks",
+    "site_roads"
+   ]
+  },
+  {
+   "name": "ctx_fence",
+   "extras": {
+    "ctx": "fence"
+   },
+   "triangles": 1820,
+   "objects": [
+    "site_fence",
+    "site_fence_mesh"
+   ]
+  },
+  {
+   "name": "ctx_guardhouse",
+   "extras": {
+    "ctx": "guardhouse"
+   },
+   "triangles": 48,
+   "objects": [
+    "site_guardhouse"
+   ]
+  },
+  {
+   "name": "ctx_lamps",
+   "extras": {
+    "ctx": "lamps"
+   },
+   "triangles": 3768,
+   "objects": [
+    "site_floodlights",
+    "site_lamp_heads",
+    "site_lamp_poles",
+    "site_street_heads",
+    "site_street_poles"
+   ]
+  },
+  {
+   "name": "ctx_trees",
+   "extras": {
+    "ctx": "trees"
+   },
+   "triangles": 2724,
+   "objects": [
+    "site_trees",
+    "site_trunks"
+   ]
+  },
+  {
+   "name": "ctx_cars",
+   "extras": {
+    "ctx": "cars"
+   },
+   "triangles": 1728,
+   "objects": [
+    "site_cars"
+   ]
+  },
+  {
+   "name": "ctx_tracks",
+   "extras": {
+    "ctx": "tracks"
+   },
+   "triangles": 2764,
+   "objects": [
+    "site_tracks"
+   ]
+  },
+  {
+   "name": "ctx_aviation_lights",
+   "extras": {
+    "ctx": "aviation_lights"
+   },
+   "triangles": 1800,
+   "objects": [
+    "tower_aviation_lights"
+   ]
+  }
+ ],
+ "dropped": [
+  {
+   "object": "avi_0",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "avi_1",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "avi_2",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "avi_3",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "boiling_bubbles",
+   "reason": "film only: nuclear_detail"
+  },
+  {
+   "object": "cherenkov",
+   "reason": "film only: volume emission of the core glow, no surface to export"
+  },
+  {
+   "object": "cond_tube_template",
+   "reason": "film only: turbine_detail"
+  },
+  {
+   "object": "condenser_tubes",
+   "reason": "empty mesh (no triangle)"
+  },
+  {
+   "object": "detail_condensate_film",
+   "reason": "film only: turbine_detail"
+  },
+  {
+   "object": "detail_condenser_tubes",
+   "reason": "film only: turbine_detail"
+  },
+  {
+   "object": "detail_droplets",
+   "reason": "film only: turbine_detail"
+  },
+  {
+   "object": "detail_tube_water",
+   "reason": "film only: turbine_detail"
+  },
+  {
+   "object": "fill_insert_drops",
+   "reason": "film only: site_detail"
+  },
+  {
+   "object": "fill_insert_film",
+   "reason": "film only: site_detail"
+  },
+  {
+   "object": "fill_insert_plates",
+   "reason": "film only: site_detail"
+  },
+  {
+   "object": "fill_insert_sheet_18",
+   "reason": "film only: site_detail"
+  },
+  {
+   "object": "fill_insert_sheet_19",
+   "reason": "film only: site_detail"
+  },
+  {
+   "object": "fill_insert_sheet_20",
+   "reason": "film only: site_detail"
+  },
+  {
+   "object": "fission_site",
+   "reason": "film only: empty object"
+  },
+  {
+   "object": "fuel_cladding_cut",
+   "reason": "film only: nuclear_detail"
+  },
+  {
+   "object": "fuel_insert_frame",
+   "reason": "film only: empty object"
+  },
+  {
+   "object": "fuel_pellets_cut",
+   "reason": "film only: nuclear_detail"
+  },
+  {
+   "object": "fuel_rods",
+   "reason": "film only: nuclear_detail"
+  },
+  {
+   "object": "fuel_spacer_grid",
+   "reason": "film only: nuclear_detail"
+  },
+  {
+   "object": "heater_tube_template",
+   "reason": "film only: turbine_detail"
+  },
+  {
+   "object": "heater_tube_template_hp",
+   "reason": "film only: turbine_detail"
+  },
+  {
+   "object": "heater_tubes_hp",
+   "reason": "empty mesh (no triangle)"
+  },
+  {
+   "object": "heater_tubes_lp",
+   "reason": "empty mesh (no triangle)"
+  },
+  {
+   "object": "lines_sector",
+   "reason": "empty mesh (no triangle)"
+  },
+  {
+   "object": "molecule",
+   "reason": "film only: molecule"
+  },
+  {
+   "object": "molecule_b",
+   "reason": "film only: molecule"
+  },
+  {
+   "object": "molecule_rim",
+   "reason": "film only: molecule"
+  },
+  {
+   "object": "molecule_rim_b",
+   "reason": "film only: molecule"
+  },
+  {
+   "object": "msr_reheater_tubes",
+   "reason": "empty mesh (no triangle)"
+  },
+  {
+   "object": "msr_tube_template",
+   "reason": "film only: turbine_detail"
+  },
+  {
+   "object": "neutron",
+   "reason": "film only: nuclear_detail"
+  },
+  {
+   "object": "nucleus_a",
+   "reason": "film only: nuclear_detail"
+  },
+  {
+   "object": "nucleus_b",
+   "reason": "film only: nuclear_detail"
+  },
+  {
+   "object": "plant_cam",
+   "reason": "film only: camera object"
+  },
+  {
+   "object": "plant_sun",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "rig_fill",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "rig_fill_cam",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "rig_key",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "rig_rim_l",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "rig_rim_r",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "site_distant_hills",
+   "reason": "film only: distant hills"
+  },
+  {
+   "object": "site_lamp_0",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "site_lamp_10",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "site_lamp_12",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "site_lamp_14",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "site_lamp_16",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "site_lamp_18",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "site_lamp_2",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "site_lamp_20",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "site_lamp_22",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "site_lamp_24",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "site_lamp_26",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "site_lamp_28",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "site_lamp_30",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "site_lamp_32",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "site_lamp_4",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "site_lamp_6",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "site_lamp_8",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "site_plume",
+   "reason": "film only: volume object"
+  },
+  {
+   "object": "site_street_10",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "site_street_11",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "site_street_12",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "site_street_13",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "site_street_14",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "site_street_15",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "site_street_16",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "site_street_9",
+   "reason": "film only: light object"
+  },
+  {
+   "object": "tower_foam",
+   "reason": "film only: foam"
+  },
+  {
+   "object": "tower_rain",
+   "reason": "film only: rain streaks"
+  },
+  {
+   "object": "tower_spray_cones",
+   "reason": "film only: spray cones"
+  },
+  {
+   "object": "u_tubes_hi",
+   "reason": "film only: nuclear_detail"
+  }
+ ],
+ "decimated": [
+  {
+   "object": "cold_leg",
+   "before": 17708,
+   "after": 1800
+  },
+  {
+   "object": "cont_liner_kept",
+   "before": 25480,
+   "after": 1800
+  },
+  {
+   "object": "cont_liner_sector",
+   "before": 12936,
+   "after": 1800
+  },
+  {
+   "object": "cont_shell_kept",
+   "before": 25740,
+   "after": 2058
+  },
+  {
+   "object": "cont_shell_sector",
+   "before": 13068,
+   "after": 1800
+  },
+  {
+   "object": "crdm_nuts",
+   "before": 8512,
+   "after": 1800
+  },
+  {
+   "object": "crossover_leg",
+   "before": 28368,
+   "after": 1798
+  },
+  {
+   "object": "cw_buried_pipes",
+   "before": 23156,
+   "after": 1800
+  },
+  {
+   "object": "cw_pipes",
+   "before": 51036,
+   "after": 1800
+  },
+  {
+   "object": "cw_trench",
+   "before": 9744,
+   "after": 1800
+  },
+  {
+   "object": "equipment_hatch",
+   "before": 3364,
+   "after": 1800
+  },
+  {
+   "object": "exciter_stator_frame",
+   "before": 3940,
+   "after": 1799
+  },
+  {
+   "object": "feed_line_loop1",
+   "before": 202372,
+   "after": 2832
+  },
+  {
+   "object": "feedwater_equipment",
+   "before": 20108,
+   "after": 2331
+  },
+  {
+   "object": "feedwater_piping",
+   "before": 72820,
+   "after": 1800
+  },
+  {
+   "object": "generator_stator_frame",
+   "before": 6980,
+   "after": 1799
+  },
+  {
+   "object": "head",
+   "before": 32868,
+   "after": 1800
+  },
+  {
+   "object": "heater_shells",
+   "before": 12516,
+   "after": 1800
+  },
+  {
+   "object": "hot_leg",
+   "before": 23284,
+   "after": 1800
+  },
+  {
+   "object": "hp_casing",
+   "before": 16305,
+   "after": 1799
+  },
+  {
+   "object": "lines_kept",
+   "before": 211528,
+   "after": 2960
+  },
+  {
+   "object": "lp_inner_casing",
+   "before": 13870,
+   "after": 1799
+  },
+  {
+   "object": "lp_inner_casing_001",
+   "before": 13865,
+   "after": 1800
+  },
+  {
+   "object": "lp_inner_casing_002",
+   "before": 13865,
+   "after": 1800
+  },
+  {
+   "object": "msr_chevron_plates",
+   "before": 43776,
+   "after": 5253
+  },
+  {
+   "object": "msr_shells",
+   "before": 23840,
+   "after": 1800
+  },
+  {
+   "object": "pipes_loop2",
+   "before": 21520,
+   "after": 1799
+  },
+  {
+   "object": "pipes_loop3",
+   "before": 21520,
+   "after": 1799
+  },
+  {
+   "object": "pipes_loop4",
+   "before": 21520,
+   "after": 1799
+  },
+  {
+   "object": "pressurizer",
+   "before": 6944,
+   "after": 1798
+  },
+  {
+   "object": "pump_casing",
+   "before": 17696,
+   "after": 1800
+  },
+  {
+   "object": "pump_loop2",
+   "before": 17152,
+   "after": 1800
+  },
+  {
+   "object": "pump_loop3",
+   "before": 17152,
+   "after": 1800
+  },
+  {
+   "object": "pump_loop4",
+   "before": 17152,
+   "after": 1800
+  },
+  {
+   "object": "pump_motor",
+   "before": 11008,
+   "after": 1800
+  },
+  {
+   "object": "pumphouse_interior",
+   "before": 5812,
+   "after": 1800
+  },
+  {
+   "object": "rotor_exciter",
+   "before": 4352,
+   "after": 1800
+  },
+  {
+   "object": "rotor_generator",
+   "before": 4352,
+   "after": 1800
+  },
+  {
+   "object": "rotor_hp",
+   "before": 118600,
+   "after": 14232
+  },
+  {
+   "object": "rotor_lp_a",
+   "before": 148400,
+   "after": 17808
+  },
+  {
+   "object": "rotor_lp_b",
+   "before": 148400,
+   "after": 17808
+  },
+  {
+   "object": "rotor_lp_c",
+   "before": 148400,
+   "after": 17808
+  },
+  {
+   "object": "sg_dryer",
+   "before": 28888,
+   "after": 1800
+  },
+  {
+   "object": "sg_feedring",
+   "before": 5494,
+   "after": 1800
+  },
+  {
+   "object": "sg_head",
+   "before": 32881,
+   "after": 1799
+  },
+  {
+   "object": "sg_jtubes",
+   "before": 6720,
+   "after": 1800
+  },
+  {
+   "object": "sg_loop2",
+   "before": 20800,
+   "after": 1800
+  },
+  {
+   "object": "sg_loop3",
+   "before": 20800,
+   "after": 1800
+  },
+  {
+   "object": "sg_loop4",
+   "before": 20800,
+   "after": 1800
+  },
+  {
+   "object": "sg_separators",
+   "before": 24556,
+   "after": 10450
+  },
+  {
+   "object": "sg_shell",
+   "before": 20987,
+   "after": 1800
+  },
+  {
+   "object": "site_bushings",
+   "before": 11304,
+   "after": 1800
+  },
+  {
+   "object": "site_fence",
+   "before": 9482,
+   "after": 1800
+  },
+  {
+   "object": "site_gantries",
+   "before": 9000,
+   "after": 1800
+  },
+  {
+   "object": "site_lines",
+   "before": 22118,
+   "after": 1940
+  },
+  {
+   "object": "site_pylons",
+   "before": 27104,
+   "after": 1800
+  },
+  {
+   "object": "site_switchyard",
+   "before": 22344,
+   "after": 1800
+  },
+  {
+   "object": "site_trees",
+   "before": 52800,
+   "after": 1800
+  },
+  {
+   "object": "stator_vanes_hp",
+   "before": 45424,
+   "after": 5450
+  },
+  {
+   "object": "stator_vanes_lp_a",
+   "before": 60224,
+   "after": 7226
+  },
+  {
+   "object": "stator_vanes_lp_b",
+   "before": 60224,
+   "after": 7226
+  },
+  {
+   "object": "stator_vanes_lp_c",
+   "before": 60224,
+   "after": 7226
+  },
+  {
+   "object": "steam_line_loop1",
+   "before": 193188,
+   "after": 2704
+  },
+  {
+   "object": "steam_piping",
+   "before": 192036,
+   "after": 2687
+  },
+  {
+   "object": "surge_line",
+   "before": 14360,
+   "after": 1800
+  },
+  {
+   "object": "tower_aviation_lights",
+   "before": 5120,
+   "after": 1800
+  },
+  {
+   "object": "tower_eliminators",
+   "before": 21960,
+   "after": 3660
+  },
+  {
+   "object": "tower_eliminators_cut",
+   "before": 9096,
+   "after": 1800
+  },
+  {
+   "object": "tower_fill_modules",
+   "before": 102300,
+   "after": 17050
+  },
+  {
+   "object": "tower_mains_laterals",
+   "before": 5148,
+   "after": 1799
+  },
+  {
+   "object": "tower_nozzles",
+   "before": 82240,
+   "after": 4112
+  },
+  {
+   "object": "tower_risers",
+   "before": 65640,
+   "after": 1800
+  },
+  {
+   "object": "tower_shell_kept",
+   "before": 124384,
+   "after": 14926
+  },
+  {
+   "object": "tower_shell_removable",
+   "before": 50816,
+   "after": 6096
+  },
+  {
+   "object": "tower_supports",
+   "before": 6768,
+   "after": 1800
+  },
+  {
+   "object": "u_tubes",
+   "before": 434256,
+   "after": 7036
+  },
+  {
+   "object": "vessel",
+   "before": 53386,
+   "after": 2669
+  },
+  {
+   "object": "wall_north",
+   "before": 6744,
+   "after": 1800
+  }
+ ],
+ "materials": {
+  "blade_steel": {
+   "color": [
+    0.376,
+    0.418,
+    0.479
+   ],
+   "metallic": 1.0,
+   "roughness": 0.24,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "brass": {
+   "color": [
+    0.434,
+    0.266,
+    0.095
+   ],
+   "metallic": 1.0,
+   "roughness": 0.32,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "bundle": {
+   "color": [
+    0.003,
+    0.003,
+    0.005
+   ],
+   "metallic": 0.0,
+   "roughness": 0.8,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "car_#1B1E22": {
+   "color": [
+    0.011,
+    0.013,
+    0.016
+   ],
+   "metallic": 0.4,
+   "roughness": 0.3,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "car_#2B3A4C": {
+   "color": [
+    0.024,
+    0.042,
+    0.072
+   ],
+   "metallic": 0.4,
+   "roughness": 0.3,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "car_#3B4A3D": {
+   "color": [
+    0.044,
+    0.068,
+    0.047
+   ],
+   "metallic": 0.4,
+   "roughness": 0.3,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "car_#5B1F1F": {
+   "color": [
+    0.105,
+    0.014,
+    0.014
+   ],
+   "metallic": 0.4,
+   "roughness": 0.3,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "car_#7B7F84": {
+   "color": [
+    0.198,
+    0.212,
+    0.231
+   ],
+   "metallic": 0.4,
+   "roughness": 0.3,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "car_#C9CCCF": {
+   "color": [
+    0.584,
+    0.604,
+    0.624
+   ],
+   "metallic": 0.4,
+   "roughness": 0.3,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "car_glass": {
+   "color": [
+    0.003,
+    0.005,
+    0.007
+   ],
+   "metallic": 0.0,
+   "roughness": 0.08,
+   "alpha": 0.3,
+   "emissive": 0.0
+  },
+  "casing_steel": {
+   "color": [
+    0.068,
+    0.082,
+    0.105
+   ],
+   "metallic": 0.9,
+   "roughness": 0.46,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "cladding": {
+   "color": [
+    0.105,
+    0.13,
+    0.165
+   ],
+   "metallic": 0.6,
+   "roughness": 0.45,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "concrete": {
+   "color": [
+    0.27,
+    0.258,
+    0.231
+   ],
+   "metallic": 0.0,
+   "roughness": 0.82,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "concrete_tower": {
+   "color": [
+    0.366,
+    0.347,
+    0.305
+   ],
+   "metallic": 0.0,
+   "roughness": 0.82,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "crane_paint": {
+   "color": [
+    0.434,
+    0.254,
+    0.027
+   ],
+   "metallic": 0.2,
+   "roughness": 0.55,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "cut": {
+   "color": [
+    0.397,
+    0.434,
+    0.491
+   ],
+   "metallic": 0.0,
+   "roughness": 0.62,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "cut_turbine": {
+   "color": [
+    0.209,
+    0.238,
+    0.283
+   ],
+   "metallic": 0.0,
+   "roughness": 0.72,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "door_paint": {
+   "color": [
+    0.048,
+    0.061,
+    0.08
+   ],
+   "metallic": 0.5,
+   "roughness": 0.5,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "floor_concrete": {
+   "color": [
+    0.159,
+    0.156,
+    0.144
+   ],
+   "metallic": 0.0,
+   "roughness": 0.82,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "gen_paint": {
+   "color": [
+    0.047,
+    0.07,
+    0.107
+   ],
+   "metallic": 0.35,
+   "roughness": 0.42,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "internals": {
+   "color": [
+    0.147,
+    0.168,
+    0.202
+   ],
+   "metallic": 0.85,
+   "roughness": 0.34,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "lagging": {
+   "color": [
+    0.254,
+    0.287,
+    0.332
+   ],
+   "metallic": 0.8,
+   "roughness": 0.52,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "louvre": {
+   "color": [
+    0.074,
+    0.091,
+    0.114
+   ],
+   "metallic": 0.7,
+   "roughness": 0.5,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "nuc_aviation": {
+   "color": [
+    0,
+    0,
+    0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5,
+   "alpha": 1.0,
+   "emissive": 40.0
+  },
+  "nuc_bundle_black": {
+   "color": [
+    0.003,
+    0.003,
+    0.005
+   ],
+   "metallic": 0.0,
+   "roughness": 0.8,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "nuc_cladding": {
+   "color": [
+    0.106,
+    0.131,
+    0.167
+   ],
+   "metallic": 0.55,
+   "roughness": 0.5,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "nuc_concrete": {
+   "color": [
+    0.27,
+    0.258,
+    0.231
+   ],
+   "metallic": 0.0,
+   "roughness": 0.82,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "nuc_floor": {
+   "color": [
+    0.06,
+    0.067,
+    0.078
+   ],
+   "metallic": 0.0,
+   "roughness": 0.82,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "nuc_frame": {
+   "color": [
+    0.144,
+    0.168,
+    0.205
+   ],
+   "metallic": 0.7,
+   "roughness": 0.5,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "nuc_glass": {
+   "color": [
+    0.003,
+    0.006,
+    0.009
+   ],
+   "metallic": 0.0,
+   "roughness": 0.1,
+   "alpha": 0.3,
+   "emissive": 0.0
+  },
+  "nuc_insul": {
+   "color": [
+    0.323,
+    0.356,
+    0.392
+   ],
+   "metallic": 0.6,
+   "roughness": 0.4,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "nuc_liner": {
+   "color": [
+    0.195,
+    0.223,
+    0.262
+   ],
+   "metallic": 0.8,
+   "roughness": 0.4,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "nuc_pipe": {
+   "color": [
+    0.068,
+    0.084,
+    0.107
+   ],
+   "metallic": 0.7,
+   "roughness": 0.45,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "nuc_plate": {
+   "color": [
+    0.019,
+    0.024,
+    0.032
+   ],
+   "metallic": 0.5,
+   "roughness": 0.55,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "nuc_red": {
+   "color": [
+    0.323,
+    0.024,
+    0.019
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "nuc_water": {
+   "color": [
+    0.347,
+    0.468,
+    0.578
+   ],
+   "metallic": 0.0,
+   "roughness": 0.05,
+   "alpha": 0.25,
+   "emissive": 0.0
+  },
+  "paint_green": {
+   "color": [
+    0.053,
+    0.098,
+    0.078
+   ],
+   "metallic": 0.3,
+   "roughness": 0.5,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "pipe_dark": {
+   "color": [
+    0.027,
+    0.034,
+    0.045
+   ],
+   "metallic": 0.85,
+   "roughness": 0.5,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "roof": {
+   "color": [
+    0.023,
+    0.028,
+    0.037
+   ],
+   "metallic": 0.0,
+   "roughness": 0.7,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "rotor_steel": {
+   "color": [
+    0.258,
+    0.292,
+    0.342
+   ],
+   "metallic": 1.0,
+   "roughness": 0.3,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "safety_paint": {
+   "color": [
+    0.584,
+    0.361,
+    0.02
+   ],
+   "metallic": 0.2,
+   "roughness": 0.5,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "sg_inner": {
+   "color": [
+    0.045,
+    0.056,
+    0.07
+   ],
+   "metallic": 0.55,
+   "roughness": 0.5,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "site_asphalt": {
+   "color": [
+    0.026,
+    0.033,
+    0.043
+   ],
+   "metallic": 0.0,
+   "roughness": 0.66,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "site_asphalt_dark": {
+   "color": [
+    0.007,
+    0.01,
+    0.014
+   ],
+   "metallic": 0.0,
+   "roughness": 0.59,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "site_aviation": {
+   "color": [
+    0,
+    0,
+    0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5,
+   "alpha": 1.0,
+   "emissive": 60.0
+  },
+  "site_basin_water": {
+   "color": [
+    0.009,
+    0.051,
+    0.074
+   ],
+   "metallic": 0.0,
+   "roughness": 0.07,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "site_ceramic": {
+   "color": [
+    0.105,
+    0.044,
+    0.024
+   ],
+   "metallic": 0.0,
+   "roughness": 0.18,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "site_droplet": {
+   "color": [
+    0.807,
+    0.888,
+    0.956
+   ],
+   "metallic": 0.0,
+   "roughness": 0.03,
+   "alpha": 0.3,
+   "emissive": 0.0
+  },
+  "site_earth": {
+   "color": [
+    0.017,
+    0.011,
+    0.008
+   ],
+   "metallic": 0.0,
+   "roughness": 0.98,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "site_elim": {
+   "color": [
+    0.202,
+    0.235,
+    0.258
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "site_fence_mesh": {
+   "color": [
+    0.254,
+    0.279,
+    0.305
+   ],
+   "metallic": 0.9,
+   "roughness": 0.4,
+   "alpha": 0.25,
+   "emissive": 0.0
+  },
+  "site_fence_post": {
+   "color": [
+    0.107,
+    0.122,
+    0.138
+   ],
+   "metallic": 0.8,
+   "roughness": 0.45,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "site_fill": {
+   "color": [
+    0.009,
+    0.011,
+    0.013
+   ],
+   "metallic": 0.0,
+   "roughness": 0.45,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "site_foliage": {
+   "color": [
+    0.012,
+    0.023,
+    0.012
+   ],
+   "metallic": 0.0,
+   "roughness": 0.92,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "site_galv": {
+   "color": [
+    0.258,
+    0.292,
+    0.319
+   ],
+   "metallic": 0.85,
+   "roughness": 0.5,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "site_grass": {
+   "color": [
+    0.036,
+    0.056,
+    0.028
+   ],
+   "metallic": 0.0,
+   "roughness": 0.97,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "site_gravel": {
+   "color": [
+    0.095,
+    0.104,
+    0.111
+   ],
+   "metallic": 0.0,
+   "roughness": 0.9,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "site_lamp": {
+   "color": [
+    0,
+    0,
+    0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5,
+   "alpha": 1.0,
+   "emissive": 25.0
+  },
+  "site_lamp_cool": {
+   "color": [
+    0,
+    0,
+    0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5,
+   "alpha": 1.0,
+   "emissive": 18.0
+  },
+  "site_nozzle": {
+   "color": [
+    0.03,
+    0.037,
+    0.044
+   ],
+   "metallic": 0.6,
+   "roughness": 0.4,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "site_paint_line": {
+   "color": [
+    0.147,
+    0.159,
+    0.171
+   ],
+   "metallic": 0.0,
+   "roughness": 0.7,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "site_pipe_buried": {
+   "color": [
+    0.102,
+    0.114,
+    0.107
+   ],
+   "metallic": 0.1,
+   "roughness": 0.7,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "site_pipe_paint": {
+   "color": [
+    0.061,
+    0.084,
+    0.102
+   ],
+   "metallic": 0.35,
+   "roughness": 0.45,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "site_tower_concrete": {
+   "color": [
+    0.229,
+    0.217,
+    0.191
+   ],
+   "metallic": 0.0,
+   "roughness": 0.86,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "site_transformer": {
+   "color": [
+    0.093,
+    0.117,
+    0.136
+   ],
+   "metallic": 0.5,
+   "roughness": 0.5,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "site_wire": {
+   "color": [
+    0.01,
+    0.012,
+    0.015
+   ],
+   "metallic": 0.6,
+   "roughness": 0.5,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "skylight": {
+   "color": [
+    0.347,
+    0.456,
+    0.578
+   ],
+   "metallic": 0.0,
+   "roughness": 0.15,
+   "alpha": 0.3,
+   "emissive": 0.25
+  },
+  "steel_clad": {
+   "color": [
+    0.195,
+    0.223,
+    0.262
+   ],
+   "metallic": 0.75,
+   "roughness": 0.34,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "steel_dark": {
+   "color": [
+    0.042,
+    0.051,
+    0.065
+   ],
+   "metallic": 1.0,
+   "roughness": 0.42,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "steel_structure": {
+   "color": [
+    0.042,
+    0.051,
+    0.065
+   ],
+   "metallic": 0.9,
+   "roughness": 0.5,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "tube": {
+   "color": [
+    0.195,
+    0.223,
+    0.262
+   ],
+   "metallic": 1.0,
+   "roughness": 0.28,
+   "alpha": 1.0,
+   "emissive": 0.0
+  },
+  "water_clear": {
+   "color": [
+    0.0,
+    0.293,
+    0.683
+   ],
+   "metallic": 0.0,
+   "roughness": 0.02,
+   "alpha": 0.3,
+   "emissive": 0.0
+  },
+  "window_warm": {
+   "color": [
+    0,
+    0,
+    0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5,
+   "alpha": 1.0,
+   "emissive": 3.0
+  },
+  "zirc": {
+   "color": [
+    0.068,
+    0.078,
+    0.095
+   ],
+   "metallic": 0.85,
+   "roughness": 0.38,
+   "alpha": 1.0,
+   "emissive": 0.0
+  }
+ }
+}
